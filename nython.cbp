@@ -146,6 +146,8 @@
         <Unit filename="src/NyUniData.cpp" />
         <Unit filename="src/VMGC.cpp" />
         <Unit filename="src/NySite.cpp" />
+        <Unit filename="src/NyPyFront.cpp" />
+        <Unit filename="src/NyPyParser.cpp" />
         <!-- ═══════════ Builtin modules ═══════════ -->
         <Unit filename="src/builtins/audio.cpp" />
         <Unit filename="src/builtins/core.cpp" />
