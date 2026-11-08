@@ -426,6 +426,9 @@ r = collections.Counter([1, 1]) | collections.OrderedDict.fromkeys([1])
 check("10.31 Counter | OrderedDict is OrderedDict's (Counter declines)", [type(r).__name__, list(r.items())], ['OrderedDict', [(1, None)]])
 check("10.32 dict | Counter is a dict", [type({'x': 1} | collections.Counter('a')).__name__, ({'x': 1} | collections.Counter('a'))], ['dict', {'x': 1, 'a': 1}])
 
+c = collections.Counter([0])
+check("10.33 Counter | dict is dict's reflected union; del of a missing element", [type(c | {0: 5}).__name__, c | {0: 5, 1: 2}, val(lambda: c.__delitem__(99))], ['dict', {0: 5, 1: 2}, None])
+
 pass_n = 0
 fail_n = 0
 for r in results:

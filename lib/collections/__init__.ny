@@ -542,6 +542,11 @@ class Counter(_DictWrapper):
     def __missing__(self, k):
         return 0
 
+    def __delitem__(self, k):
+        # (round 88) CPython's: a missing element is no KeyError
+        if k in self.data:
+            del self.data[k]
+
     @classmethod
     def fromkeys(cls, iterable, v=None):
         raise NotImplementedError("Counter.fromkeys() is undefined.  Use Counter(iterable) instead.")
@@ -632,6 +637,12 @@ class Counter(_DictWrapper):
         return self._positive(d)
 
     def __or__(self, other):
+        if isinstance(other, dict):
+            # (round 88) dict.__ror__ answers in CPython (a Counter is a
+            # dict): a plain dict, this Counter's counts updated from other
+            var u = dict(self.data)
+            u.update(other)
+            return u
         if not isinstance(other, Counter):
             return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
         var d = {}
