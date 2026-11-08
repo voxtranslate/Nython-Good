@@ -3034,10 +3034,11 @@ public:   // NythonExecutor is a struct: members default to public
             }
             result = old_val;
         } else if (oc && isSetCont(oc) && !isFrozenCont(oc) && (opc == OP_BOR || opc == OP_BAND || opc == OP_SUB || opc == OP_BXOR)
-                   && setOf(new_val)) {
+                   && (setOf(new_val) || (any_payload_ && setOf(unwrapPayload(new_val))))) {
             // round 88: in place, as CPython's set_ior & co. (the objects kept
-            // are setOp's: the left one's for |, the smaller one's for &)
-            Value r = setOp(opc == OP_BOR ? '|' : opc == OP_BAND ? '&' : opc == OP_SUB ? '-' : '^', old_val, new_val, ctx);
+            // are setOp's: the left one's for |, the smaller one's for &); a
+            // set subclass's instance on the right as its set
+            Value r = setOp(opc == OP_BOR ? '|' : opc == OP_BAND ? '&' : opc == OP_SUB ? '-' : '^', old_val, unwrapPayload(new_val), ctx);
             std::vector<Value> keep = seqItems(contOf(r));
             setClear(oc);
             for (auto& v : keep) setAdd(oc, v);

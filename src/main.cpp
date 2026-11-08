@@ -852,9 +852,15 @@ struct BridgeConv {
                     }
                     if (v.type == VMType::INSTANCE)
                         (*obj->container)["__class__"] = exec.makeStringValue(v.class_name);
-                    // a dict's key objects (round 88)
-                    else if (auto* ok = v.map->okeys())
-                        for (auto& e : *ok) obj->container->set_okey(e.first, to_value(e.second));
+                    // a dict's key objects (round 88), and the objects keys
+                    // name by an id only the VM's key table knows
+                    else {
+                        if (auto* ok = v.map->okeys())
+                            for (auto& e : *ok) obj->container->set_okey(e.first, to_value(e.second));
+                        for (auto& kv : *v.map)
+                            if (kv.first.find("\x01o") != std::string::npos && !v.map->okey(kv.first))
+                                obj->container->set_okey(kv.first, to_value(nython::vm::vm_key_out(*v.map, kv.first)));
+                    }
                 }
                 return out;
             }
@@ -1023,6 +1029,8 @@ struct BridgeConv {
                 if (auto* ok = m.okeys())
                     for (auto& e : *ok) {
                         const VMVal* vo = vm.map->okey(e.first);
+                        // (an object key's: the VM's table names it already)
+                        if (!vo && e.first.find("\x01o") != std::string::npos) continue;
                         fresh.set_okey(e.first, vo && same(e.second, *vo) ? *vo : to_vm(e.second));
                     }
                 *vm.map = std::move(fresh);

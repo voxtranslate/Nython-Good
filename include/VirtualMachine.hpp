@@ -9597,6 +9597,14 @@ private:
                     VMVal res=call_dunder_f(l,std::string("__i")+(dunder+2),{r},found);
                     if(found&&!is_ni(res)){ push(std::move(res)); break; }
                 }
+                // round 88: d |= x / s op= t of a plain dict / set: its own
+                // in-place operation first (CPython's dict.__ior__, set.__ior__)
+                if((ins.arg==1||ins.arg==2)&&r.type==VMType::INSTANCE&&l.type!=VMType::INSTANCE){
+                    if(aop==nypy::A_OR&&l.type==VMType::MAP&&l.map&&l.class_name.empty()){ push(binop_aug(aop,l,r)); break; }
+                    VMVal rp;
+                    if(l.is_set()&&!l.is_frozenset()&&(aop==nypy::A_OR||aop==nypy::A_AND||aop==nypy::A_SUB||aop==nypy::A_XOR)
+                       &&any_payload_&&payload_of(r,rp)&&rp.is_set()){ push(binop_aug(aop,l,rp)); break; }
+                }
                 if(l.type==VMType::INSTANCE||r.type==VMType::INSTANCE){
                     VMVal res;
                     if(binary_dunder(l,r,dunder,rdunder,res)){ push(std::move(res)); break; }

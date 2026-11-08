@@ -734,7 +734,18 @@ class StateGen:
             self.obs(self.pick(["_st(list(%s))", "_st(set(%s))", "_st(list(reversed(%s)))",
                                 "_st([k for k, v in %s.items()])", "_st(list(%s.keys()))", "_st(next(iter(%s), 'empty'))"]) % d)
         elif k < 0.9:
-            self.obs("_iterm(%s, %s, %d)" % (d, K(), self.r.randint(0, 2)))
+            key = K()
+            mode = self.r.randint(0, 2)
+            if mode == 2:
+                x = self.ns.get(d)
+                kobj = self.objs[int(key[1:])]
+                try:
+                    strs = isinstance(x, dict) and all(type(e) is str for e in x)
+                except Exception:
+                    strs = False
+                if strs and type(kobj) is not str:
+                    mode = 1
+            self.obs("_iterm(%s, %s, %d)" % (d, key, mode))
         elif k < 0.95:
             self.obs(self.pick(["json.dumps(%s)" % d, "json.dumps(%s, skipkeys=True)" % d,
                                 "pickle.dumps(%s, %d)" % (d, self.r.randint(0, 5))]))

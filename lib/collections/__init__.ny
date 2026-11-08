@@ -252,7 +252,13 @@ class _DictWrapper:
         return len(self.data) > 0
 
     def __iter__(self):
-        return iter(list(self.data.keys()))
+        # (round 88: the live dict's iterator - a change in the loop is
+        # CPython's RuntimeError; it walked a copy of the keys)
+        return iter(self.data)
+
+    def __reversed__(self):
+        # (round 88: reversed(Counter(...)) read it as a sequence, c[0], c[1] ...)
+        return reversed(self.data)
 
     def __eq__(self, other):
         if isinstance(other, _DictWrapper):
@@ -564,22 +570,36 @@ class Counter(_DictWrapper):
     def __ror__(self, other):
         return NotImplemented
 
-    # (round 88) in place, as CPython's Counter's (the multiset operations)
-    def __ior__(self, other):
-        self.data = (self | other).data
+    # (round 88) in place, as CPython's Counter's: over the other mapping's
+    # items (any mapping), then the counts that are not positive dropped
+    def _keep_positive(self):
+        var gone = [k for k in self.data if not self.data[k] > 0]
+        for k in gone:
+            del self.data[k]
         return self
+
+    def __ior__(self, other):
+        for k, n in other.items():
+            if n > self[k]:
+                self.data[k] = n
+        return self._keep_positive()
 
     def __iand__(self, other):
-        self.data = (self & other).data
-        return self
+        for k in list(self.data):
+            n = other[k]
+            if n < self.data[k]:
+                self.data[k] = n
+        return self._keep_positive()
 
     def __iadd__(self, other):
-        self.data = (self + other).data
-        return self
+        for k, n in other.items():
+            self.data[k] = self[k] + n
+        return self._keep_positive()
 
     def __isub__(self, other):
-        self.data = (self - other).data
-        return self
+        for k, n in other.items():
+            self.data[k] = self[k] - n
+        return self._keep_positive()
 
     def __repr__(self):
         if len(self.data) == 0:
