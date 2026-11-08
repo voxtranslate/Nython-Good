@@ -717,6 +717,30 @@ accepts is accepted (Nython's own parser then reads it, as before).
   first time a program meets a SyntaxError): parsed at every start they
   cost 1.6%. (Including NyRuntime.hpp in src/Lexer.cpp made GCC stop inlining
   string compares in `Lexer::read_token`, +3.5% at startup: keep it out.)
+- **The cache of checked sources** (NyPyFront.hpp `cache_valid` /
+  `cache_store`, after CPython's bytecode cache: PEP 3147's `__pycache__`,
+  PEP 552's checked hashes): a Python-language module that passes the
+  front end when an import reads it is recorded in
+  `__pycache__/<file name>.nython-pyfront` beside it - two lines: the front
+  end's version (`nython-pyfront CPython-3.12.3+nython-1`; raise
+  `kCacheRevision` in src/NyPyFront.cpp whenever what the front end
+  accepts changes) and the key (mode, compile flags, compile checks, the
+  source's size and FNV-1a 64 hash; mtimes are not trusted). A later import
+  that finds a matching entry skips the pass. Written atomically (a temp
+  file renamed), never for a file that fails (its error is reported every
+  run), never for text (compile/exec/eval/ast.parse), nor for the main
+  file or for files tools read (`nypyfront::CacheScope`: only the engines'
+  import of a module file writes, as only CPython's import system writes
+  .pyc files); an entry of another version or corrupt is ignored and
+  rewritten; a write that fails (a read-only place) is skipped. `-B`,
+  `PYTHONDONTWRITEBYTECODE`, `sys.dont_write_bytecode` (read before each
+  import: `syncPycache` / `sync_pycache`), `-X pycache_prefix=` /
+  `PYTHONPYCACHEPREFIX` / `sys.pycache_prefix` (the entry under the prefix
+  at the source's absolute directory) work as for CPython's .pyc;
+  `sys.dont_write_bytecode` is False by default now (it was always True).
+  nypip's uninstall removes a module's entry with its .pyc. Measured: a
+  5,000-line module imported by a small program - first run +65% / +58%
+  instructions over the base (interpreter / VM), second run +0.6% / +0.6%.
 - **Verified identical to python3.12's compile()** (type, msg, every
   position field, text) on: every string constant and doctest example of
   CPython's syntax-related tests (8,123 sources; 24,369 with the three
@@ -848,11 +872,10 @@ units), ny_classcheck, api_diff (524 modules, 10,679 names),
 - `from __future__ import barry_as_FLUFL` inside the source (not as a
   flag) is checked by the front end but Nython's lexer reads `<>` only
   under the flag.
-- Cost for user files: a Python-language file the engines run is parsed
-  twice (CPython's front end, then Nython's parser) - about 60k
-  instructions a line, 6-8 ms per 1,000 lines (a 5,000-line program: 0.05
-  -> 0.08 s). A cache of checked sources (CPython's __pycache__) would
-  remove it.
+- Cost for user files: the front-end pass is about 60k instructions a
+  line, 6-8 ms per 1,000 lines - paid once per module: see the cache of
+  checked sources above. A program's main file is checked every run, as
+  CPython compiles it every run (it writes no .pyc for it).
 - Compile-stage errors raised for Nython-language source are not checked
   (a module-level `return` is a Nython feature).
 

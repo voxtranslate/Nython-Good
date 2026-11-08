@@ -1132,6 +1132,15 @@ if NYTHON:
         exec(compile("y = 2\n", os.path.join(C, "texty.py"), "exec"), {})
     except SyntaxError:
         pass
+    T2 = os.path.join(T, "tools_dir")
+    os.mkdir(T2)
+    write(os.path.join(T2, "m.py"), "x = 1\n")
+    run_c(["--check", "m.py"], cwd=T2)
+    run_c(["--explain-syntax", "m.py"], cwd=T2)
+    run_c(["-c", "print(1)"], cwd=T2)
+    run_c(["m.py"], cwd=T2)
+    check("cache: the main file, -c, --check and --explain-syntax write nothing (only an import does)",
+          os.listdir(T2), ["m.py"])
     check("cache: text given to compile() is never recorded", os.path.exists(os.path.join(C, "__pycache__", "texty.py.nython-pyfront")), False)
 
 import shutil
