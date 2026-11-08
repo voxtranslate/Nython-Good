@@ -179,7 +179,8 @@ def main():
         if j is None or not j["errors"]:
             st[3] += 1
             continue
-        times.append(j.get("ms", 0))
+        if "ms" in j:
+            times.append(j["ms"])
         reps = j["errors"][0]["repairs"]
         if not reps:
             st[3] += 1
@@ -203,7 +204,7 @@ def main():
                                                       100.0 * st[2] / max(st[0], 1), st[3]))
     print("%-8s %8d %8d %4.1f%% %8d %4.1f%% %10d" % ("all", total[0], total[1], 100.0 * total[1] / max(total[0], 1),
                                                   total[2], 100.0 * total[2] / max(total[0], 1), total[3]))
-    if times:
+    if times:   # (the harness reports them; nython --explain-syntax does not)
         times.sort()
         print("time per file: median %.1f ms, 95th %.1f ms, largest %.1f ms" %
               (times[len(times) // 2], times[int(len(times) * 0.95)], times[-1]))

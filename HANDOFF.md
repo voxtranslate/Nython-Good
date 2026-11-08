@@ -776,11 +776,55 @@ which has no parse table:
 - **Measured** (`tools/syntax_repair_eval.py`: one-token deletion and
   insertion mutants of CPython's Lib that python3.12 rejects; a repair is
   right when the repaired token list is the original's, names/numbers/
-  strings by kind): see the numbers below. The ceiling is set by where the
-  error is detected: an inserted token the parser accepts is behind the
-  error point, where no repair can reach (CPCT+ shares this).
+  strings by kind): of 1,000 (seed 88), the first-ranked repair restores
+  the program for 59.6% (57.6% of deletions, 61.3% of insertions), one of
+  the reported repairs for 69.8%, none is found for 2.7%. CPCT+'s ranking
+  alone gave 50.0% on a 300-mutant sample; the bigram model brought it to
+  55%, CPython's own diagnosis ("expected ':'", "Perhaps you forgot a
+  comma?") put first among equals to 57.5-59.6%. The ceiling is set by
+  where the error is detected: an inserted token the parser accepts is
+  behind the error point, where no repair can reach (CPCT+ shares this).
+  Time per file: median 2.8 ms, 95th percentile 27 ms, largest 176 ms
+  (several errors each).
+- **What is new** over CPCT+: the search over a PEG parser through replayed
+  token lists and recorded expectations instead of LR tables; windows that
+  make each probe a statement's parse; lexical repairs for tokenizer
+  errors scored by tokenizer and parser progress; ranking by a token-kind
+  bigram model with a deletion cost and by the host parser's own error
+  rules; continuation by re-checking the repaired *text*, so each next
+  error is the real compiler's, with its message, not a cascade.
 
-Not done: ...
+**Verification**: vm_audit130 1344 checks on both engines (27 ast.parse
+checks skipped on Nython, listed in the test) and under python3.12;
+vm_audit122 169, 51 52, 108 224, 84 212, 119 85, 124 219, 63 65, 127 159,
+91 104, 71 97 on both engines; the sweep (below); cbp (85 units),
+ny_classcheck, api_diff, `py_drop_var.py --check` clean.
+
+**Not done / found**:
+- ast.parse of a source CPython's parser accepts and its compiler rejects
+  is built by Nython's ast-mode parser, which has no PEP 695 type
+  parameters (`class A[T]`, `def f[T]`), nor `*a = b`, `with x as *y`, or
+  equal complex keys in a mapping pattern: 27 such ast.parse checks are
+  skipped on Nython. (Building ast.parse's tree from CPython's own AST,
+  which the front end has, would close it.)
+- A program's main file is named as given (`prog.py`), CPython 3.9+ names
+  it by its absolute path - everywhere, not only in syntax errors
+  (`__file__`, tracebacks); vm_audit130 compares without the directory.
+- An uncaught SyntaxError raised at run time (an import) is printed with
+  CPython's File/text/caret block, then the engines' own last line
+  ("[Nython] Uncaught exception - SyntaxError: msg (file, line N)"), as
+  every uncaught exception is (the IDE reads that line).
+- `from __future__ import annotations` is remembered by codeop as a flag,
+  but Nython does not stringify annotations (as before).
+- `from __future__ import barry_as_FLUFL` inside the source (not as a
+  flag) is checked by the front end but Nython's lexer reads `<>` only
+  under the flag.
+- Cost: every Python-language file is parsed twice; importing asyncio,
+  decimal, email.message, typing, dataclasses, inspect, argparse, json and
+  re takes 0.50 s instead of 0.32 s (interpreter; VM 0.44 vs 0.26). A
+  cache of checked sources (CPython's __pycache__ equivalent) is the fix.
+- Compile-stage errors raised for Nython-language source are not checked
+  (a module-level `return` is a Nython feature).
 
 ## 0z9. Round 87 (main session) — the merge of parts K, L and M, errno on Windows, vm_audit127 under Wine
 

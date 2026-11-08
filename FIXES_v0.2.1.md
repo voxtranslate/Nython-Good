@@ -5826,6 +5826,22 @@ both engines and under python3).
 | ctypes: `strtod(b"3.25xyz", byref(end))` left `end` pointing at freed memory | a `bytes` argument was copied into a temporary C string freed after the call (CPython passes the bytes object's own buffer, which lives as long as the object) | C strings made from bytes are kept in a 512-entry cache keyed by their contents (`_cstr_cached`) |
 | ctypes: a `BigEndianStructure` subclass was laid out little-endian | its byte order was read from the class's own attributes only | read through the MRO |
 
+## Round 88
+
+### Round 88, part O — Python's syntax errors as CPython 3.12 raises them, and a least-cost repair engine (`HANDOFF.md` §0z11)
+
+New test: `vm_audit130` (1344 checks; both engines, all of them under python3.12). New tools: `tools/gen_pyfront.py` (CPython's generated parser made C++), `tools/gen_pyfront_bigrams.py`, `tools/syntax_repair_eval.py`, `tools/vm_audit130_spec.py`, `tools/py_drop_var.py`.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Python-language source CPython rejects ran (`print "x"`, `x = yield = 1`, `def f(x, x)`, `return` at module level, `nonlocal` at module level ...), or was rejected with Nython's message, position and class (`SyntaxError: Expected ParenClose, but found Identifier`; IndentationError/TabError never raised) | Nython's parser is lenient and reads both languages; nothing checked Python's grammar | CPython 3.12's front end ported to C++ (tokenizer, the PEG parser pegen generates with its invalid_* rules, symtable.c, future.c, compile.c's checks) checks Python-language source first, on both engines; the error's class, msg, filename, lineno, offset, end_lineno, end_offset, text and args are CPython's, and so is its printed form |
+| `ast.parse` raised Nython's errors and accepted what CPython's parser rejects | the ast mode of Nython's parser was the only check | CPython's parser (PyCF_ONLY_AST: no symbol table) first; ast mode leaves starred-expression and `except*` flow errors to the compiler, as CPython's ast.parse does |
+| `codeop.compile_command` / `code.InteractiveConsole` told incomplete input by a lexical scan: `lambda x:` and `if 1:\n  x\n y` were "incomplete", `x = 1 +` had another offset; after `from __future__ import ...` every "single" source failed ("multiple statements") | Nython's own heuristics; remembered features were prepended to the source | CPython 3.12's `_maybe_compile` over the real PyCF_ALLOW_INCOMPLETE_INPUT / PyCF_DONT_IMPLY_DEDENT; features become compile() flags |
+| `compile("1 <> 2", ..., flags=CO_FUTURE_BARRY_AS_BDFL)`: "Unexpected token: >" | Nython's lexer has no `<>` | read as `!=` in Python-language source compiled with the flag |
+| 129 Python-language library files used Nython's `var x = ...` (6,879 declarations), which CPython rejects | written before the files were Python-language | `tools/py_drop_var.py --write`: the plain assignment (the binding rule makes it the same) |
+| Nython-language errors that are errors in Python too had Nython's wording | - | CPython's message, class and positions where CPython's first pass got at least as far as Nython's parser (`nypyfront::common_error`) |
+| (new) | - | the least-cost repair engine (Diekmann & Tratt 2020's CPCT+ over a PEG parser, bigram-ranked): `SyntaxError.ny_repairs`, `nython --explain-syntax`, nylsp quick fixes, the IDE's Problems view for .py files; 59.6% of one-token mutants of CPython's Lib restored by the first-ranked repair, 69.8% by one of those reported |
+
 ## Round 87
 
 ### Round 87 (main session) — the merge, errno on Windows (`HANDOFF.md` §0z9)
