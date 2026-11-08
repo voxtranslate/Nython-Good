@@ -429,6 +429,16 @@ check("10.32 dict | Counter is a dict", [type({'x': 1} | collections.Counter('a'
 c = collections.Counter([0])
 check("10.33 Counter | dict is dict's reflected union; del of a missing element", [type(c | {0: 5}).__name__, c | {0: 5, 1: 2}, val(lambda: c.__delitem__(99))], ['dict', {0: 5, 1: 2}, None])
 
+check("10.34 a list subclass's += / extend / a set subclass's update refuse an int here",
+      [raises(lambda: L('s').__iadd__(1)), raises(lambda: L().extend(2)), raises(lambda: SS().update(3))],
+      ["TypeError: 'int' object is not iterable"] * 3)
+class LtOnly(str):
+    def __lt__(self, o):
+        raise AssertionError("max asked __lt__")
+check("10.35 max asks item > best (__gt__ - here str's), not __lt__", [max(LtOnly('a'), LtOnly('b')), type(max(LtOnly('a'), LtOnly('b'))).__name__], ['b', 'LtOnly'])
+check("10.36 an int subclass against a frozenset names the subclass", raises(lambda: I(1) < frozenset()), "TypeError: '<' not supported between instances of 'I' and 'frozenset'")
+check("10.37 an int subclass still orders against floats and Fractions", [I(1) < 1.5, I(2) > Fraction(3, 2), F(2.5) >= I(2)], [True, True, True])
+
 pass_n = 0
 fail_n = 0
 for r in results:
