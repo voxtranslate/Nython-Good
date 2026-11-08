@@ -67,7 +67,12 @@ template<class F> void vm_visit_key_objects(const std::string& key, std::unorder
 template<class F> void traverse(const Entry& e, F& f) {
     switch (e.k) {
         case K_LIST: for (auto& v : *static_cast<List*>(e.raw)) visit_val(v, f); break;
-        case K_MAP: for (auto& kv : *static_cast<Map*>(e.raw)) visit_val(kv.second, f); break;
+        case K_MAP: {
+            auto* m = static_cast<Map*>(e.raw);
+            for (auto& kv : *m) visit_val(kv.second, f);
+            m->each_okey([&](const VMVal& k) { visit_val(k, f); });   // a dict's key objects (round 88)
+            break;
+        }
         case K_ITER: for (auto& v : static_cast<IterPair*>(e.raw)->second) visit_val(v, f); break;
         case K_GEN: {
             auto* g = static_cast<GenState*>(e.raw);

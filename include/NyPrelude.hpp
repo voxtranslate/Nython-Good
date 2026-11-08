@@ -966,7 +966,18 @@ def _ny_view_cmp(v, other, op):
     return a >= b and _ny_view_all_in(other, v)
 
 def _ny_view_and(v, other):
-    # elements of other that are in the view (CPython's _PyDictView_Intersect)
+    # CPython's _PyDictView_Intersect (round 88: which object of two equal
+    # ones - 1 and True - the result holds): a set at least as big as the
+    # view takes the view's keys (set.intersection of the view), a bigger
+    # view is iterated over the smaller, else the elements of other that
+    # are in the view
+    var n = len(v)
+    if type(other) is set and n <= len(other):
+        return other.intersection(v)
+    if isinstance(other, (dict_keys, dict_items)) and len(other) > n:
+        var t = v
+        v = other
+        other = t
     var out = set()
     for x in other:
         if _ny_view_contains(v, x):
@@ -4284,6 +4295,24 @@ def _ny_bmethods(cls, names):
 def _ny_bgeneric(cls, item):
     return _NyGenericAlias(cls, item)
 
+def _ny_py_iterable(x):
+    # (round 88) a builtin subclass's constructor called from Python-language
+    # source: what CPython's would refuse to iterate (an int - Nython code
+    # iterates one) is its TypeError there
+    if (isinstance(x, int) or isinstance(x, float)) and not hasattr(type(x), "__iter__") and not hasattr(type(x), "__getitem__") and _ny_caller_py():
+        raise TypeError("'" + type(x).__name__ + "' object is not iterable")
+    return x
+
+def _ny_set_reduce(self):
+    # (round 88) CPython's set_reduce: the class, the elements as a list,
+    # and the instance's own attributes (None when it has none)
+    var d = getattr(self, "__dict__", None)
+    if d is not None and len(d) == 0:
+        d = None
+    if d is not None:
+        d = dict(d)
+    return (type(self), (list(_ny_payload(self)),), d)
+
 def _ny_bformat(self, spec):
     if spec == "":
         return str(self)
@@ -4566,17 +4595,35 @@ class _NyB_str:
         return _ny_payload(self) == o
     def __ne__(self, o):
         return _ny_payload(self) != o
+    # (round 88) as str's: NotImplemented for what is no str, so that the
+    # error names the subclass ("'<' not supported between instances of 'S'
+    # and 'int'")
     def __lt__(self, o):
-        return _ny_payload(self) < o
+        if not isinstance(o, str):
+            return NotImplemented
+        return _ny_payload(self) < _ny_payload(o)
     def __le__(self, o):
-        return _ny_payload(self) <= o
+        if not isinstance(o, str):
+            return NotImplemented
+        return _ny_payload(self) <= _ny_payload(o)
     def __gt__(self, o):
-        return _ny_payload(self) > o
+        if not isinstance(o, str):
+            return NotImplemented
+        return _ny_payload(self) > _ny_payload(o)
     def __ge__(self, o):
-        return _ny_payload(self) >= o
+        if not isinstance(o, str):
+            return NotImplemented
+        return _ny_payload(self) >= _ny_payload(o)
     def __add__(self, o):
+        # (round 88) Python-language source: str's concatenation only
+        if not isinstance(o, str) and _ny_caller_py():
+            raise TypeError("can only concatenate str (not \"" + type(o).__name__ + "\") to str")
         return _ny_payload(self) + _ny_payload(o)
     def __radd__(self, o):
+        # (round 88) str has no __radd__: Python-language source's 1 + S()
+        # is the "unsupported operand type(s)" error naming the subclass
+        if not isinstance(o, str) and _ny_caller_py():
+            return NotImplemented
         return _ny_payload(o) + _ny_payload(self)
     def __mul__(self, n):
         return _ny_payload(self) * n
@@ -4696,6 +4743,8 @@ _ny_bmethods(_NyB_bytearray, "append capitalize center clear copy count decode e
 #@ tuple
 class _NyB_tuple:
     def __new__(cls, *args, **kw):
+        if len(args) == 1:
+            _ny_py_iterable(args[0])   # round 88
         return _ny_payload_new(cls, tuple, tuple(*args, **kw))
     def __repr__(self):
         return repr(_ny_payload(self))
@@ -4715,17 +4764,29 @@ class _NyB_tuple:
         return _ny_payload(self) == _ny_payload(o)
     def __ne__(self, o):
         return _ny_payload(self) != _ny_payload(o)
+    # (round 88) as tuple's: NotImplemented for what is no tuple (the error
+    # names the subclass)
     def __lt__(self, o):
+        if not isinstance(o, tuple):
+            return NotImplemented
         return _ny_payload(self) < _ny_payload(o)
     def __le__(self, o):
+        if not isinstance(o, tuple):
+            return NotImplemented
         return _ny_payload(self) <= _ny_payload(o)
     def __gt__(self, o):
+        if not isinstance(o, tuple):
+            return NotImplemented
         return _ny_payload(self) > _ny_payload(o)
     def __ge__(self, o):
+        if not isinstance(o, tuple):
+            return NotImplemented
         return _ny_payload(self) >= _ny_payload(o)
     def __add__(self, o):
         return _ny_payload(self) + _ny_payload(o)
     def __radd__(self, o):
+        if not isinstance(o, tuple):
+            return NotImplemented
         return _ny_payload(o) + _ny_payload(self)
     def __mul__(self, n):
         return _ny_payload(self) * n
@@ -4744,7 +4805,7 @@ class _NyB_list:
     def __init__(self, iterable=()):
         var p = _ny_payload(self)
         p.clear()
-        p.extend(iterable)
+        p.extend(_ny_py_iterable(iterable))   # round 88
     def __repr__(self):
         return repr(_ny_payload(self))
     def __len__(self):
@@ -4767,17 +4828,29 @@ class _NyB_list:
         return _ny_payload(self) == _ny_payload(o)
     def __ne__(self, o):
         return _ny_payload(self) != _ny_payload(o)
+    # (round 88) as list's: NotImplemented for what is no list (the error
+    # names the subclass)
     def __lt__(self, o):
+        if not isinstance(o, list):
+            return NotImplemented
         return _ny_payload(self) < _ny_payload(o)
     def __le__(self, o):
+        if not isinstance(o, list):
+            return NotImplemented
         return _ny_payload(self) <= _ny_payload(o)
     def __gt__(self, o):
+        if not isinstance(o, list):
+            return NotImplemented
         return _ny_payload(self) > _ny_payload(o)
     def __ge__(self, o):
+        if not isinstance(o, list):
+            return NotImplemented
         return _ny_payload(self) >= _ny_payload(o)
     def __add__(self, o):
         return _ny_payload(self) + _ny_payload(o)
     def __radd__(self, o):
+        if not isinstance(o, list):
+            return NotImplemented
         return _ny_payload(o) + _ny_payload(self)
     def __iadd__(self, o):
         _ny_payload(self).extend(o)
@@ -4809,7 +4882,7 @@ class _NyB_dict:
         if len(args) > 1:
             raise TypeError("dict expected at most 1 argument, got " + str(len(args)))
         if len(args) == 1:
-            p.update(args[0])
+            p.update(_ny_py_iterable(args[0]))   # round 88
         if len(kw) > 0:
             p.update(kw)
     def __repr__(self):
@@ -4866,7 +4939,7 @@ class _NyB_set:
     def __init__(self, iterable=()):
         var p = _ny_payload(self)
         p.clear()
-        p.update(iterable)
+        p.update(_ny_py_iterable(iterable))   # round 88
     def __repr__(self):
         var p = _ny_payload(self)
         if len(p) == 0:
@@ -4921,11 +4994,14 @@ class _NyB_set:
     @classmethod
     def __class_getitem__(cls, item):
         return _ny_bgeneric(cls, item)
+_NyB_set.__reduce__ = _ny_set_reduce   # round 88
 _ny_bmethods(_NyB_set, "add clear copy difference difference_update discard intersection intersection_update isdisjoint issubset issuperset pop remove symmetric_difference symmetric_difference_update union update")
 
 #@ frozenset
 class _NyB_frozenset:
     def __new__(cls, *args, **kw):
+        if len(args) == 1:
+            _ny_py_iterable(args[0])   # round 88
         return _ny_payload_new(cls, frozenset, frozenset(*args, **kw))
     def __repr__(self):
         var p = _ny_payload(self)
@@ -4971,6 +5047,7 @@ class _NyB_frozenset:
     @classmethod
     def __class_getitem__(cls, item):
         return _ny_bgeneric(cls, item)
+_NyB_frozenset.__reduce__ = _ny_set_reduce   # round 88
 _ny_bmethods(_NyB_frozenset, "copy difference intersection isdisjoint issubset issuperset symmetric_difference union")
 
 #@ slots

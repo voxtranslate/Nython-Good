@@ -436,6 +436,362 @@ class Gen:
         return HARNESS + "\n".join(self.out) + "\n"
 
 
+# ── the stateful generator (round 88) ────────────────────────────────────────
+#
+# State-machine testing after Claessen & Hughes 2000 (QuickCheck) and Hughes
+# 2016 ("Experiences with QuickCheck: testing the hard stuff and staying
+# sane"): a program is a random sequence of operations on a few live
+# mappings and sets - insert, delete, update, setdefault, pop, popitem, |=,
+# the views' set operations, fromkeys, copies, comparisons, iteration while
+# the container changes - each followed by an observation of the state it
+# touched (every entry's repr and its key's type, the size, the result or the
+# exception). CPython runs the same sequence: it is the oracle, and it is
+# also the generator's model - the generator executes each operation it
+# writes in a CPython namespace of its own, so it knows what each container
+# holds when it picks the next operation's keys.
+#
+# Nython's addition: the key universe is built from equivalence classes under
+# ==/hash (1, True, 1.0, I(1), F(1.0), E(1), Fraction(1, 1), complex(1, 0);
+# 0, False, 0.0, -0.0; 'a' and S('a'); (1, 2), (True, 2), T((1, 2)); b'a' and
+# B(b'a'); frozensets; objects with their own __eq__/__hash__; identity-hashed
+# objects; NaN objects), and the generator steers toward a class already
+# present in the container it touches, with a member other than the stored
+# one where it can - the operations where CPython's rules about *which*
+# object a container keeps (the first key inserted, the smaller set's element
+# in an intersection, the left operand's in a union) decide the observation.
+# A failing sequence is shrunk by ddmin over the operations, then over the
+# keys (each key variable replaced by a simpler one of the universe, which is
+# listed simplest first), then as any other program.
+
+STATE_PRELUDE = '''\
+import json, pickle, copy, collections
+from fractions import Fraction
+class I(int): pass
+class F(float): pass
+class S(str): pass
+class T(tuple): pass
+class B(bytes): pass
+class FS(frozenset): pass
+class D(dict): pass
+class E:
+    # equal to the number it holds and hashed as it is (as Fraction(1) is)
+    def __init__(self, v):
+        self.v = v
+    def __eq__(self, o):
+        return (o.v if isinstance(o, E) else o) == self.v
+    def __hash__(self):
+        return hash(self.v)
+    def __repr__(self):
+        return "E(%r)" % (self.v,)
+class H:
+    # hashed by identity
+    def __init__(self, n):
+        self.n = n
+    def __repr__(self):
+        return "H%d" % self.n
+def _st(x):
+    # a container's state: its type, its size and its entries, each key with
+    # its type (a set's in a fixed order: CPython's is its hash table's)
+    if isinstance(x, dict) or (hasattr(x, "items") and hasattr(x, "keys") and not isinstance(x, type)):
+        # (a mapping: Nython's OrderedDict/defaultdict/Counter wrap a dict)
+        return [type(x).__name__, len(x)] + [[_r(k), type(k).__name__, _r(v)] for k, v in x.items()]
+    if isinstance(x, (set, frozenset)):
+        return [type(x).__name__, len(x)] + sorted([[_r(k), type(k).__name__] for k in x])
+    if isinstance(x, (list, tuple)):
+        return [type(x).__name__] + [[_r(k), type(k).__name__] for k in x]
+    return [_r(x), type(x).__name__]
+def _set(d, k, v):
+    d[k] = v
+def _del(d, k):
+    del d[k]
+def _ior(a, b):
+    a |= b
+    return _st(a)
+def _iand(a, b):
+    a &= b
+    return _st(a)
+def _isub(a, b):
+    a -= b
+    return _st(a)
+def _ixor(a, b):
+    a ^= b
+    return _st(a)
+def _iterm(c, k, mode):
+    # iterating while the container changes: what was seen, or the error
+    seen = []
+    mapping = hasattr(c, "keys")
+    for x in c:
+        seen.append(_r(x))
+        if mapping:
+            if mode == 0:
+                c[k] = 0
+            elif mode == 1:
+                c.pop(k, None)
+            else:
+                c.pop(x)
+                c[k] = 0
+        elif mode == 0:
+            c.add(k)
+        else:
+            c.discard(k)
+        if len(seen) > 20:
+            break
+    # (a set's order is CPython's hash table's)
+    return seen if mapping else sorted(seen)
+'''
+
+# The key universe, simplest first (the key shrinker replaces a key by an
+# earlier one). Each is one object, bound to a variable k<i>.
+UNIVERSE = [
+    "1", "True", "1.0", "I(1)", "F(1.0)", "E(1)", "Fraction(1, 1)", "complex(1, 0)",
+    "0", "False", "0.0", "-0.0", "I(0)",
+    "2", "2.0", "I(2)", "E(2)",
+    "'a'", "S('a')", "'b'", "S('b')",
+    "(1, 2)", "(True, 2)", "(1.0, 2.0)", "T((1, 2))", "(I(1), 2)", "((1,), True)",
+    "b'a'", "B(b'a')",
+    "frozenset({1})", "frozenset({True})", "FS({1})", "frozenset({1, 'a'})",
+    "None", "H(1)", "H(2)", "(H(1),)",
+    "2 ** 64", "float(2 ** 64)", "I(2 ** 64)",
+]
+NAN_UNIVERSE = ["float('nan')", "float('nan')"]
+
+
+class StateGen:
+    """A random sequence of mapping and set operations from a seed (above)."""
+
+    DICTS = ["d0", "d1", "d2"]
+    SETS = ["s0", "s1"]
+
+    def __init__(self, seed, nan=False):
+        self.r = random.Random(seed)
+        self.n = 0
+        self.out = []
+        self.U = UNIVERSE + (NAN_UNIVERSE if nan else [])
+        # the model: a module of its own (pickle finds its classes there),
+        # whose print writes nothing
+        import types
+        mod = types.ModuleType("_ny_model_%d_%d" % (seed, id(self)))
+        sys.modules[mod.__name__] = mod
+        self.ns = mod.__dict__
+        self.ns["print"] = lambda *a, **k: None
+        exec(HARNESS + STATE_PRELUDE, self.ns)
+        self.objs = []
+        for i, src in enumerate(self.U):
+            line = "k%d = %s" % (i, src)
+            self.emit(line)
+            self.objs.append(self.ns["k%d" % i])
+        self.classes = self.partition(self.objs)
+        self.cls_of = {}
+        for ci, c in enumerate(self.classes):
+            for i in c:
+                self.cls_of[i] = ci
+
+    @staticmethod
+    def partition(objs):
+        # equivalence classes under CPython's ==/hash (an object is always in
+        # its own: a NaN equals nothing, itself included, but is found by
+        # identity)
+        parent = list(range(len(objs)))
+
+        def find(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+        for i, a in enumerate(objs):
+            for j in range(i):
+                b = objs[j]
+                try:
+                    same = hash(a) == hash(b) and (a is b or a == b)
+                except Exception:
+                    same = False
+                if same:
+                    parent[find(i)] = find(j)
+        groups = {}
+        for i in range(len(objs)):
+            groups.setdefault(find(i), []).append(i)
+        return list(groups.values())
+
+    def emit(self, line):
+        # the line runs in the model (CPython) and goes into the program,
+        # unless it raised there (an observation never raises: _p guards it)
+        try:
+            exec(line, self.ns)
+        except Exception:
+            return
+        self.out.append(line)
+
+    def tag(self):
+        self.n += 1
+        return "t%d" % self.n
+
+    def obs(self, expr):
+        self.emit("_p(%r, lambda: (%s))" % (self.tag(), expr))
+
+    def pick(self, xs):
+        return self.r.choice(xs)
+
+    def present(self, name):
+        # the classes the container `name` holds now (in the model)
+        x = self.ns.get(name)
+        out = []
+        for ci, c in enumerate(self.classes):
+            for i in c:
+                try:
+                    if self.objs[i] in x:
+                        out.append(ci)
+                        break
+                except Exception:
+                    pass
+        return out
+
+    def key(self, target=None):
+        # mostly a member of a class the target holds (another member than
+        # the one stored, when the class has one), else any key
+        if target is not None and self.r.random() < 0.65:
+            pres = self.present(target)
+            if pres:
+                c = self.classes[self.pick(pres)]
+                x = self.ns.get(target)
+                # the member stored (a dict's key, a set's element), if it is
+                # one of the universe's objects
+                stored = None
+                try:
+                    for k in x:
+                        if any(k is self.objs[i] for i in c):
+                            stored = k
+                except Exception:
+                    pass
+                others = [i for i in c if self.objs[i] is not stored]
+                return "k%d" % self.pick(others or c)
+        if self.r.random() < 0.5:
+            # a class with more than one member
+            multi = [c for c in self.classes if len(c) > 1]
+            return "k%d" % self.pick(self.pick(multi))
+        return "k%d" % self.r.randrange(len(self.U))
+
+    def keys(self, target, n=None):
+        return ", ".join(self.key(target) for _ in range(n or self.r.randint(1, 4)))
+
+    def val(self):
+        return self.pick(["0", "1", "2", "3", "'v'", "'w'", "None", "[]"])
+
+    def dict_op(self):
+        d = self.pick(self.DICTS)
+        o = self.pick([x for x in self.DICTS if x != d])
+        s = self.pick(self.SETS)
+        K = lambda: self.key(d)
+        k = self.r.random()
+        if k < 0.16:
+            self.obs("_set(%s, %s, %s)" % (d, K(), self.val()))
+        elif k < 0.22:
+            self.obs("_del(%s, %s)" % (d, K()))
+        elif k < 0.28:
+            self.obs("%s.setdefault(%s, %s)" % (d, K(), self.val()))
+        elif k < 0.33:
+            self.obs(self.pick(["_st([%s.pop(%s)])", "_st([%s.pop(%s, 'none')])"]) % (d, K()))
+        elif k < 0.36:
+            self.obs("_st(%s.popitem())" % d)
+        elif k < 0.44:
+            self.obs(self.pick(["%s.update({%s: %s, %s: %s})" % (d, K(), self.val(), K(), self.val()),
+                                "%s.update([(%s, %s)])" % (d, K(), self.val()),
+                                "%s.update(%s)" % (d, o)]))
+        elif k < 0.49:
+            self.obs(self.pick(["_ior(%s, %s)" % (d, o), "_ior(%s, {%s: %s})" % (d, K(), self.val())]))
+        elif k < 0.53:
+            self.obs(self.pick(["_st(%s | %s)", "_st({**%s, **%s})"]) % (d, o))
+        elif k < 0.63:
+            kk = self.keys(d)
+            self.emit(self.pick([
+                "%s = dict.fromkeys([%s], %s)" % (d, kk, self.val()),
+                "%s = %s.copy()" % (d, o),
+                "%s = dict(%s)" % (d, o),
+                "%s = {**%s, %s: %s}" % (d, o, K(), self.val()),
+                "%s = {%s}" % (d, ", ".join("%s: %s" % (self.key(d), self.val()) for _ in range(self.r.randint(1, 4)))),
+                "%s = {x: i for i, x in enumerate([%s])}" % (d, kk),
+                "%s = dict([(x, 0) for x in [%s]])" % (d, kk),
+                "%s = dict(zip([%s], range(9)))" % (d, kk),
+                "%s = D({%s: 1})" % (d, K()),
+                "%s = collections.OrderedDict.fromkeys([%s])" % (d, kk),
+                "%s = collections.Counter([%s])" % (d, kk),
+                "%s = collections.defaultdict(int, %s)" % (d, o),
+                "%s = copy.deepcopy(%s)" % (d, o),
+                "%s = pickle.loads(pickle.dumps(%s))" % (d, o),
+            ]))
+        elif k < 0.67:
+            self.obs(self.pick(["%s == %s" % (d, o), "%s != %s" % (d, o), "%s in %s" % (K(), d),
+                                "%s.get(%s, 'none')" % (d, K()), "_st([%s[%s]])" % (d, K())]))
+        elif k < 0.79:
+            l, r = self.pick([(d + ".keys()", o + ".keys()"), (d + ".keys()", s), (s, d + ".keys()"),
+                              (d + ".items()", o + ".items()"), (d + ".keys()", "[%s]" % self.keys(d)),
+                              (d + ".keys()", "{%s}" % self.keys(d))])
+            op = self.pick(["&", "|", "-", "^"])
+            self.obs(self.pick(["_st(%s %s %s)" % (l, op, r), "%s == %s" % (l, r), "%s <= %s" % (l, r),
+                                "_st(%s %s %s)" % (l, op, r)]))
+            if self.r.random() < 0.2:
+                self.obs("%s.keys().isdisjoint(%s)" % (d, s))
+        elif k < 0.86:
+            self.obs(self.pick(["_st(list(%s))", "_st(set(%s))", "_st(list(reversed(%s)))",
+                                "_st([k for k, v in %s.items()])", "_st(list(%s.keys()))", "_st(next(iter(%s), 'empty'))"]) % d)
+        elif k < 0.9:
+            self.obs("_iterm(%s, %s, %d)" % (d, K(), self.r.randint(0, 2)))
+        elif k < 0.95:
+            self.obs(self.pick(["json.dumps(%s)" % d, "json.dumps(%s, skipkeys=True)" % d,
+                                "pickle.dumps(%s, %d)" % (d, self.r.randint(0, 5))]))
+        else:
+            self.obs(self.pick(["_st(copy.deepcopy(%s))", "_st(copy.copy(%s))", "_st(pickle.loads(pickle.dumps(%s)))",
+                                "_st(dict(%s))", "_st(collections.Counter(%s))", "_st(list(collections.ChainMap(%s, {})))"]) % d)
+        self.obs("_st(%s)" % d)
+
+    def set_op(self):
+        s = self.pick(self.SETS)
+        o = self.pick([x for x in self.SETS if x != s])
+        d = self.pick(self.DICTS)
+        K = lambda: self.key(s)
+        k = self.r.random()
+        if k < 0.18:
+            self.obs("%s.%s(%s)" % (s, self.pick(["add", "add", "discard", "remove"]), K()))
+        elif k < 0.33:
+            other = self.pick([o, "{%s}" % self.keys(s), "frozenset([%s])" % self.keys(s), d + ".keys()"])
+            f = self.pick(["_ior", "_iand", "_isub", "_ixor"])
+            if other.endswith(".keys()") and f != "_ior":
+                other = o
+            self.obs("%s(%s, %s)" % (f, s, other))
+        elif k < 0.45:
+            self.obs("%s.%s([%s])" % (s, self.pick(["update", "intersection_update", "difference_update",
+                                                     "symmetric_difference_update"]), self.keys(s)))
+        elif k < 0.62:
+            other = self.pick([o, "{%s}" % self.keys(s), "frozenset([%s])" % self.keys(s)])
+            self.obs(self.pick(["_st(%s | %s)", "_st(%s & %s)", "_st(%s - %s)", "_st(%s ^ %s)",
+                                "_st(%s & %s)"]) % (s, other))
+            if self.r.random() < 0.3:
+                self.obs("_st(%s & %s)" % (other, s))
+        elif k < 0.72:
+            self.obs("_st(%s.%s([%s]))" % (s, self.pick(["union", "intersection", "difference",
+                                                         "symmetric_difference", "intersection"]), self.keys(s)))
+        elif k < 0.86:
+            kk = self.keys(s)
+            self.emit(self.pick(["%s = {%s}" % (s, kk), "%s = set([%s])" % (s, kk), "%s = set(%s)" % (s, d),
+                                 "%s = {x for x in [%s]}" % (s, kk), "%s = %s.copy()" % (s, o),
+                                 "%s = set(frozenset([%s]))" % (s, kk), "%s = set(%s.keys())" % (s, d)]))
+        elif k < 0.93:
+            self.obs(self.pick(["%s == %s", "%s <= %s", "%s < %s", "%s.isdisjoint(%s)"]) % (s, o))
+            self.obs("%s in %s" % (K(), s))
+        else:
+            self.obs("_iterm(%s, %s, %d)" % (s, K(), self.r.randint(0, 1)))
+        self.obs("_st(%s)" % s)
+
+    def program(self, ops):
+        for d in self.DICTS:
+            self.emit("%s = {%s}" % (d, ", ".join("%s: %d" % (self.key(), i) for i in range(self.r.randint(0, 3)))))
+        for s in self.SETS:
+            self.emit("%s = {%s}" % (s, self.keys(None, self.r.randint(1, 3))))
+        for _ in range(ops):
+            (self.dict_op if self.r.random() < 0.65 else self.set_op)()
+        sys.modules.pop(self.ns["__name__"], None)
+        return HARNESS + STATE_PRELUDE + "\n".join(self.out) + "\n"
+
+
 # ── running ──────────────────────────────────────────────────────────────────
 
 ADDR = re.compile(r"0x[0-9a-fA-F]+")
@@ -641,14 +997,113 @@ class Reducer:
         return ast.unparse(self.tree) + "\n"
 
 
+class StateReducer(Reducer):
+    """A stateful program's reduction (round 88): ddmin over the operations
+    (the statements after the harness - the harness and the observation
+    helpers are never reduced, so a reduction cannot wander to a difference
+    in them), then each key variable replaced by a simpler one (an earlier
+    one of the universe), then the operations again. Expressions are not
+    rewritten: a key changes only to another member of the universe."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.skip = len(ast.parse(HARNESS + STATE_PRELUDE).body)
+
+    def reduce_ops(self):
+        head = self.tree.body[:self.skip]
+
+        def test(sub):
+            cur = self.tree.body
+            self.tree.body = head + sub
+            ok = self.interesting(self.tree)
+            self.tree.body = cur
+            return ok
+        ops = self.tree.body[self.skip:]
+        new = ddmin(list(ops), test)
+        self.tree.body = head + new
+
+    def defined(self):
+        out = []
+        for st in self.tree.body:
+            if isinstance(st, ast.Assign):
+                for t in st.targets:
+                    if isinstance(t, ast.Name) and re.fullmatch(r"k\d+", t.id):
+                        out.append(int(t.id[1:]))
+        return sorted(out)
+
+    def reduce_keys(self):
+        changed = True
+        while changed:
+            changed = False
+            defined = self.defined()
+            for st in self.tree.body[self.skip:]:
+                for node in ast.walk(st):
+                    if not (isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and re.fullmatch(r"k\d+", node.id)):
+                        continue
+                    cur = int(node.id[1:])
+                    for j in defined:
+                        if j >= cur:
+                            break
+                        node.id = "k%d" % j
+                        if self.interesting(self.tree):
+                            changed = True
+                            break
+                        node.id = "k%d" % cur
+                    if changed:
+                        break
+                if changed:
+                    break
+
+    def cut_after_tag(self):
+        # nothing after the failing observation can matter to it
+        for i in range(self.skip, len(self.tree.body)):
+            if ("'%s'" % self.tag) in ast.unparse(self.tree.body[i]):
+                cur = self.tree.body
+                self.tree.body = cur[:i + 1]
+                if not self.interesting(self.tree):
+                    self.tree.body = cur
+                return
+
+    def run(self):
+        self.cut_after_tag()
+        self.reduce_ops()
+        self.reduce_keys()
+        self.reduce_ops()
+        return ast.unparse(self.tree) + "\n"
+
+
 # ── the driver ───────────────────────────────────────────────────────────────
 
 
+def generate(seed, args):
+    if args.stateful:
+        return StateGen(seed, args.nan).program(args.ops)
+    return Gen(seed).program(args.units)
+
+
+def reducer(src, eng, t, sig, args, d):
+    return (StateReducer if args.stateful else Reducer)(src, eng, t, sig, args, d)
+
+
+def first_only(dis):
+    # a stateful sequence's first failing observation per engine: once the
+    # state differs, every later observation of it differs too (round 88)
+    best = {}
+    for (eng, t), v in dis.items():
+        n = int(t[1:]) if re.fullmatch(r"t\d+", t) else 1 << 30
+        if eng not in best or n < best[eng][0]:
+            best[eng] = (n, t, v)
+    return {(eng, t): v for eng, (n, t, v) in best.items()}
+
+
 def one(seed, args, d):
-    src = Gen(seed).program(args.units)
+    src = generate(seed, args)
     outs = outputs(src, args, d)
     ref = "python3" if args.lang == "py" else "interp"
-    return seed, src, outs, disagreements(outs, ref)
+    dis = disagreements(outs, ref)
+    if args.stateful:
+        dis = first_only(dis)
+    return seed, src, outs, dis
 
 
 def show(outs, tags=None):
@@ -676,6 +1131,10 @@ def main():
     ap.add_argument("--run", metavar="PROG")
     ap.add_argument("--reduce", metavar="PROG")
     ap.add_argument("--print", metavar="SEED", type=int, help="print the program a seed generates")
+    ap.add_argument("--stateful", action="store_true",
+                    help="random sequences of dict/set/view operations over a key universe of equivalence classes (round 88)")
+    ap.add_argument("--ops", type=int, default=40, help="operations per stateful program")
+    ap.add_argument("--nan", action="store_true", help="NaN objects in the stateful key universe")
     args = ap.parse_args()
     args.bin = os.path.abspath(args.bin)
     if args.lang == "ny" and args.engines == "interp,vm":
@@ -687,12 +1146,14 @@ def main():
         args.engines = "interp,vm"
 
     if args.print is not None:
-        sys.stdout.write(Gen(args.print).program(args.units))
+        sys.stdout.write(generate(args.print, args))
         return 0
     if args.run or args.reduce:
         src = open(args.run or args.reduce).read()
         outs = outputs(src, args, work)
         dis = disagreements(outs, ref)
+        if args.stateful:
+            dis = first_only(dis)
         if args.run:
             show(outs)
             for (eng, t), (a, b) in sorted(dis.items()):
@@ -702,7 +1163,7 @@ def main():
             print("no disagreement")
             return 0
         (eng, t), (a, b) = sorted(dis.items())[0]
-        red = Reducer(src, eng, t, signature(eng, a, b), args, work).run()
+        red = reducer(src, eng, t, signature(eng, a, b), args, work).run()
         print(red)
         show(outputs(red, args, work), {t})
         return 1
@@ -729,7 +1190,7 @@ def main():
         seed, t, src, a, b, sig, label = items[0]
         red = src
         if not args.no_reduce and i < args.max_reduce:
-            red = Reducer(src, sig[0], t, sig, args, work).run()
+            red = reducer(src, sig[0], t, sig, args, work).run()
         h = hashlib.sha1((red + "\0" + label + "\0" + t).encode()).hexdigest()[:10]   # (one finding per program, engines and tag)
         if h in seen_src:
             continue

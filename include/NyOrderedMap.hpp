@@ -20,8 +20,10 @@
 #include <type_traits>
 #include <iterator>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -104,12 +106,33 @@ private:
     // Index cells: kEmpty, kDeleted, or (high 32 bits of the hash << 32 | slot
     // number), so most probes are rejected without touching the slot.
     std::vector<uint64_t> index_;
-    size_t live_ = 0;
-    size_t used_ = 0;              // index cells that are not empty (live + deleted)
+    // (round 88: 32 bits, as the slot numbers in the index cells are, which
+    // leaves room for okeys_ in the same 88 bytes)
+    uint32_t live_ = 0;
+    uint32_t used_ = 0;            // index cells that are not empty (live + deleted)
     // Bumped whenever the set of keys changes - a key added or erased, the
     // map cleared, swapped or assigned (round 81): the interpreter's caches
     // that a name is NOT in a class namespace check this instead of looking.
     uint32_t ver_ = 0;
+    // (round 88) a dict iterator has walked this map: an erased slot stays a
+    // tombstone (the trailing ones were popped), so an entry added later
+    // lands after every slot an iterator has passed - CPython's append-only
+    // entries, which "dictionary keys changed during iteration" relies on.
+    // In the padding after ver_: the map stays 88 bytes.
+    bool keep_tail_ = false;
+public:
+    using okey_map = std::unordered_map<std::string, V>;
+private:
+    // The key objects of a dict (round 88). A key is stored as its text
+    // (NyStr.hpp's key_of_*), which is what makes d[1] find a key True; the
+    // object first stored for an entry is kept here - by that text - only
+    // when it is not what the text decodes to: a bool, a float equal to an
+    // int, -0.0, a builtin subclass's instance, an object equal to another
+    // one's key, a tuple or frozenset holding one. A map that never holds
+    // such a key (every scope, instance, and dict of str/int keys) has none.
+    // The entry goes with its slot (kill_slot), so the first key object
+    // stays while the entry lives, as in CPython's dict.
+    std::unique_ptr<okey_map> okeys_;
 
     static constexpr uint64_t kEmpty = ~(uint64_t)0, kDeleted = ~(uint64_t)0 - 1;
     static bool is_ref(uint64_t c) { return c < kDeleted; }
@@ -152,7 +175,7 @@ private:
         }
     }
     void grow_if_needed() {
-        if ((used_ + 1) * 2 > index_.size()) rebuild_index(live_ * 4 + 8);
+        if (((size_t)used_ + 1) * 2 > index_.size()) rebuild_index((size_t)live_ * 4 + 8);
     }
     // Index cell holding key, or -1 (hashed mode only); *sp is its slot.
     long find_cell(std::string_view k, uint64_t h, const Slot** sp = nullptr) const {
@@ -210,7 +233,7 @@ private:
                 return n;
             }
             index_all();
-            rebuild_index(live_ * 4 + 8);
+            rebuild_index((size_t)live_ * 4 + 8);
         }
         uint64_t h = hash_of(k);
         grow_if_needed();
@@ -231,18 +254,26 @@ private:
             if (c >= 0) index_[(size_t)c] = kDeleted;
         }
         sl.live = false;
+        // its key object goes with it (round 88; released once the slot is
+        // consistent - releasing it can run destructors)
+        V okey_gone{};
+        if (okeys_) {
+            auto it = okeys_->find(sl.kv.first);
+            if (it != okeys_->end()) { okey_gone = std::move(it->second); okeys_->erase(it); }
+        }
         sl.kv.second = V();
         std::string().swap(sl.kv.first);
         live_--;
         ver_++;
-        // Trailing tombstones are dropped outright.
-        while (!slots_.empty() && !slots_.back().live) slots_.pop_back();
+        // Trailing tombstones are dropped outright (not once a dict iterator
+        // walked the map: keep_tail_).
+        while (!keep_tail_ && !slots_.empty() && !slots_.back().live) slots_.pop_back();
     }
     void compact() {
         Slots fresh;
         for (size_t n = 0; n < slots_.size(); n++) if (slots_[n].live) fresh.push(std::move(slots_[n]));
         slots_.swap(fresh);
-        rebuild_index(live_ * 4 + 8);
+        rebuild_index((size_t)live_ * 4 + 8);
     }
 
     // An iterator is a slot number plus that slot's address (slots never
@@ -285,22 +316,62 @@ public:
 
     OrderedMap() = default;
     // (round 81: as the defaults, but a map's version is its own)
-    OrderedMap(const OrderedMap& o) : slots_(o.slots_), index_(o.index_), live_(o.live_), used_(o.used_) {}
-    OrderedMap(OrderedMap&& o) noexcept : slots_(std::move(o.slots_)), index_(std::move(o.index_)), live_(o.live_), used_(o.used_) {
+    OrderedMap(const OrderedMap& o) : slots_(o.slots_), index_(o.index_), live_(o.live_), used_(o.used_),
+        okeys_(o.okeys_ ? std::make_unique<okey_map>(*o.okeys_) : nullptr) {}
+    OrderedMap(OrderedMap&& o) noexcept : slots_(std::move(o.slots_)), index_(std::move(o.index_)), live_(o.live_), used_(o.used_),
+        okeys_(std::move(o.okeys_)) {
         o.live_ = 0; o.used_ = 0; o.ver_++;
     }
     OrderedMap& operator=(const OrderedMap& o) {
-        if (this != &o) { slots_ = o.slots_; index_ = o.index_; live_ = o.live_; used_ = o.used_; ver_++; }
+        if (this != &o) {
+            slots_ = o.slots_; index_ = o.index_; live_ = o.live_; used_ = o.used_; ver_++;
+            okeys_ = o.okeys_ ? std::make_unique<okey_map>(*o.okeys_) : nullptr;
+        }
         return *this;
     }
     OrderedMap& operator=(OrderedMap&& o) noexcept {
         if (this != &o) {
             slots_ = std::move(o.slots_); index_ = std::move(o.index_); live_ = o.live_; used_ = o.used_;
+            okeys_ = std::move(o.okeys_);
             o.live_ = 0; o.used_ = 0; o.ver_++; ver_++;
         }
         return *this;
     }
     uint32_t version() const { return ver_; }
+    // ── a dict's key objects (round 88; okeys_ above) ─────────────────────
+    // The object stored for the entry k when it is not what k decodes to,
+    // else nullptr (one pointer test for a map that has none).
+    const V* okey(const std::string& k) const {
+        if (!okeys_) return nullptr;
+        auto it = okeys_->find(k);
+        return it == okeys_->end() ? nullptr : &it->second;
+    }
+    bool has_okeys() const { return okeys_ != nullptr && !okeys_->empty(); }
+    // A dict iterator starts walking the map (keep_tail_ above).
+    void keep_tail() { keep_tail_ = true; }
+    const okey_map* okeys() const { return okeys_.get(); }
+    // Records the key object of an entry the caller knows is present.
+    void set_okey(const std::string& k, const V& key) {
+        if (!okeys_) okeys_ = std::make_unique<okey_map>();
+        (*okeys_)[k] = key;
+    }
+    // d[key] = v as CPython's dict does it: the entry's value assigned, and
+    // - when the entry is new - `key` kept as its key object unless it is
+    // null (what the text decodes to). Returns whether the entry is new.
+    template<class W> bool put_keyed(std::string&& k, W&& v, const V* key) {
+        const Slot* sp = nullptr;
+        if (find_slot(k, &sp) >= 0) { const_cast<Slot*>(sp)->kv.second = std::forward<W>(v); return false; }
+        if (key) set_okey(k, *key);
+        insert_new(std::move(k), V(std::forward<W>(v)));
+        return true;
+    }
+    // The entry k of `src` copied in (dict.copy/update and {**d} over the
+    // texts): as put_keyed with src's key object for it.
+    template<class W> bool put_from(const OrderedMap& src, const std::string& k, W&& v) {
+        return put_keyed(std::string(k), std::forward<W>(v), src.okey(k));
+    }
+    // The key objects, for a collector's traversal.
+    template<class F> void each_okey(F&& f) const { if (okeys_) for (auto& kv : *okeys_) f(kv.second); }
     OrderedMap(std::initializer_list<value_type> il) { for (auto& p : il) (*this)[p.first] = p.second; }
 
     iterator begin() { return iterator(this, 0); }
@@ -334,11 +405,11 @@ public:
     V& append_new(const std::string& k, V&& v) { return slots_[insert_new(std::string(k), std::move(v))].kv.second; }
     V& append_new(std::string&& k, V&& v) { return slots_[insert_new(std::move(k), std::move(v))].kv.second; }   // round 81: the key moved in
     void reserve(size_t n) { if (n > kSmall && index_.size() < n * 2) { if (index_.empty()) index_all(); rebuild_index(n * 2); } }
-    void clear() { slots_.clear(); index_.clear(); live_ = 0; used_ = 0; ver_++; }
+    void clear() { auto ok = std::move(okeys_); slots_.clear(); index_.clear(); live_ = 0; used_ = 0; ver_++; }
     // Empties the map as clear() does (entries destroyed in order) but
     // keeps its storage for the entries to come (round 80: a VM call
     // frame's locals, reused by the next call at that depth).
-    void clear_keep() { slots_.clear_keep(); index_.clear(); live_ = 0; used_ = 0; ver_++; }
+    void clear_keep() { auto ok = std::move(okeys_); slots_.clear_keep(); index_.clear(); live_ = 0; used_ = 0; ver_++; }
     // Whether the map's storage is small enough to keep for reuse once it
     // is emptied (round 81: Container's map pool) - its first chunk of slots
     // only, and a small index.
@@ -421,7 +492,7 @@ public:
         long n = find_slot(k);
         if (n < 0) return 0;
         kill_slot((size_t)n);
-        if (!index_.empty() && slots_.size() > 32 && slots_.size() > live_ * 3) compact();
+        if (!index_.empty() && slots_.size() > 32 && slots_.size() > (size_t)live_ * 3) compact();
         return 1;
     }
     size_t erase(const std::string& k) { return erase(std::string_view(k)); }
@@ -439,6 +510,7 @@ public:
     void swap(OrderedMap& o) noexcept {
         slots_.swap(o.slots_); index_.swap(o.index_);
         std::swap(live_, o.live_); std::swap(used_, o.used_);
+        okeys_.swap(o.okeys_);
         ver_++; o.ver_++;
     }
     bool operator==(const OrderedMap& o) const {

@@ -48,6 +48,7 @@ struct Cursor {
     int64_t i = 0, n = 0;       // SEQ/VEC/RANGE/GETITEM/REVSEQ position; RANGE count
     int64_t first = 0, st = 1;  // RANGE: the first value and the step (round 78)
     size_t slot = 0, size0 = 0; // DICT: the next slot, and the dict's size when it started
+    size_t left = 0;            // DICT: the entries still expected (round 88: "keys changed")
     uint8_t dk = 0;             // DICT: 0 keys, 1 values, 2 (key, value) items
     bool rev = false;           // DICT: backwards
     std::vector<Value> v;       // VEC: a snapshot (a string's characters, a set)
@@ -233,6 +234,8 @@ void report_ignored(NythonExecutor& E, Gen* g, const std::string& s, const Value
 void open_dict(Cursor& cu, Container* c, uint8_t kind, bool rev) {
     cu.k = Cursor::DICT; cu.c = c; cu.dk = kind; cu.rev = rev;
     cu.size0 = c->container->size();
+    cu.left = cu.size0;
+    c->container->keep_tail();   // round 88
     cu.slot = rev ? c->container->slot_end() : 0;
 }
 
@@ -332,9 +335,15 @@ bool step(NythonExecutor& E, Cursor& cu, Value& out, Context* ctx) {
             if (cu.rev) { if (cu.slot == 0) break; kv = m->slot_at(--cu.slot); }
             else { if (cu.slot >= m->slot_end()) break; kv = m->slot_at(cu.slot++); }
             if (!kv || NythonExecutor::isInternalKey(kv->first)) continue;
-            if (cu.dk == 0) out = E.keyValue(kv->first);
+            // round 88: found past the entries it began with (CPython's
+            // forward dict iterators; the reversed ones do not check)
+            if (!cu.rev) {
+                if (cu.left == 0) { cu.k = Cursor::END; raise("RuntimeError", "dictionary keys changed during iteration"); }
+                cu.left--;
+            }
+            if (cu.dk == 0) out = E.keyOut(*m, kv->first);
             else if (cu.dk == 1) out = kv->second;
-            else out = E.makeListValue({E.keyValue(kv->first), kv->second}, true);
+            else out = E.makeListValue({E.keyOut(*m, kv->first), kv->second}, true);
             return true;
         }
         cu.k = Cursor::END;

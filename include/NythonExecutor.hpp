@@ -692,6 +692,7 @@ public:   // NythonExecutor is a struct: members default to public
             "_ny_audit_enable",                                  // sys.addaudithook (round 84)
             "_ny_gc_objects",                                    // gc.get_objects (round 85)
             "_ny_list_cat","_ny_list_cat_py","_ny_set_cat","_ny_set_cat_py",   // starred displays (round 87: CPython's errors)
+            "_ny_caller_py",                                     // the prelude's caller's rule (round 88)
             "_ny_buf_export","_ny_buf_unexport","_ny_buf_exports","_ny_buf_addr","_ny_load_chunk",   // the buffer protocol: memoryview (round 84)
             "_ny_main_set","_ny_main_del","_ny_globals_view",   // globals() as a live view (round 81)
             "_ny_getrefcount","_ny_frame_jump",                 // sys.getrefcount, frame.f_lineno = n (round 81)
@@ -1752,22 +1753,22 @@ public:   // NythonExecutor is a struct: members default to public
         if (cn && findClassMember(cn, "__hash__", m) && m.type == ValueType::NONE)
             pyRaise("TypeError", "unhashable type: '" + typeNameOf(v) + "'");
     }
-    std::string setKey(const Value& v) {
+    std::string setKey(const Value& v, bool* canon = nullptr) {
         {
             Value p;   // MyInt(1) is the element 1 (round 77)
-            if (any_payload_ && payloadKey(v, p)) return setKey(p);
+            if (any_payload_ && payloadKey(v, p)) { if (canon) *canon = false; return setKey(p); }
         }
         // an object with __hash__: its dict key, which compares with __eq__
         // among the objects of its hash (round 78: the hash alone, so
         // unequal objects of one hash were one element)
-        if (isInstanceValue(v) && instanceHasMethod(v, "__hash__")) return dictKey(v);
+        if (isInstanceValue(v) && instanceHasMethod(v, "__hash__")) return dictKey(v, canon);
         if (Container* c = setOf(v)) {
             if (!isFrozenCont(c)) pyRaise("TypeError", "unhashable type: 'set'");
             std::vector<std::string> parts;
-            for (auto& e : seqItems(c)) parts.push_back(setKey(e));
+            for (auto& e : seqItems(c)) parts.push_back(setKey(e, canon));
             return nypy::key_of_frozenset(parts);
         }
-        return dictKey(v);
+        return dictKey(v, canon);
     }
     Value newSetValue(bool frozen) {
         auto* obj = new Object((Runnable*)runner, "list", Type::LIST);
@@ -1850,7 +1851,14 @@ public:   // NythonExecutor is a struct: members default to public
         Value r = newSetValue(ac && isFrozenCont(ac));
         Container* rc = contOf(r);
         if (op == '|') { for (auto& v : av) setAdd(rc, v); for (auto& v : bk.items) setAdd(rc, v); }
-        else if (op == '&') { for (auto& v : av) if (setKeysHas(bk, v)) setAdd(rc, v); }
+        else if (op == '&') {
+            // CPython's set_intersection (round 88): the elements of the
+            // smaller set (the right one when they are as big) found in the
+            // other, and those of an iterable found in the set - an element
+            // equal to the other's (1 and True) is the iterated one's
+            if (!ac || (bk.set && seqLen(bk.set) > (int64_t)av.size())) { for (auto& v : av) if (setKeysHas(bk, v)) setAdd(rc, v); }
+            else for (auto& v : bk.items) if (setHas(ac, v)) setAdd(rc, v);
+        }
         else if (op == '-') { for (auto& v : av) if (!setKeysHas(bk, v)) setAdd(rc, v); }
         else {
             Value as = ac ? a : build_set_val(av);
@@ -2181,11 +2189,12 @@ public:   // NythonExecutor is a struct: members default to public
         Value d;
         int k = viewOf(v, &d);
         if (k < 0) return false;
-        for (auto& kv : *contOf(d)->container) {
+        const ContainerType& dm = *contOf(d)->container;
+        for (auto& kv : dm) {
             if (isInternalKey(kv.first)) continue;
-            if (k == 0) out.push_back(keyValue(kv.first));
+            if (k == 0) out.push_back(keyOut(dm, kv.first));
             else if (k == 1) out.push_back(kv.second);
-            else out.push_back(makeListValue({keyValue(kv.first), kv.second}, true));
+            else out.push_back(makeListValue({keyOut(dm, kv.first), kv.second}, true));
         }
         return true;
     }
@@ -3024,6 +3033,23 @@ public:   // NythonExecutor is a struct: members default to public
                 nyCall([&] { nypy::ba_assign(bo->s, nypy::repeat_str(bo->s, times), bo->exports); return 0; });   // round 84
             }
             result = old_val;
+        } else if (oc && isSetCont(oc) && !isFrozenCont(oc) && (opc == OP_BOR || opc == OP_BAND || opc == OP_SUB || opc == OP_BXOR)
+                   && setOf(new_val)) {
+            // round 88: in place, as CPython's set_ior & co. (the objects kept
+            // are setOp's: the left one's for |, the smaller one's for &)
+            Value r = setOp(opc == OP_BOR ? '|' : opc == OP_BAND ? '&' : opc == OP_SUB ? '-' : '^', old_val, new_val, ctx);
+            std::vector<Value> keep = seqItems(contOf(r));
+            setClear(oc);
+            for (auto& v : keep) setAdd(oc, v);
+            result = old_val;
+        } else if (oc && opc == OP_BOR && seqLen(oc) < 0 && !nygen::is_gen(old_val) && !isInstanceVal(old_val) && !isModuleNamespace(old_val)) {
+            // round 88: d |= x updates d in place (CPython's dict_ior: a
+            // mapping or an iterable of pairs)
+            std::vector<Value> ua{new_val};
+            nyrt::OrderedKw<Value> nokw;
+            Value ignored;
+            dictMethod(oc, old_val, "update", ua, nokw, ctx, ignored);
+            result = old_val;
         } else if (oc && seqLen(oc) >= 0 && !isTupleCont(oc) && !isSetCont(oc) && (opc == OP_ADD || opc == OP_MUL)) {
             if (opc == OP_ADD) {
                 std::vector<Value> more = iterItems(new_val, ctx);
@@ -3351,7 +3377,7 @@ public:   // NythonExecutor is a struct: members default to public
                     if (name == "__setattr__") attr_hook_cache_[0].clear();
                     if (name == "__delattr__") attr_hook_cache_[1].clear();
                     if (name == "__new__") no_new_.clear();
-                    if (name == "__iter__") iter_own_cache_.clear();   // round 77
+                    if (name == "__iter__" || name == "__getitem__") { iter_own_cache_.clear(); iter_getitem_cache_.clear(); }   // round 77 (round 88: __getitem__)
                     // Also update class_ctx_map_ so subsequent reads via evalAttribute see the new value.
                     // In the class's own namespace: setByName walked on into
                     // the scope the class was defined in, so C.x = v rebound a
@@ -3631,16 +3657,27 @@ public:   // NythonExecutor is a struct: members default to public
     // ─── ITEMS ──────────────────────────────────────────────────────────
     // Dict keys keep their type (NyStr.hpp: nypy::key_of_*): 1 and "1" are
     // different keys, 1 == 1.0 == true are the same one, tuples are keys.
-    std::string dictKey(const Value& k) {
+    // `canon` (round 88): set false when what the text decodes to
+    // (keyValue) is not k itself - a bool, a float equal to an int, -0.0,
+    // undefined, a builtin subclass's instance, an object standing for
+    // another's key, a tuple or frozenset holding one - so that a dict
+    // keeps k as the entry's key object (OrderedMap::okey). Left alone for
+    // a plain str, int, float, None, bytes and an object keyed by itself.
+    std::string dictKey(const Value& k, bool* canon = nullptr) {
         switch (k.type) {
-            case ValueType::NONE: case ValueType::UNDEFINED: return nypy::key_of_none();
-            case ValueType::BOOLEAN: return nypy::key_of_int(k.value.b ? 1 : 0);
+            case ValueType::NONE: return nypy::key_of_none();
+            case ValueType::UNDEFINED: if (canon) *canon = false; return nypy::key_of_none();
+            case ValueType::BOOLEAN: if (canon) *canon = false; return nypy::key_of_int(k.value.b ? 1 : 0);
             case ValueType::INTEGER: {
                 int64_t v;
                 if (bigint_fits_i64(k.value.i, v)) return nypy::key_of_int(v);
                 return nypy::key_of_big(bigint_to_nbig(k.value.i));
             }
-            case ValueType::DOUBLE: return nypy::key_of_float((double)k.value.d);
+            case ValueType::DOUBLE: {
+                std::string r = nypy::key_of_float((double)k.value.d);
+                if (canon && nypy::key_kind(r) != nypy::K_FLOAT) *canon = false;   // 2.0, -0.0: an int's key
+                return r;
+            }
             default: break;
         }
         if (auto* bo = bytesOf(k)) {
@@ -3651,10 +3688,10 @@ public:   // NythonExecutor is a struct: members default to public
         if (Container* c = contOf(k)) {
             if (seqLen(c) >= 0 && isTupleCont(c)) {
                 std::vector<std::string> parts;
-                for (auto& e : seqItems(c)) parts.push_back(dictKey(e));
+                for (auto& e : seqItems(c)) parts.push_back(dictKey(e, canon));
                 return nypy::key_of_tuple(parts);
             }
-            if (isSetCont(c)) return setKey(k);       // a frozenset; a set raises
+            if (isSetCont(c)) return setKey(k, canon);       // a frozenset; a set raises
             // a module is hashed by identity, as in Python (round 83: site's
             // set(sys.modules.values()) raised)
             // round 85: so are generators and the lazy iterators (CPython:
@@ -3665,7 +3702,7 @@ public:   // NythonExecutor is a struct: members default to public
         }
         {
             Value p;   // MyStr("k") is the key "k" (round 77)
-            if (any_payload_ && payloadKey(k, p)) return dictKey(p);
+            if (any_payload_ && payloadKey(k, p)) { if (canon) *canon = false; return dictKey(p); }
         }
         if (isInstanceVal(k) && instanceHasMethod(k, "__hash__")) {
             checkHashable(k);
@@ -3681,7 +3718,7 @@ public:   // NythonExecutor is a struct: members default to public
             Value h = callMethod(k, "__hash__", none, global_ctx);
             if (h.type != ValueType::INTEGER && h.type != ValueType::BOOLEAN)
                 pyRaise("TypeError", "__hash__ method should return an integer");
-            return hashedKey(k, h);
+            return hashedKey(k, h, canon);
         }
         char buf[32]; snprintf(buf, sizeof buf, "%p", k.type == ValueType::USERDATA ? k.value.p : (void*)k.value.gc);
         std::string id = std::string(k.type == ValueType::USERDATA ? "u" : "g") + buf;
@@ -3710,7 +3747,7 @@ public:   // NythonExecutor is a struct: members default to public
     bool keyEquals(const Value& a, const Value& b) {
         try { return pyEquals(a, b, global_ctx); } catch (const std::string&) { return false; }
     }
-    std::string hashedKey(const Value& k, const Value& h) {
+    std::string hashedKey(const Value& k, const Value& h, bool* canon = nullptr) {
         std::string hs = strOf(h, global_ctx);
         {
             auto& ids = hash_keys_[hs];
@@ -3720,13 +3757,14 @@ public:   // NythonExecutor is a struct: members default to public
                 Value rep = it->second;
                 if (rep.value.p == k.value.p) return nypy::key_of_obj(ids[i]);
                 std::string id = ids[i];
-                if (keyEquals(k, rep)) return nypy::key_of_obj(id);
+                // another object stands for the key: a dict keeps k (round 88)
+                if (keyEquals(k, rep)) { if (canon) *canon = false; return nypy::key_of_obj(id); }
                 i++;
             }
         }
         // equal to its hash as an int (a Fraction(2, 2), an IntEnum member):
         // that int's key, as Python finds it
-        if (h.type == ValueType::INTEGER && keyEquals(k, h)) return dictKey(h);
+        if (h.type == ValueType::INTEGER && keyEquals(k, h)) { if (canon) *canon = false; return dictKey(h); }
         // round 80: equal to a float or an int of the same hash (Decimal("0.5")
         // and 0.5, Fraction(1, 2) and 0.5, Decimal(10**30) and 10**30): that
         // number's key - Python's numeric hash and == make them one key
@@ -3739,7 +3777,7 @@ public:   // NythonExecutor is a struct: members default to public
                 catch (...) { continue; }
                 if (num.type != ValueType::DOUBLE && num.type != ValueType::INTEGER) continue;
                 std::string nk = dictKey(num);
-                if (nypy::hash_of_key(nk) == hv && keyEquals(k, num)) return nk;
+                if (nypy::hash_of_key(nk) == hv && keyEquals(k, num)) { if (canon) *canon = false; return nk; }
             }
         }
         std::string hid = "h" + hs + "#" + std::to_string(hash_key_seq_++);
@@ -3800,16 +3838,32 @@ public:   // NythonExecutor is a struct: members default to public
         }
         return NONE_VALUE;
     }
+    // A dict entry's key object (round 88): the one first stored for it when
+    // its text does not decode to it (OrderedMap::okey), else the decoded one.
+    Value keyOut(const ContainerType& m, const std::string& k) {
+        if (const Value* o = m.okey(k)) return *o;
+        return keyValue(k);
+    }
     ContainerType::iterator dictFind(Container* c, const Value& k) {
         return c->container->find(dictKey(k));
     }
+    // d[k] = v: a new entry keeps k as its key object when its text would
+    // not give k back (round 88); an existing entry keeps the one it has.
     void dictSet(Container* c, const Value& k, const Value& v) {
-        (*c->container)[dictKey(k)] = v;
+        bool canon = true;
+        std::string t = dictKey(k, &canon);
+        if (canon) { (*c->container)[std::move(t)] = v; return; }
+        c->container->put_keyed(std::move(t), v, &k);
+    }
+    // Copies the entry k of src (its key object too) into dst.
+    static void dictCopyEntry(Container* dst, const ContainerType& src, const std::string& k, const Value& v) {
+        if (!src.has_okeys()) { (*dst->container)[k] = v; return; }
+        dst->container->put_from(src, k, v);
     }
     // A dict's keys / values / (key, value) tuples, in insertion order.
     std::vector<Value> dictKeys(Container* c) {
         std::vector<Value> out;
-        for (auto& kv : *c->container) if (!isInternalKey(kv.first)) out.push_back(keyValue(kv.first));
+        for (auto& kv : *c->container) if (!isInternalKey(kv.first)) out.push_back(keyOut(*c->container, kv.first));
         return out;
     }
 
@@ -3955,9 +4009,9 @@ public:   // NythonExecutor is a struct: members default to public
             std::vector<Value> r;
             for (auto& kv : C) {
                 if (isInternalKey(kv.first)) continue;
-                if (name == "keys") r.push_back(keyValue(kv.first));
+                if (name == "keys") r.push_back(keyOut(C, kv.first));
                 else if (name == "values") r.push_back(kv.second);
-                else r.push_back(makeListValue({keyValue(kv.first), kv.second}, true));
+                else r.push_back(makeListValue({keyOut(C, kv.first), kv.second}, true));
             }
             out = makeListValue(r);
             return true;
@@ -3975,17 +4029,18 @@ public:   // NythonExecutor is a struct: members default to public
         }
         if (name == "setdefault") {
             need(1, 2);
-            std::string k = dictKey(args[0]);
+            bool canon = true;
+            std::string k = dictKey(args[0], &canon);
             auto it = C.find(k);
             if (it != C.end()) { out = it->second; return true; }
             out = args.size() >= 2 ? args[1] : NONE_VALUE;
-            C[k] = out;
+            C.put_keyed(std::move(k), out, canon ? nullptr : &args[0]);
             return true;
         }
         if (name == "copy" && is_dict) {
             Value d = makeDictValue();
             Container* dc = contOf(d);
-            for (auto& kv : C) (*dc->container)[kv.first] = kv.second;
+            for (auto& kv : C) dictCopyEntry(dc, C, kv.first, kv.second);
             out = d;
             return true;
         }
@@ -4003,13 +4058,22 @@ public:   // NythonExecutor is a struct: members default to public
             std::string last;
             for (auto& kv : C) if (!isInternalKey(kv.first)) last = kv.first;
             if (last.empty() && C.find(last) == C.end()) pyRaise("KeyError", "'popitem(): dictionary is empty'");
-            out = makeListValue({keyValue(last), C[last]}, true);
+            out = makeListValue({keyOut(C, last), C[last]}, true);
             C.erase(last);
             return true;
         }
         if (name == "update" || name == "merge") {
             if (!args.empty()) {
                 if (Container* src = contOf(args[0]); src && seqLen(src) < 0 && !nygen::is_gen(args[0])) dictUpdate(cont, src);
+                else if (isInstanceValue(args[0]) && instanceHasMethod(args[0], "keys")) {
+                    // round 88: a mapping (CPython's dict_update_arg): keys(), then [k]
+                    std::vector<Value> no_args;
+                    Value ks = callMethod(args[0], "keys", no_args, ctx);
+                    for (auto& k : iterItems(ks, ctx)) {
+                        std::vector<Value> ka{k};
+                        dictSet(cont, k, callMethod(args[0], "__getitem__", ka, ctx));
+                    }
+                }
                 else dictUpdatePairs(cont, args[0], ctx);
             }
             for (auto& [k, v] : kw) dictSet(cont, makeStringValue(k), v);
@@ -4049,7 +4113,8 @@ public:   // NythonExecutor is a struct: members default to public
         return Value((Collectable*)m);
     }
     void dictUpdate(Container* dst, Container* src) {
-        for (auto& kv : *src->container) if (!isInternalKey(kv.first)) (*dst->container)[kv.first] = kv.second;
+        const ContainerType& sm = *src->container;
+        for (auto& kv : sm) if (!isInternalKey(kv.first)) dictCopyEntry(dst, sm, kv.first, kv.second);
     }
     // Keyword arguments of the builtin call being dispatched (evalCall sets
     // it for the builtins that read them; dispatch_pycore takes it).
@@ -4699,7 +4764,7 @@ public:   // NythonExecutor is a struct: members default to public
             if (isInternalKey(kv.first)) continue;
             if (!first) r += ", ";
             first = false;
-            r += toText(keyValue(kv.first), true, ctx, depth + 1) + ": " + (kv.second.isCollectable() && kv.second.value.gc == v.value.gc ? std::string("{...}") : toText(kv.second, true, ctx, depth + 1));
+            r += toText(keyOut(*c->container, kv.first), true, ctx, depth + 1) + ": " + (kv.second.isCollectable() && kv.second.value.gc == v.value.gc ? std::string("{...}") : toText(kv.second, true, ctx, depth + 1));
         }
         return r + "}";
     }
@@ -4874,9 +4939,22 @@ public:   // NythonExecutor is a struct: members default to public
         Container* rc = contOf(rv);
         if (rc && seqLen(rc) >= 0 && isTupleCont(rc)) args = seqItems(rc);
         else { args.push_back(rv); mapping = rc && seqLen(rc) < 0 && !nygen::is_gen(rv); }
+        // round 88: CPython's PyMapping_Check - any value with __getitem__
+        // that is no tuple or str is the mapping ("s" % [1] is "s", and
+        // "%(a)s" % [1] the list's own TypeError)
+        const bool dict_map = mapping;
+        if (!mapping && !isStringValue(rv) && !(rc && isSetCont(rc)) && !nygen::is_gen(rv)) {
+            Value pv;
+            if ((rc && seqLen(rc) >= 0 && !isTupleCont(rc)) || bytesOf(rv)) mapping = true;
+            else if (isInstanceValue(rv) && instanceHasMethod(rv, "__getitem__") && !(any_payload_ && payloadOf(rv, pv) && isStringValue(pv))) mapping = true;
+        }
         std::string out = nyCall([&] {
             return nypy::percent_format(fmt, (int64_t)args.size(), mapping,
                 [&](int64_t i, const std::string& key, char conv) -> nypy::FmtVal {
+                    if (i < 0 && !dict_map) {
+                        Value got = getItem(rv, makeStringValue(key), ctx);
+                        return toFmtVal(conv == 0 ? pctNumber(got, ctx) : got, conv, ctx);
+                    }
                     if (i < 0) {
                         auto it = dictFind(rc, makeStringValue(key));
                         if (it == rc->container->end()) pyRaise("KeyError", nypy::str_repr(key));
@@ -5088,7 +5166,9 @@ public:   // NythonExecutor is a struct: members default to public
         if (lv.isNone() || rv.isNone()) return false;
         if (lv.type != rv.type) return false;
         switch (lv.type) {
-            case ValueType::INTEGER: case ValueType::DOUBLE: return valuesEqual(lv, rv, 0);
+            case ValueType::INTEGER: return valuesEqual(lv, rv, 0);
+            // (round 88: a NaN is itself - `x is x`; == says false)
+            case ValueType::DOUBLE: return lv.value.d == rv.value.d || (lv.value.d != lv.value.d && rv.value.d != rv.value.d);
             case ValueType::BOOLEAN: return lv.value.b == rv.value.b;
             case ValueType::USERDATA:
                 // Two equal strings are the same value even when they are
@@ -5575,7 +5655,8 @@ public:   // NythonExecutor is a struct: members default to public
             Value hold = dict_val;
             auto* m = contOf(hold)->container;
             const size_t size0 = m->size();
-            size_t slot = 0;
+            size_t slot = 0, left = size0;   // (round 88: entries still expected)
+            m->keep_tail();
             auto bindElem = [&](const Value& elem) {
                 if (fn->unpack_vars.empty()) { bindv(var_name, elem); return; }
                 bindForItem(fn, var_name, elem, ctx, bindv);   // round 82: the count checked
@@ -5590,14 +5671,16 @@ public:   // NythonExecutor is a struct: members default to public
                     kv = nullptr;
                 }
                 if (!kv) break;
+                if (left == 0) pyRaise("RuntimeError", "dictionary keys changed during iteration");   // round 88
+                left--;
                 if (dict_kind == 2 && fn->unpack_vars.size() == 1) {
                     // for k, v in d.items(): no pair is made
-                    Value k = keyValue(kv->first), v = kv->second;
+                    Value k = keyOut(*m, kv->first), v = kv->second;
                     bindv(var_name, k);
                     bindv(fn->unpack_vars[0]->value(), v);
                 } else {
-                    Value elem = dict_kind == 0 ? keyValue(kv->first) : dict_kind == 1 ? Value(kv->second)
-                               : makeListValue({keyValue(kv->first), kv->second}, true);
+                    Value elem = dict_kind == 0 ? keyOut(*m, kv->first) : dict_kind == 1 ? Value(kv->second)
+                               : makeListValue({keyOut(*m, kv->first), kv->second}, true);
                     bindElem(elem);
                 }
                 try { LoopBody _lb(lf); if (result.value.o) result = Value(); result = evalNode(fn->body, ctx); }
@@ -7822,7 +7905,7 @@ public:   // NythonExecutor is a struct: members default to public
         attr_hook_cache_[1].clear();
         attr_hook_cache_[2].clear();
         no_new_.clear();
-        iter_own_cache_.clear();
+        iter_own_cache_.clear(); iter_getitem_cache_.clear();
         specInvalidate();
     }
     // staticmethod / classmethod objects (the prelude's) in a class's own
@@ -15792,10 +15875,23 @@ public:
             if (a.type != ValueType::USERDATA || !a.value.p || string_ptrs_.count(a.value.p)) continue;
             Value p;
             if (!payloadOf(a, p) || iterOverridden(a)) continue;
+            if (nyrt::iter_consumer(name) && iterByGetitem(a)) continue;   // round 88
             if (!decided) decided = nyrt::payload_transparent(name) ? -1 : 1;
             if (decided < 0) return;
             if (const char* d = nyrt::payload_dunder(name)) if (ownDunder(a, d)) continue;   // round 84
+            // round 88: abs/ord of what their payload's type does not take -
+            // CPython's TypeError names the subclass, not the payload's type
+            if (name.size() == 3 && (name == "abs" || name == "ord")) payloadArgCheck(name, a, p);
             a = p;
+        }
+    }
+    void payloadArgCheck(const std::string& name, const Value& inst, const Value& p) {
+        if (name == "abs") {
+            Num n;
+            if (!asNum(p, n) && !isInstanceValue(p))
+                pyRaise("TypeError", "bad operand type for abs(): '" + typeNameOf(inst) + "'");
+        } else if (!isStringValue(p) && !bytesOf(p)) {
+            pyRaise("TypeError", "ord() expected string of length 1, but " + typeNameOf(inst) + " found");
         }
     }
     // An instance of a class deriving from a builtin type that holds no
@@ -15882,6 +15978,21 @@ public:
         return cn && findClassMember(cn, d, m, &owner) && owner && owner->type() == NodeType::CLASS
                && nyrt::mirror_builtin(static_cast<ClassNode*>(owner)->name).empty();
     }
+    // round 88: no __iter__ anywhere in its class and a __getitem__ of its
+    // own - list(C1(1)) of an int subclass with __getitem__ uses it, as
+    // CPython's iter() does (int has no __iter__)
+    bool iterByGetitem(const Value& v) {
+        Node* cn = classNodeOfInstance(v);
+        if (!cn) return false;
+        auto it = iter_getitem_cache_.find(cn);
+        if (it != iter_getitem_cache_.end()) return it->second;
+        Value m; Node* owner = nullptr;
+        bool r = !findClassMember(cn, "__iter__", m) && findClassMember(cn, "__getitem__", m, &owner) && owner
+                 && owner->type() == NodeType::CLASS && nyrt::mirror_builtin(static_cast<ClassNode*>(owner)->name).empty();
+        iter_getitem_cache_[cn] = r;
+        return r;
+    }
+    std::unordered_map<Node*, bool> iter_getitem_cache_;
     bool iterOverridden(const Value& v) {
         Node* cn = classNodeOfInstance(v);
         if (!cn) return false;
@@ -15941,6 +16052,23 @@ public:
     }
     // round 85: the running statement is Python-language source's (NyScope's
     // registry of the files parsed as such)
+    // round 88: whether the nearest code outside the prelude is Python-
+    // language source's - what a builtin type's mirror (_NyB_list.__init__)
+    // asks to give a Python-language caller CPython's errors. The frames
+    // above it are the prelude's; the statement running in that code is the
+    // call site of the first prelude frame.
+    bool preludeCallerPython() {
+        auto& F = py_frames();
+        Node* stmt = cur_stmt();
+        for (size_t i = F.size(); i-- > 0;) {
+            if (!(F[i].ctx && preludeCaller(F[i].ctx))) {
+                if (F[i].code && F[i].code->type() == NodeType::LAMBDA) return static_cast<LambdaNode*>(F[i].code)->py_rule;
+                return stmt && stmt->py_src;
+            }
+            stmt = F[i].call_site;
+        }
+        return stmt && stmt->py_src;
+    }
     bool callerPython() {
         if (pyCode()) return true;   // round 86: the node's own mark (code exec'd from such code too)
         Node* cs = cur_stmt();
@@ -16277,6 +16405,13 @@ public:
         if (nyrt::user_dunder_name(k)) return false;   // a program's __x__ (round 80)
         return isInternalKey(k);
     }
+    // round 88: the global `n` still holds what the builtins / prelude bound
+    // it to (module_base_ctx_ keeps those)
+    bool sameAsBase(const std::string& n, const Value& v) {
+        if (!module_base_ctx_ || !module_base_ctx_->container) return true;
+        auto it = module_base_ctx_->container->find(n);
+        return it == module_base_ctx_->container->end() || identical(it->second, v);
+    }
     Value reflectGlobals(Context* ctx) {
         Context* m = moduleCtx(ctx ? ctx : global_ctx);
         auto* d = new Object((Runnable*)runner, "map", Type::MAP);
@@ -16285,7 +16420,9 @@ public:
                 if (reflectHidden(kv.first)) continue;
                 // the module's __name__ and __file__ are its own (round 78:
                 // globals() had neither)
-                if (m == global_ctx && base_global_names_.count(kv.first) && kv.first != "__name__" && kv.first != "__file__") continue;
+                // (round 88: only while it is the builtin's value - a program's
+                // own `class E` hid behind Nython's constant E)
+                if (m == global_ctx && base_global_names_.count(kv.first) && kv.first != "__name__" && kv.first != "__file__" && sameAsBase(kv.first, kv.second)) continue;
                 (*d->container)[nypy::key_of_str(kv.first)] = kv.second;   // a dict key (round 78: __name__ was not one)
             }
         return Value((Collectable*)d);
@@ -17092,7 +17229,9 @@ public:
             throw std::string("__exc__:TypeError:'" + typeNameOf(args[0]) + "' object is not an iterator");
         }
         if (!takes.count(name) || args.empty()) return false;
-        size_t upto = (name == "zip") ? args.size() : 1;
+        // (round 88: min/max of several arguments compare them - the first
+        // was read as an iterable when it had __getitem__)
+        size_t upto = (name == "zip") ? args.size() : ((name == "min" || name == "max") && args.size() > 1) ? 0 : 1;
         bool changed = false;
         for (size_t i = 0; i < upto && i < args.size(); i++) {
             // a range or a dict view is read natively where it is used (round 78)

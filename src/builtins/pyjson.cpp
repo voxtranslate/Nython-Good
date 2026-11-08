@@ -501,6 +501,9 @@ struct Encoder {
         // a dict; an instance that crossed the VM bridge is a map holding
         // "__class__", and internal markers start with "__"
         if (m.count("__class__") || m.count("__kwargs__")) return false;
+        // a key object its text does not give back (True, 2.0, a subclass's
+        // instance: round 88) is written by the Nython encoder, as CPython's
+        if (m.has_okeys()) return false;
         std::vector<std::string> keys;
         for (auto& kv : m) if (!NythonExecutor::isInternalKey(kv.first)) keys.push_back(kv.first);
         if (keys.empty()) { out += "{}"; return true; }

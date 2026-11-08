@@ -852,6 +852,9 @@ struct BridgeConv {
                     }
                     if (v.type == VMType::INSTANCE)
                         (*obj->container)["__class__"] = exec.makeStringValue(v.class_name);
+                    // a dict's key objects (round 88)
+                    else if (auto* ok = v.map->okeys())
+                        for (auto& e : *ok) obj->container->set_okey(e.first, to_value(e.second));
                 }
                 return out;
             }
@@ -916,6 +919,7 @@ struct BridgeConv {
         VMVal r = VMVal::make_map();
         built[c] = r;
         for (auto& kv : m) (*r.map)[kv.first] = to_vm(kv.second);
+        if (auto* ok = m.okeys()) for (auto& e : *ok) r.map->set_okey(e.first, to_vm(e.second));   // round 88
         return r;
     }
 
@@ -1015,6 +1019,12 @@ struct BridgeConv {
                 }
                 // the engine's hidden field stays as it is (round 77)
                 if (inst) { auto hf = vm.map->find("\x01weakref"); if (hf != vm.map->end()) fresh[hf->first] = hf->second; }
+                // a dict's key objects (round 88): the VM's own where unchanged
+                if (auto* ok = m.okeys())
+                    for (auto& e : *ok) {
+                        const VMVal* vo = vm.map->okey(e.first);
+                        fresh.set_okey(e.first, vo && same(e.second, *vo) ? *vo : to_vm(e.second));
+                    }
                 *vm.map = std::move(fresh);
             }
         }

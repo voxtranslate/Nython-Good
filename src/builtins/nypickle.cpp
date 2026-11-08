@@ -154,7 +154,7 @@ struct FastPickler {
             std::vector<std::pair<Value, Value>> items;
             for (auto& kv : m) {
                 if (E.isInternalKey(kv.first)) continue;
-                items.push_back({E.keyValue(kv.first), kv.second});
+                items.push_back({E.keyOut(m, kv.first), kv.second});
             }
             out += '}';
             memo_obj[key] = memo_n;

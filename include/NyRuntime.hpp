@@ -430,6 +430,15 @@ inline bool payload_transparent(const std::string& n) {
     };
     return names.count(n) > 0;
 }
+// round 88: the builtins that iterate their (first) argument - an int
+// subclass's instance whose class has __getitem__ and no __iter__ reaches
+// them as itself, to be iterated by __getitem__ (CPython's sequence protocol)
+inline bool iter_consumer(const std::string& n) {
+    static const std::unordered_set<std::string> names = {
+        "list", "tuple", "set", "frozenset", "sorted", "sum", "min", "max", "any", "all", "enumerate", "zip",
+        "map", "filter", "dict"};
+    return names.count(n) > 0;
+}
 // round 84: the builtins whose dunder a payload instance's own class may
 // define (abs(v) of a tuple subclass with __abs__ - turtle's Vec2D): such
 // an instance is given as itself, for the builtin to call that dunder

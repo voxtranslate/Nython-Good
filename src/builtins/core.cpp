@@ -760,6 +760,7 @@ Value dispatch_core(NythonExecutor& E,
             if (!args.empty() && E.isStringValue(args[0])) E.ensureMirror(E.getStringValue(args[0]));
             return NONE_VALUE;
         }
+        if (name == "_ny_caller_py") return Value(E.preludeCallerPython());   // round 88
         if (name == "_ny_getrefcount") {
             // sys.getrefcount(x) (round 81): the object's count (exact
             // reference counting, NyGC) without the references this call

@@ -713,10 +713,12 @@ class Pickler:
         if t is str:
             self._save_str(obj)
             return
-        if t is dict or t is _NyInstanceDict or t is _NyGlobalsDict:
+        if t is dict or ((t.__name__ == "_NyInstanceDict" or t.__name__ == "_NyGlobalsDict") and issubclass(t, dict)):
             # (round 87: an instance's live __dict__ - and globals() - pickle
             # as the dict they stand for, as CPython's real dicts do;
-            # lib2to3's grammar pickles its own __dict__)
+            # lib2to3's grammar pickles its own __dict__. Round 88: by name -
+            # the classes are a prelude chunk loaded on first need, so naming
+            # them was a NameError for anything pickled before one existed)
             self._save_dict(obj)
             return
         if t is set:

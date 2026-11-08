@@ -102,6 +102,9 @@ void Container::gc_traverse(nython::gc::GcVisitFn visit, void* arg) {
         // keys name are reached through it (NyGC.hpp, KeyTable).
         if (nygc::g_key_edges) nygc::visit_key_objects(kv.first, visit, arg);
     }
+    // a dict's key objects (round 88: NyOrderedMap.hpp, okeys_) are its own
+    // counted references
+    this->container->each_okey([&](const Value& k) { if (k.value.o) visit(k.value.o, arg); });
 }
 
 void Container::gc_clear() {

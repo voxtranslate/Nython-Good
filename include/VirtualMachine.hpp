@@ -884,6 +884,15 @@ inline int vm_exc_kind_of(const std::string& cn) {
     auto it=vm_exc_kinds().find(cn);
     return it==vm_exc_kinds().end()?0:it->second;
 }
+// (round 88) repr() of an instance through its class's __repr__, for the
+// exception text below (a free function: VMVal::repr has no VM); set by the
+// VM that registers its builtins, cleared by its destructor.
+inline void*& vm_inst_repr_vm() { static void* p = nullptr; return p; }
+inline std::string (*&vm_inst_repr_fn())(void*, const VMVal&) { static std::string (*f)(void*, const VMVal&) = nullptr; return f; }
+inline std::string vm_arg_repr(const VMVal& v) {
+    if(v.type==VMType::INSTANCE&&vm_inst_repr_vm()&&vm_inst_repr_fn()) return vm_inst_repr_fn()(vm_inst_repr_vm(),v);
+    return v.repr();
+}
 // Python's BaseException.__str__: no args -> "", one -> str(arg) (a
 // KeyError: its repr), more -> the args tuple; an OSError's and the Unicode
 // errors' own from their fields (round 77, as on the interpreter).
@@ -926,9 +935,9 @@ inline std::string vm_exc_message(const VMVal& e) {
     if(it!=e.map->end()&&it->second.type==VMType::LIST&&it->second.list){
         auto& a=*it->second.list;
         if(a.empty()) return std::string();
-        if(a.size()==1) return kind==nython::NYX_KEY?a[0].repr():a[0].to_string();
+        if(a.size()==1) return kind==nython::NYX_KEY?vm_arg_repr(a[0]):a[0].to_string();
         std::string r="(";
-        for(size_t k=0;k<a.size();k++){ if(k) r+=", "; r+=a[k].repr(); }
+        for(size_t k=0;k<a.size();k++){ if(k) r+=", "; r+=vm_arg_repr(a[k]); }
         return r+")";
     }
     return std::string();
@@ -957,10 +966,29 @@ inline VMVal vm_key_value(const std::string& k) {
             auto it=vm_key_objs().find(k.substr(2));
             return it!=vm_key_objs().end()?it->second:VMVal::make_none();
         }
+        case nypy::K_FROZENSET: {
+            // round 88: a frozenset key read back as None - its elements'
+            // keys are the parts, each indexing its element (VirtualMachine::
+            // set_add's layout)
+            VMVal x=VMVal::make_list();
+            x.class_name="__frozenset__";
+            x.map=std::make_shared<VMMap>();
+            for(auto& part:nypy::key_tuple_parts(k)){
+                (*x.map)[part]=VMVal::make_int((int64_t)x.list->size());
+                x.list->push_back(vm_key_value(part));
+            }
+            return x;
+        }
     }
     return VMVal::make_none();
 }
 inline bool vm_internal_key(const std::string& k){ return k.size()>=2&&k[0]=='_'&&k[1]=='_'; }
+// A dict entry's key object (round 88): the one first stored for it when its
+// text does not decode to it (OrderedMap::okey), else the decoded one.
+inline VMVal vm_key_out(const VMMap& m, const std::string& k) {
+    if(const VMVal* o=m.okey(k)) return *o;
+    return vm_key_value(k);
+}
 // The lists and dicts being shown right now on this thread (CPython's
 // Py_ReprEnter): one met again inside itself - `a.append(a)`, or through
 // another container - is shown as [...] / {...} (round 77; only a direct
@@ -1017,7 +1045,7 @@ inline std::string VMVal::to_string() const {
         if(map) for(auto&[k,v]:*map){
             if(vm_internal_key(k)) continue;
             if(!first)r+=", ";
-            r+=vm_key_value(k).repr()+": "+((v.type==VMType::MAP&&v.map==map)?std::string("{...}"):v.repr());
+            r+=vm_key_out(*map,k).repr()+": "+((v.type==VMType::MAP&&v.map==map)?std::string("{...}"):v.repr());
             first=false;
         }
         return r+"}";
@@ -1038,6 +1066,22 @@ inline std::string VMVal::to_string() const {
         // message, not "Type: message" (that is how an uncaught one is
         // reported, not what the value is).
         if(map && vm_exc_classes().count(class_name)) return vm_exc_message(*this);
+        // round 88: a builtin subclass's instance as its value (a set's
+        // with its class's name, as set_repr / frozenset_repr do)
+        if(map){
+            auto pv=map->find(nyrt::payload_field());
+            if(pv!=map->end()&&pv->second.type!=VMType::INSTANCE){
+                const VMVal& p=pv->second;
+                if(p.is_set()){
+                    std::string nm=nyrt::bare_class_name(nyrt::shown_class_name(class_name));
+                    if(!p.list||p.list->empty()) return nm+"()";
+                    std::string r=p.repr();
+                    if(p.is_frozenset()&&r.rfind("frozenset(",0)==0) r=r.substr(10,r.size()-11);
+                    return nm+"("+r+")";
+                }
+                return p.repr();
+            }
+        }
         return "<"+nyrt::shown_class_name(class_name)+" instance>";
     }
     case VMType::NATIVE:
@@ -3666,6 +3710,9 @@ public:
                     }
                 }
                 size_t end = all ? a.size() : std::min(a.size(), from+1);
+                // (round 88: min/max of several arguments compare them - the
+                // first was read as an iterable when it had __getitem__)
+                if((nm=="min"||nm=="max")&&a.size()>1) end=from;
                 for(size_t i=from;i<end;i++){
                     VMVal& x=a[i];
                     if(x.type==VMType::GENERATOR||x.type==VMType::ITERATOR) x=VMVal::make_list(iter_items(x));
@@ -4098,6 +4145,7 @@ public:
                 if(quick_op_stat((Op)o,0)||quick_op_stat((Op)o,1)||quick_op_stat((Op)o,2))
                     fprintf(stderr,"[quicken]   %-22s misses %ld deopts %ld failed %ld\n",op_name((Op)o).c_str(),quick_op_stat((Op)o,0),quick_op_stat((Op)o,1),quick_op_stat((Op)o,2));
         }
+        if(vm_inst_repr_vm()==this) vm_inst_repr_vm()=nullptr;   // round 88
         gc_teardown(); vm_live(this, -1);
     }
     // The VMs alive now: a generator can be destroyed after its VM (a value
@@ -5493,8 +5541,9 @@ public:
     // backwards: CPython's dict iterators, "dictionary changed size during
     // iteration" (sticky) when the dict grows or shrinks under it.
     VMVal dict_iter(const VMVal& dict, int kind, bool rev) {
-        struct St { std::shared_ptr<VMMap> m; size_t slot, size0; int kind; bool rev; };
-        auto st=std::make_shared<St>(St{dict.map, rev?dict.map->slot_end():0, dict.map->size(), kind, rev});
+        struct St { std::shared_ptr<VMMap> m; size_t slot, size0; int kind; bool rev; size_t left; };
+        dict.map->keep_tail();   // round 88
+        auto st=std::make_shared<St>(St{dict.map, rev?dict.map->slot_end():0, dict.map->size(), kind, rev, dict.map->size()});
         VMVal g=gen_native(nyrt::dict_iter_name(kind,rev),nullptr);
         GenState* gs=g.gen.get();   // owns the function below
         gs->native=[this,st,gs](VMVal& o)->bool{
@@ -5509,9 +5558,15 @@ public:
                 if(st->rev){ if(st->slot==0) return false; kv=m.slot_at(--st->slot); }
                 else { if(st->slot>=m.slot_end()) return false; kv=m.slot_at(st->slot++); }
                 if(!kv||vm_internal_key(kv->first)) continue;
-                if(st->kind==0) o=vm_key_value(kv->first);
+                // round 88: found past the entries it began with (CPython's
+                // forward dict iterators)
+                if(!st->rev){
+                    if(st->left==0){ st->slot=m.slot_end(); raise_native_exception("RuntimeError","dictionary keys changed during iteration"); }
+                    st->left--;
+                }
+                if(st->kind==0) o=vm_key_out(m,kv->first);
                 else if(st->kind==1) o=kv->second;
-                else o=VMVal::make_tuple({vm_key_value(kv->first),kv->second});
+                else o=VMVal::make_tuple({vm_key_out(m,kv->first),kv->second});
                 return true;
             }
         };
@@ -5521,8 +5576,9 @@ public:
     // FOR_ITER and never seen by the program (round 78): an ITERATOR with
     // b set and no item vector, advanced in place by FOR_ITER. A range's
     // first value, step and count are in `list`, its position in `i`; a
-    // dict's map is `map`, its slot `i`, its size when it started `d`, and
-    // `s` names what it yields.
+    // dict's map is `map`, its slot `i` (round 88: the low 32 bits - slot
+    // numbers are 32-bit - and the entries yielded the high ones), its size
+    // when it started `d`, and `s` names what it yields.
     VMVal stack_range_iter(int64_t first, int64_t step, int64_t n) {
         VMVal x; x.type=VMType::ITERATOR; x.b=true; x.s="range_iterator";
         x.list=std::make_shared<std::vector<VMVal>>(std::vector<VMVal>{VMVal::make_int(first),VMVal::make_int(step),VMVal::make_int(n<0?0:n)});
@@ -5532,6 +5588,7 @@ public:
     VMVal stack_dict_iter(const VMVal& dict, int kind) {
         VMVal x; x.type=VMType::ITERATOR; x.b=true; x.s=nyrt::dict_iter_name(kind,false);
         x.map=dict.map; x.i=0; x.d=(double)dict.map->size();
+        dict.map->keep_tail();   // round 88
         return x;
     }
     // round 81: a list's (or a tuple's): the list itself in `list`, read
@@ -5703,9 +5760,9 @@ public:
         if(k<0) return false;
         for(auto& kv:*d.map){
             if(vm_internal_key(kv.first)) continue;
-            if(k==0) out.push_back(vm_key_value(kv.first));
+            if(k==0) out.push_back(vm_key_out(*d.map,kv.first));
             else if(k==1) out.push_back(kv.second);
-            else out.push_back(VMVal::make_tuple({vm_key_value(kv.first),kv.second}));
+            else out.push_back(VMVal::make_tuple({vm_key_out(*d.map,kv.first),kv.second}));
         }
         return true;
     }
@@ -6350,7 +6407,7 @@ private:
             for(auto& [k,x]:*v.map){
                 if(vm_internal_key(k)) continue;
                 if(!first) r+=", ";
-                r+=vm_key_value(k).repr()+": "+((x.type==VMType::MAP&&x.map==v.map)?std::string("{...}"):vm_repr(x));
+                r+=vm_repr(vm_key_out(*v.map,k))+": "+((x.type==VMType::MAP&&x.map==v.map)?std::string("{...}"):vm_repr(x));
                 first=false;
             }
             return r+"}";
@@ -6646,7 +6703,19 @@ private:
             if(second.count(n)) keep_from=1;
         }
         const char* own_d=nyrt::payload_dunder(n);   // round 84: abs/round of an instance defining __abs__/__round__
-        for(size_t i=0;i<args.size()&&i<keep_from;i++){ auto& a=args[i]; VMVal p; if(a.type==VMType::INSTANCE&&!iter_overridden(a)&&!(own_d&&own_dunder(a,own_d))&&payload_of(a,p)) a=p; }
+        // round 88: abs/ord of what their payload's type does not take -
+        // CPython's TypeError names the subclass, not the payload's type
+        const bool chk=n.size()==3&&(n=="abs"||n=="ord");
+        const bool consumer=nyrt::iter_consumer(n);   // round 88
+        for(size_t i=0;i<args.size()&&i<keep_from;i++){ auto& a=args[i]; VMVal p; if(a.type==VMType::INSTANCE&&!iter_overridden(a)&&!(own_d&&own_dunder(a,own_d))&&!(consumer&&iter_by_getitem(a))&&payload_of(a,p)){
+            if(chk){
+                nypy::NumV nv;
+                if(n=="abs"&&!p.to_numv(nv)&&p.type!=VMType::INSTANCE)
+                    raise_native_exception("TypeError","bad operand type for abs(): '"+vm_type_name(a)+"'");
+                if(n=="ord"&&p.type!=VMType::STRING&&p.type!=VMType::BYTES)
+                    raise_native_exception("TypeError","ord() expected string of length 1, but "+vm_type_name(a)+" found");
+            }
+            a=p; } }
     }
     // A class with an __iter__ of its own (Flag's, a list subclass's): a
     // native is given the instance and iterates it through that, as
@@ -6656,6 +6725,17 @@ private:
     bool own_dunder(const VMVal& v, const char* d) {
         VMVal m; std::string owner;
         return class_lookup(v.class_name,d,m,&owner)&&nyrt::mirror_builtin(owner).empty();
+    }
+    // round 88: no __iter__ anywhere in its class and a __getitem__ of its
+    // own (NythonExecutor::iterByGetitem)
+    std::unordered_map<std::string,bool> iter_getitem_cache_;
+    bool iter_by_getitem(const VMVal& v) {
+        auto it=iter_getitem_cache_.find(v.class_name);
+        if(it!=iter_getitem_cache_.end()) return it->second;
+        VMVal m; std::string owner;
+        bool r=!class_lookup(v.class_name,"__iter__",m)&&class_lookup(v.class_name,"__getitem__",m,&owner)&&!nyrt::builtin_mirror(owner);
+        iter_getitem_cache_[v.class_name]=r;
+        return r;
     }
     bool iter_overridden(const VMVal& v) {
         auto it=iter_own_cache_.find(v.class_name);
@@ -7590,7 +7670,7 @@ private:
             if(try_get_sub(ns,key,back)) return back;
             return v;
         }
-        if(ns.type==VMType::MAP&&ns.map) (*ns.map)[vkey(key)]=v;
+        if(ns.type==VMType::MAP&&ns.map) dict_put(*ns.map,key,v);
         return v;
     }
     VMVal run_metaclass(const VMVal& meta, const VMVal& clsv, VMCode& sub, const VMVal& kw, const VMVal* prepared=nullptr) {
@@ -7642,7 +7722,7 @@ private:
                 // the dict's keys as names: "__init__" is stored "\x01s__init__" (round 77)
                 if(a[3].type==VMType::MAP&&a[3].map) for(auto& kv:*a[3].map) if(nypy::key_kind(kv.first)==nypy::K_STR) ns[nypy::key_payload(kv.first)]=kv.second;
                 if(a[0].type==VMType::CLASS) class_meta_[class_key(cls)]=a[0];
-                mro_cache_.clear(); attr_hook_cache_[0].clear(); attr_hook_cache_[1].clear(); attr_hook_cache_[2].clear(); payload_key_cache_.clear(); iter_own_cache_.clear();
+                mro_cache_.clear(); attr_hook_cache_[0].clear(); attr_hook_cache_[1].clear(); attr_hook_cache_[2].clear(); payload_key_cache_.clear(); iter_own_cache_.clear(); iter_getitem_cache_.clear();
                 class_created(cls, kwv);
                 return cls;
             }
@@ -7663,7 +7743,7 @@ private:
         }
         if(!code->bases.empty()) code->parent_class=code->bases[0];
         class_reg_[code->name]=code;
-        mro_cache_.clear(); attr_hook_cache_[0].clear(); attr_hook_cache_[1].clear(); attr_hook_cache_[2].clear(); payload_key_cache_.clear(); iter_own_cache_.clear(); no_new_.clear(); has_del_cache_.clear();
+        mro_cache_.clear(); attr_hook_cache_[0].clear(); attr_hook_cache_[1].clear(); attr_hook_cache_[2].clear(); payload_key_cache_.clear(); iter_own_cache_.clear(); iter_getitem_cache_.clear(); no_new_.clear(); has_del_cache_.clear();
         // the namespace's keys are dict keys (a dunder name is encoded,
         // key_of_str); class variables are plain names (round 77)
         VMMap vars;
@@ -9453,7 +9533,7 @@ private:
                 std::vector<std::pair<VMVal,VMVal>> pairs(n);
                 for(int i=n-1;i>=0;i--){pairs[i].second=pop();pairs[i].first=pop();}
                 auto m=VMVal::make_map();
-                for(auto&[k,v]:pairs) (*m.map)[vkey(k)]=std::move(v);
+                for(auto&[k,v]:pairs) dict_put(*m.map,k,std::move(v));
                 push(std::move(m)); break;
             }
 
@@ -9824,7 +9904,7 @@ private:
                 attr_hook_cache_[0].clear();
                 attr_hook_cache_[1].clear();
                 attr_hook_cache_[2].clear();
-                payload_key_cache_.clear(); iter_own_cache_.clear();
+                payload_key_cache_.clear(); iter_own_cache_.clear(); iter_getitem_cache_.clear();
                 has_del_cache_.clear();
                 no_new_.clear();
                 // the class's keywords and its metaclass, known before the
@@ -10224,16 +10304,20 @@ private:
                         VMMap& m=*si.map;
                         if((double)m.size()!=si.d) raise_native_exception("RuntimeError","dictionary changed size during iteration");
                         const char kind=si.s[5];   // dict_[k]eyiterator, dict_[v]alueiterator, dict_[i]temiterator
-                        size_t slot=(size_t)si.i, end=m.slot_end();
+                        size_t slot=(size_t)(si.i&0xFFFFFFFF), end=m.slot_end();
+                        int64_t seen=(int64_t)((uint64_t)si.i>>32);
                         while(slot<end){
                             const auto* kv=m.slot_at(slot++);
                             if(!kv||vm_internal_key(kv->first)) continue;
-                            if(kind=='k') nv=vm_key_value(kv->first);
+                            // round 88: found past the entries it began with
+                            if((double)seen>=si.d) raise_native_exception("RuntimeError","dictionary keys changed during iteration");
+                            seen++;
+                            if(kind=='k') nv=vm_key_out(m,kv->first);
                             else if(kind=='v') nv=kv->second;
-                            else nv=VMVal::make_tuple({vm_key_value(kv->first),kv->second});
+                            else nv=VMVal::make_tuple({vm_key_out(m,kv->first),kv->second});
                             got=true; break;
                         }
-                        si.i=(int64_t)slot;
+                        si.i=(int64_t)(((uint64_t)seen<<32)|(uint64_t)slot);
                     }
                     if(!got){ pop(); fr.ip=ins.arg; break; }
                     push(std::move(nv)); break;
@@ -11670,8 +11754,8 @@ private:
         if(op==nypy::A_OR&&l.type==VMType::MAP&&r.type==VMType::MAP&&l.map&&r.map&&l.class_name.empty()&&r.class_name.empty()){
             // dict | dict: a merged copy, the right one winning (Python 3.9)
             VMVal d=VMVal::make_map();
-            for(auto& kv:*l.map) (*d.map)[kv.first]=kv.second;
-            for(auto& kv:*r.map) (*d.map)[kv.first]=kv.second;
+            for(auto& kv:*l.map) dict_copy_entry(*d.map,*l.map,kv.first,kv.second);
+            for(auto& kv:*r.map) dict_copy_entry(*d.map,*r.map,kv.first,kv.second);
             return d;
         }
         nypy::NumV x,y;
@@ -11753,6 +11837,22 @@ private:
             int64_t times;
             if(!seq_times(r,times)) raise_native_exception("TypeError","can't multiply sequence by non-int of type '"+vm_type_name(r)+"'");
             nycall([&]{ nypy::ba_assign(l.bdata_mut(),nypy::repeat_str(l.bdata(),times),l.ba_exports()); return 0; });   // round 84
+            return l;
+        }
+        // round 88: s |= t, s &= t, s -= t, s ^= t of two sets and d |= x
+        // change it in place, as CPython's set_ior & co. and dict_ior (every
+        // alias sees it; the objects kept are set_op's)
+        if(l.is_set()&&!l.is_frozenset()&&r.is_set()&&(op==nypy::A_OR||op==nypy::A_AND||op==nypy::A_SUB||op==nypy::A_XOR)){
+            VMVal res=set_op(op==nypy::A_OR?'|':op==nypy::A_AND?'&':op==nypy::A_SUB?'-':'^',l,r);
+            std::vector<VMVal> items=*res.list;
+            VMMap index=*res.map;
+            *l.list=std::move(items);
+            *l.map=std::move(index);
+            return l;
+        }
+        if(op==nypy::A_OR&&l.type==VMType::MAP&&l.map&&l.class_name.empty()&&r.type!=VMType::NONE){
+            std::vector<VMVal> ua{r};
+            call_map_method(l,"update",ua);
             return l;
         }
         if(l.type==VMType::LIST&&!l.b&&l.list&&!l.is_set()){   // (round 87: a set's += / *= extended it as a list)
@@ -11845,9 +11945,21 @@ private:
         bool mapping=false;
         if(r.is_tuple()&&r.list) args=*r.list;
         else { args.push_back(r); mapping=r.type==VMType::MAP; }
+        // round 88: CPython's PyMapping_Check - any value with __getitem__
+        // that is no tuple or str is the mapping ("s" % [1] is "s")
+        const bool dict_map=mapping;
+        if(!mapping){
+            VMVal gi, pv;
+            if((r.type==VMType::LIST&&!r.is_set()&&!r.is_tuple())||r.type==VMType::BYTES) mapping=true;
+            else if(r.type==VMType::INSTANCE&&class_lookup(r.class_name,"__getitem__",gi)&&!(any_payload_&&payload_of(r,pv)&&pv.type==VMType::STRING)) mapping=true;
+        }
         return nycall([&]{
             return nypy::percent_format(fmt,(int64_t)args.size(),mapping,
                 [&](int64_t idx,const std::string& key,char conv)->nypy::FmtVal{
+                    if(idx<0&&!dict_map){
+                        VMVal got=get_sub(r,VMVal::make_str(key));
+                        return to_fmtval(conv==0?pct_number(got):got,conv);
+                    }
                     if(idx<0){
                         auto it=r.map->find(nypy::key_of_str(key));
                         if(it==r.map->end()) raise_native_exception("KeyError",nypy::str_repr(key));
@@ -11916,7 +12028,7 @@ private:
             }
             case VMType::MAP: {
                 std::vector<VMVal> out;
-                if(v.map) for(auto& kv:*v.map) if(!vm_internal_key(kv.first)) out.push_back(vm_key_value(kv.first));
+                if(v.map) for(auto& kv:*v.map) if(!vm_internal_key(kv.first)) out.push_back(vm_key_out(*v.map,kv.first));
                 return out;
             }
             case VMType::ITERATOR: {
@@ -11993,7 +12105,7 @@ private:
     bool key_equals(const VMVal& a, const VMVal& b) {
         try { return vm_eq(a,b); } catch(VMException&){ return false; }
     }
-    std::string hashed_key(const VMVal& k, const VMVal& h) {
+    std::string hashed_key(const VMVal& k, const VMVal& h, bool* canon=nullptr) {
         std::string hs=h.to_string();
         {
             auto& ids=hash_keys_[hs];
@@ -12003,13 +12115,14 @@ private:
                 VMVal rep=it->second;
                 std::string id=ids[i];
                 if(rep.type==VMType::INSTANCE&&rep.map.get()==k.map.get()) return nypy::key_of_obj(id);
-                if(key_equals(k,rep)) return nypy::key_of_obj(id);
+                // another object stands for the key: a dict keeps k (round 88)
+                if(key_equals(k,rep)){ if(canon) *canon=false; return nypy::key_of_obj(id); }
                 i++;
             }
         }
         // equal to its hash as an int (Fraction(2, 2), an IntEnum member):
         // that int's key, as Python finds it
-        if(h.type==VMType::INT&&key_equals(k,h)) return vkey(h);
+        if(h.type==VMType::INT&&key_equals(k,h)){ if(canon) *canon=false; return vkey(h); }
         // round 80: equal to a float or an int of the same hash (Decimal("0.5")
         // and 0.5, Fraction(1, 2) and 0.5, Decimal(10**30) and 10**30): that
         // number's key - Python's numeric hash and == make them one key
@@ -12019,7 +12132,7 @@ private:
                 VMVal num;
                 try { num=call_dunder_f(k,conv,{},found); } catch(...) { found=false; }
                 if(!found||(num.type!=VMType::FLOAT&&num.type!=VMType::INT)) continue;
-                if(nypy::hash_of_key(vkey(num))==h.i&&key_equals(k,num)) return vkey(num);
+                if(nypy::hash_of_key(vkey(num))==h.i&&key_equals(k,num)){ if(canon) *canon=false; return vkey(num); }
             }
         }
         std::string hid="vh"+hs+"#"+std::to_string(hash_key_seq_++);
@@ -12027,20 +12140,43 @@ private:
         hash_keys_[hs].push_back(hid);
         return nypy::key_of_obj(hid);
     }
-    std::string vkey(const VMVal& k) {
+    // `canon` (round 88): set false when what the text decodes to
+    // (vm_key_value) is not k itself - a bool, a float equal to an int,
+    // -0.0, undefined, a builtin subclass's instance, an object standing
+    // for another's key, a tuple or frozenset holding one - so that a dict
+    // keeps k as the entry's key object (OrderedMap::okey).
+    // d[k] = v (round 88): a new entry keeps k as its key object when its
+    // text would not give k back; an existing entry keeps the one it has.
+    void dict_put(VMMap& m, const VMVal& k, VMVal v) {
+        bool canon=true;
+        std::string t=vkey(k,&canon);
+        if(canon){ m[std::move(t)]=std::move(v); return; }
+        m.put_keyed(std::move(t),std::move(v),&k);
+    }
+    // The entry k of src (its key object too) copied into dst.
+    static void dict_copy_entry(VMMap& dst, const VMMap& src, const std::string& k, const VMVal& v) {
+        if(!src.has_okeys()){ dst[k]=v; return; }
+        dst.put_from(src,k,v);
+    }
+    std::string vkey(const VMVal& k, bool* canon=nullptr) {
         switch(k.type){
             case VMType::STRING: return nypy::key_of_str(k.s);
             case VMType::INT:
                 if(k.s.empty()) return nypy::key_of_int(k.i);
                 { nypy::BigInt bi; nypy::BigInt::parse(k.s,10,bi); return nypy::key_of_big(bi); }
-            case VMType::BOOL: return nypy::key_of_int(k.b?1:0);
-            case VMType::FLOAT: return nypy::key_of_float(k.d);
-            case VMType::NONE: case VMType::UNDEFINED: return nypy::key_of_none();
+            case VMType::BOOL: if(canon) *canon=false; return nypy::key_of_int(k.b?1:0);
+            case VMType::FLOAT: {
+                std::string r=nypy::key_of_float(k.d);
+                if(canon&&nypy::key_kind(r)!=nypy::K_FLOAT) *canon=false;   // 2.0, -0.0: an int's key
+                return r;
+            }
+            case VMType::NONE: return nypy::key_of_none();
+            case VMType::UNDEFINED: if(canon) *canon=false; return nypy::key_of_none();
             case VMType::LIST:
-                if(k.is_set()) return set_key(k);   // a frozenset; a set raises
+                if(k.is_set()) return set_key(k,canon);   // a frozenset; a set raises
                 if(k.b){
                     std::vector<std::string> parts;
-                    if(k.list) for(auto& e:*k.list) parts.push_back(vkey(e));
+                    if(k.list) for(auto& e:*k.list) parts.push_back(vkey(e,canon));
                     return nypy::key_of_tuple(parts);
                 }
                 raise_native_exception("TypeError","unhashable type: 'list'");
@@ -12055,7 +12191,7 @@ private:
             case VMType::INSTANCE: {
                 {
                     VMVal p;   // MyStr("k") is the key "k" (round 77)
-                    if(any_payload_&&payload_key(k,p)) return vkey(p);
+                    if(any_payload_&&payload_key(k,p)){ if(canon) *canon=false; return vkey(p); }
                 }
                 // An object with __hash__ is the key of every object of the
                 // same hash it is equal to (__eq__), as in Python - two equal
@@ -12068,7 +12204,7 @@ private:
                 if(f){
                     if(h.type!=VMType::INT&&h.type!=VMType::BOOL)
                         raise_native_exception("TypeError","__hash__ method should return an integer");
-                    return hashed_key(k,h);
+                    return hashed_key(k,h,canon);
                 }
                 break;
             }
@@ -12100,24 +12236,26 @@ private:
         if(v.type==VMType::INSTANCE&&class_lookup(v.class_name,"__hash__",m)&&m.type==VMType::NONE)
             raise_native_exception("TypeError","unhashable type: '"+vm_type_name(v)+"'");
     }
-    std::string set_key(const VMVal& v) {
+    std::string set_key(const VMVal& v, bool* canon=nullptr) {
         if(v.type==VMType::INSTANCE){
             {
                 VMVal p;   // MyInt(1) is the element 1 (round 77)
-                if(any_payload_&&payload_key(v,p)) return set_key(p);
+                if(any_payload_&&payload_key(v,p)){ if(canon) *canon=false; return set_key(p); }
             }
             // an object with __hash__: its dict key, which compares with
             // __eq__ among the objects of its hash (round 78: the hash alone)
             VMVal hm;
-            if(class_lookup(v.class_name,"__hash__",hm)) return vkey(v);
+            if(class_lookup(v.class_name,"__hash__",hm)) return vkey(v,canon);
         }
         if(v.is_set()){
             if(!v.is_frozenset()) raise_native_exception("TypeError","unhashable type: 'set'");
             std::vector<std::string> parts;
             for(auto& kv:*v.map) parts.push_back(kv.first);
+            // (round 88) an element its key text does not give back
+            if(canon&&*canon&&v.list) for(auto& e:*v.list){ bool c=true; set_key(e,&c); if(!c){ *canon=false; break; } }
             return nypy::key_of_frozenset(parts);
         }
-        return vkey(v);
+        return vkey(v,canon);
     }
     static VMVal new_set(bool frozen) {
         VMVal x=VMVal::make_list();
@@ -12155,7 +12293,19 @@ private:
         VMVal bs=b.is_set()?b:build_set(iter_items(b),true);
         VMVal r=new_set(a.is_frozenset());
         if(op=='|'){ for(auto& v:av) set_add(r,v); for(auto& v:*bs.list) set_add(r,v); }
-        else if(op=='&'){ for(auto& v:av) if(set_has(bs,v)) set_add(r,v); }
+        else if(op=='&'){
+            // CPython's set_intersection (round 88): the elements of the
+            // smaller set (the right one when they are as big) found in the
+            // other, and those of an iterable found in the set - an element
+            // equal to the other's (1 and True) is the iterated one's
+            if(b.is_set()&&b.list&&a.is_set()&&b.list->size()>a.list->size()){ for(auto& v:av) if(set_has(bs,v)) set_add(r,v); }
+            else if(b.is_set()&&b.list&&!a.is_set()){ for(auto& v:av) if(set_has(bs,v)) set_add(r,v); }
+            else {
+                VMVal as=a.is_set()?a:build_set(av,true);
+                if(b.is_set()) { for(auto& v:*b.list) if(set_has(as,v)) set_add(r,v); }
+                else for(auto& v:iter_items(b)) if(set_has(as,v)) set_add(r,v);
+            }
+        }
         else if(op=='-'){ for(auto& v:av) if(!set_has(bs,v)) set_add(r,v); }
         else {
             VMVal as=a.is_set()?a:build_set(av,true);
@@ -12370,6 +12520,8 @@ private:
         if(l.type==VMType::NONE&&r.type==VMType::NONE) return true;
         if(l.type!=r.type) return false;
         if(l.type==VMType::BOOL) return l.b==r.b;
+        // (round 88: a NaN is itself - `x is x`; == says false)
+        if(l.type==VMType::FLOAT) return l.d==r.d||(l.d!=l.d&&r.d!=r.d);
         // Containers compare by identity: two separately built lists with equal
         // contents are not the same list. The interpreter already did this; the
         // VM returned true for `L is L` only by accident of `l==r` and false
@@ -13238,7 +13390,7 @@ private:
             if(b!=cname&&std::find(v.begin(),v.end(),cname)==v.end()) v.push_back(cname);
         }
         mro_cache_.clear(); attr_hook_cache_[0].clear(); attr_hook_cache_[1].clear(); attr_hook_cache_[2].clear();
-        payload_key_cache_.clear(); iter_own_cache_.clear(); no_new_.clear(); has_del_cache_.clear();
+        payload_key_cache_.clear(); iter_own_cache_.clear(); iter_getitem_cache_.clear(); no_new_.clear(); has_del_cache_.clear();
         vm_types_changed();
     }
     void set_attr(VMVal& obj, const std::string& attr, VMVal val) {
@@ -13524,7 +13676,7 @@ private:
             if(i>=sz) L.resize((size_t)i+1,VMVal::make_none());
             L[(size_t)i]=std::move(val);
         } else if(obj.type==VMType::MAP&&obj.map) {
-            (*obj.map)[vkey(idx)]=std::move(val);
+            dict_put(*obj.map,idx,std::move(val));
         } else if(obj.type==VMType::STRING) {
             raise_native_exception("TypeError","'str' object does not support item assignment");
         } else if(obj.type==VMType::BYTES) {
@@ -14308,7 +14460,7 @@ private:
                 if(a.empty()) raise_native_exception("TypeError","fromkeys expected at least 1 argument, got 0");
                 VMVal v=a.size()>=2?a[1]:VMVal::make_none();
                 VMVal d=VMVal::make_map();
-                for(auto& k:iter_items(a[0])) (*d.map)[vkey(k)]=v;
+                for(auto& k:iter_items(a[0])) dict_put(*d.map,k,v);
                 return d;
             }
         }
@@ -14347,9 +14499,9 @@ private:
             std::vector<VMVal> r;
             for(auto& [k,v]:mp){
                 if(vm_internal_key(k)) continue;
-                if(m=="keys") r.push_back(vm_key_value(k));
+                if(m=="keys") r.push_back(vm_key_out(mp,k));
                 else if(m=="values") r.push_back(v);
-                else r.push_back(VMVal::make_tuple({vm_key_value(k),v}));
+                else r.push_back(VMVal::make_tuple({vm_key_out(mp,k),v}));
             }
             return VMVal::make_list(std::move(r));
         }
@@ -14385,17 +14537,27 @@ private:
             std::string last; bool found=false;
             for(auto& kv:mp) if(!vm_internal_key(kv.first)){ last=kv.first; found=true; }
             if(!found) raise_native_exception("KeyError","'popitem(): dictionary is empty'");
-            VMVal item=VMVal::make_tuple({vm_key_value(last),mp[last]});
+            VMVal item=VMVal::make_tuple({vm_key_out(mp,last),mp[last]});
             mp.erase(last); return item;
         }
         if(m=="update"||m=="merge"){
             if(!a.empty()){
-                if(a[0].type==VMType::MAP&&a[0].map){ for(auto& [k,v]:*a[0].map) if(!vm_internal_key(k)) mp[k]=v; }
+                VMVal keys_m;
+                if(a[0].type==VMType::MAP&&a[0].map){ const VMMap& sm=*a[0].map; for(auto& [k,v]:sm) if(!vm_internal_key(k)) dict_copy_entry(mp,sm,k,v); }
+                else if(a[0].type==VMType::INSTANCE&&class_lookup(a[0].class_name,"keys",keys_m)){
+                    // round 88: a mapping (CPython's dict_update_arg): keys(), then [k]
+                    std::vector<VMVal> no_args;
+                    VMVal ks=vm_call_method(a[0],"keys",no_args);
+                    for(auto& k:iter_items(ks)){
+                        std::vector<VMVal> ka{k};
+                        dict_put(mp,k,vm_call_method(a[0],"__getitem__",ka));
+                    }
+                }
                 else { int64_t el=0; for(auto& pr:iter_items(a[0])){
                     dict_pair_check(pr,el,nullptr);
                     std::vector<VMVal> kv=iter_items(pr);
                     dict_pair_check(pr,el,&kv); el++;
-                    mp[vkey(kv[0])]=kv[1];
+                    dict_put(mp,kv[0],kv[1]);
                 } }
             }
             if(kw.map) for(auto& [k,v]:*kw.map) mp[k]=v;
@@ -14412,11 +14574,12 @@ private:
         if(m=="copy"){ VMVal c=VMVal::make_map(); *c.map=mp; return c; }
         if(m=="setdefault"){
             need(1,2);
-            std::string key=vkey(a[0]);
+            bool canon=true;
+            std::string key=vkey(a[0],&canon);
             auto it=mp.find(key);
             if(it!=mp.end()) return it->second;
             VMVal d=a.size()>=2?a[1]:VMVal::make_none();
-            mp[key]=d; return d;
+            mp.put_keyed(std::move(key),d,canon?nullptr:&a[0]); return d;
         }
         return missing_attr(obj,m);
     }
@@ -15587,6 +15750,21 @@ private:
             return raw_getattr(a[0],a[1].to_string()); });
         // [*a, b, *c] / (*a,) / {*a} (the parser hands the pieces here; NyScope
         // names the _py forms in Python-language source) - round 87
+        // round 88: exception texts show an instance argument by its __repr__
+        vm_inst_repr_vm()=this;
+        vm_inst_repr_fn()=[](void* vm, const VMVal& v)->std::string{
+            auto* m=static_cast<VirtualMachine*>(vm);
+            if(!vm_live(m,0)) return v.repr();
+            try { return m->vm_repr(v); } catch(...) { return v.repr(); }
+        };
+        // round 88: the rule of the nearest code outside the prelude (a
+        // builtin type's mirror giving a Python-language caller CPython's errors)
+        globals_["_ny_caller_py"]=VMVal::make_native([this](std::vector<VMVal>&)->VMVal{
+            for(size_t i=call_stack_.size();i-- >0;){
+                const auto& c=call_stack_[i].code;
+                if(c&&!c->prelude_code) return VMVal::make_bool(c->py);
+            }
+            return VMVal::make_bool(false); });
         globals_["_ny_list_cat"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{ return vm_list_cat(a,false,false); });
         globals_["_ny_list_cat_py"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{ return vm_list_cat(a,true,false); });
         globals_["_ny_set_cat"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{ return vm_list_cat(a,false,true); });
@@ -16116,7 +16294,7 @@ private:
                     for(auto& kv:*v.map){
                         const std::string& k=kv.first;
                         if(k=="__len__"||k=="__type__"||k=="__name__"||k=="__class__") continue;
-                        keys.push_back({vm_key_value(k).to_string(),k}); }
+                        keys.push_back({vm_key_out(*v.map,k).to_string(),k}); }
                     std::sort(keys.begin(),keys.end());
                     out+="{"; bool f=true;
                     for(auto& k:keys){
@@ -16198,7 +16376,7 @@ private:
         }
         if(v.type==VMType::MAP&&v.map){
             std::vector<VMVal> items;
-            for(auto&[k,val]:*v.map) if(!vm_internal_key(k)) items.push_back(vm_key_value(k));
+            for(auto&[k,val]:*v.map) if(!vm_internal_key(k)) items.push_back(vm_key_out(*v.map,k));
             return VMVal::make_iter(std::move(items));
         }
         if(v.type==VMType::BYTES){
@@ -16939,21 +17117,21 @@ private:
             VMVal d=VMVal::make_map();
             if(!a.empty()){
                 VMVal keys_m;
-                if(a[0].type==VMType::MAP&&a[0].map){ for(auto& [k,v]:*a[0].map) if(!vm_internal_key(k)) (*d.map)[k]=v; }
+                if(a[0].type==VMType::MAP&&a[0].map){ const VMMap& sm=*a[0].map; for(auto& [k,v]:sm) if(!vm_internal_key(k)) dict_copy_entry(*d.map,sm,k,v); }
                 else if(a[0].type==VMType::INSTANCE&&vm->class_lookup(a[0].class_name,"keys",keys_m)){
                     // a mapping: keys(), then obj[k] (Python's dict(mapping))
                     std::vector<VMVal> no_args;
                     VMVal ks=vm->vm_call_method(a[0],"keys",no_args);
                     for(auto& k:vm->iter_items(ks)){
                         std::vector<VMVal> ka{k};
-                        (*d.map)[vm->vkey(k)]=vm->vm_call_method(a[0],"__getitem__",ka);
+                        vm->dict_put(*d.map,k,vm->vm_call_method(a[0],"__getitem__",ka));
                     }
                 }
                 else { int64_t el=0; for(auto& pr:vm->iter_items(a[0])){
                     vm->dict_pair_check(pr,el,nullptr);
                     std::vector<VMVal> kv=vm->iter_items(pr);
                     vm->dict_pair_check(pr,el,&kv); el++;
-                    (*d.map)[vm->vkey(kv[0])]=kv[1];
+                    vm->dict_put(*d.map,kv[0],kv[1]);
                 } }
             }
             if(kw.map) for(auto& [k,v]:*kw.map) (*d.map)[k]=v;

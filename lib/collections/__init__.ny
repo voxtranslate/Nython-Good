@@ -317,6 +317,38 @@ class _DictWrapper:
     def to_dict(self):
         return dict(self.data)
 
+    # | and |= (PEP 584) as CPython's OrderedDict / defaultdict / UserDict:
+    # a copy updated from the other mapping, |= in place (round 88: none of
+    # the wrappers had them)
+    def __or__(self, other):
+        if not (isinstance(other, dict) or isinstance(other, _DictWrapper)):
+            return NotImplemented
+        var new = self.copy()
+        new.update(other)
+        return new
+
+    def __ror__(self, other):
+        if not (isinstance(other, dict) or isinstance(other, _DictWrapper)):
+            return NotImplemented
+        var new = self.copy()
+        new.clear()
+        new.update(other)
+        new.update(self)
+        return new
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
+
+    @classmethod
+    def fromkeys(cls, iterable, value=None):
+        # dict.fromkeys for the wrappers (round 88: OrderedDict.fromkeys was
+        # missing); the first key object of equal ones stays
+        d = cls()
+        for k in iterable:
+            d[k] = value
+        return d
+
 
 class UserDict(_DictWrapper):
     def __init__(self, data=None, **kw):
@@ -408,6 +440,18 @@ class defaultdict(_DictWrapper):
         return "defaultdict(" + fname + ", " + repr(self.data) + ")"
 
 
+class _NyCountKey:
+    # most_common's sort key: the higher count first, then the first seen
+    # (sorted is stable; CPython sorts by the count with reverse=True)
+    def __init__(self, c, i):
+        self.c = c
+        self.i = i
+    def __lt__(self, o):
+        if self.c == o.c:
+            return self.i < o.i
+        return o.c < self.c
+
+
 class Counter(_DictWrapper):
     # counts of hashable things; a missing count is 0
     def __init__(self, iterable=None, **kw):
@@ -417,9 +461,18 @@ class Counter(_DictWrapper):
     def __missing__(self, k):
         return 0
 
+    @classmethod
+    def fromkeys(cls, iterable, v=None):
+        raise NotImplementedError("Counter.fromkeys() is undefined.  Use Counter(iterable) instead.")
+
     def update(self, iterable=None, **kw):
         if iterable != None:
-            if hasattr(iterable, "keys"):
+            if hasattr(iterable, "keys") and not self.data:
+                # (round 88: CPython's fast path - an empty Counter takes a
+                # mapping's items as they are, counts or not)
+                for k in iterable.keys():
+                    self.data[k] = iterable[k]
+            elif hasattr(iterable, "keys"):
                 for k in iterable.keys():
                     self.data[k] = self.data.get(k, 0) + iterable[k]
             else:
@@ -444,7 +497,9 @@ class Counter(_DictWrapper):
     def most_common(self, n=None):
         # by count, highest first; equal counts keep first-seen order
         var items = list(self.data.items())
-        var order = sorted(range(len(items)), key=lambda i: (-items[i][1], i))
+        # (round 88: by the count alone, as CPython's sorted(key=itemgetter(1),
+        # reverse=True) - a count need not be a number)
+        var order = sorted(range(len(items)), key=lambda i: _NyCountKey(items[i][1], i))
         var out = [(items[i][0], items[i][1]) for i in order]
         if n != None:
             return out[0:n]
@@ -465,6 +520,10 @@ class Counter(_DictWrapper):
 
     def copy(self):
         return Counter(dict(self.data))
+
+    def __reduce__(self):
+        # (round 88) CPython's: the class and its counts as a dict
+        return self.__class__, (dict(self.data),)
 
     def _positive(self, d):
         var c = Counter()
@@ -502,10 +561,36 @@ class Counter(_DictWrapper):
                 d[k] = min(self.data[k], other.data[k])
         return self._positive(d)
 
+    def __ror__(self, other):
+        return NotImplemented
+
+    # (round 88) in place, as CPython's Counter's (the multiset operations)
+    def __ior__(self, other):
+        self.data = (self | other).data
+        return self
+
+    def __iand__(self, other):
+        self.data = (self & other).data
+        return self
+
+    def __iadd__(self, other):
+        self.data = (self + other).data
+        return self
+
+    def __isub__(self, other):
+        self.data = (self - other).data
+        return self
+
     def __repr__(self):
         if len(self.data) == 0:
             return "Counter()"
-        return "Counter({" + ", ".join([repr(kv[0]) + ": " + repr(kv[1]) for kv in self.most_common()]) + "})"
+        # (round 88: CPython's - most_common's order, the counts as they are
+        # when they cannot be ordered)
+        try:
+            items = self.most_common()
+        except TypeError:
+            items = list(self.data.items())
+        return "Counter({" + ", ".join([repr(kv[0]) + ": " + repr(kv[1]) for kv in items]) + "})"
 
 
 # ── ChainMap ─────────────────────────────────────────────────────────────────

@@ -165,7 +165,7 @@ Value dispatch_data(NythonExecutor& E,
                         for (auto& kv : *cont->container) {
                             const std::string& k = kv.first;
                             if (k == "__len__" || k == "__type__" || k == "__name__" || k == "__class__") continue;
-                            keys.push_back({nypy::key_kind(k) == nypy::K_STR ? nypy::key_payload(k) : E.strOf(E.keyValue(k), ctx), k});
+                            keys.push_back({nypy::key_kind(k) == nypy::K_STR ? nypy::key_payload(k) : E.strOf(E.keyOut(*cont->container, k), ctx), k});
                         }
                         std::sort(keys.begin(), keys.end());
                         out += "{";
