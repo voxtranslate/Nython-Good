@@ -2093,4 +2093,7 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   pass too. `NY_PYFRONT=all` checks lib/ as well, `NY_PYFRONT=0` nothing.
   User files keep the check (~6-8 ms per 1,000 lines). Do not include
   NyRuntime.hpp in src/Lexer.cpp (it costs `read_token` its inlining).
+- The SyntaxError helpers of the prelude are the chunk "syntax"
+  (src/NyPreludeSyntax.cpp), loaded by their stubs on first use: keep code
+  only a SyntaxError needs there (`-c pass` is within 0.5% of round 87).
 

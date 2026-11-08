@@ -707,12 +707,15 @@ accepts is accepted (Nython's own parser then reads it, as before).
   `NY_PYFRONT=all` checks them too, `NY_PYFRONT=0` turns the pass off (to
   measure it). User files, site-packages, NYTHONPATH and compile()/exec()/
   eval()/ast.parse of text keep the full check. Measured against the base
-  (round 87) in instructions (callgrind): `-c pass` +2.0% on both engines
-  (the prelude's new SyntaxError helpers), `import json, argparse,
-  asyncio` +1.2% / +1.4% (interpreter / VM), asyncio + decimal +
-  email.message + typing + dataclasses + inspect + argparse + json + re
-  +1.5% / +0.9%; with `NY_PYFRONT=all` that batch takes 0.50 s instead of
-  0.31 s. (Including NyRuntime.hpp in src/Lexer.cpp made GCC stop inlining
+  (round 87) in instructions (callgrind): `-c pass` +0.4% / +0.5%
+  (interpreter / VM), `import json, argparse, asyncio` +1.0% / +1.0%,
+  asyncio + decimal + email.message + typing + dataclasses + inspect +
+  argparse + json + re +1.4% / +0.7%; with `NY_PYFRONT=all` that batch
+  takes 0.50 s instead of 0.31 s. The SyntaxError helpers (CPython's
+  File/text/caret lines, `ny_repairs`) are the lazily loaded prelude chunk
+  "syntax" (src/NyPreludeSyntax.cpp; stubs in NyPrelude.hpp load it the
+  first time a program meets a SyntaxError): parsed at every start they
+  cost 1.6%. (Including NyRuntime.hpp in src/Lexer.cpp made GCC stop inlining
   string compares in `Lexer::read_token`, +3.5% at startup: keep it out.)
 - **Verified identical to python3.12's compile()** (type, msg, every
   position field, text) on: every string constant and doctest example of
