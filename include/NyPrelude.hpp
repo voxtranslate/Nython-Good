@@ -4015,7 +4015,7 @@ def _ny_sys_extend(sysmod):
     sysmod.flags = _NySysFlags(tuple(_ny_sys_info("flags")))
     sysmod.float_repr_style = "short"
     sysmod.maxunicode = 1114111
-    sysmod.dont_write_bytecode = True
+    sysmod.dont_write_bytecode = bool(sysmod.flags.dont_write_bytecode)   # (round 88: -B; the front end's cache)
     sysmod.path = _ny_sys_info("path")
     # round 81: the import statement consults these (_ny_import_via_hooks)
     sysmod.meta_path = [_NyNativeFinder("builtin"), _NyNativeFinder("path")]
@@ -4062,7 +4062,7 @@ def _ny_sys_extend(sysmod):
         sysmod.thread_info = _NySysThreadInfo(("pthread", "mutex+cond", _ny_sys_info("libc_version")))
     else:
         sysmod.thread_info = _NySysThreadInfo(("nt", None, None))
-    sysmod.pycache_prefix = None
+    sysmod.pycache_prefix = _ny_sys_info("pycache_prefix")   # (round 88)
     # where the standard library is: <prefix>/lib; (round 87) a virtual
     # environment's directory is sys.prefix, the installation's
     # sys.base_prefix (src/NySite.cpp)

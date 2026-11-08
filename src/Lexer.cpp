@@ -779,9 +779,15 @@ const std::vector<Token>& Lexer::tokenize() {   // round 82: the tokens in place
         }
         nypyfront::Error err;
         nypyfront::Mode mode = nypyfront::current_mode();
-        if (!skip && !nypyfront::check(src, source.fileName(), mode, nypyfront::current_flags(), &err,
-                                       nypyfront::current_compile_checks()))
-            throw ny_py_syntax_error(err, src, mode, true);
+        int flags = nypyfront::current_flags();
+        bool checks = nypyfront::current_compile_checks();
+        // (a file that passed before, unchanged: its __pycache__ entry says so -
+        // NyPyFront.hpp's cache of checked sources; text is never cached)
+        if (!skip && !(from_file && nypyfront::cache_valid(source.fileName(), src, mode, flags, checks))) {
+            if (!nypyfront::check(src, source.fileName(), mode, flags, &err, checks))
+                throw ny_py_syntax_error(err, src, mode, true);
+            if (from_file) nypyfront::cache_store(source.fileName(), src, mode, flags, checks);
+        }
     }
     try {
         while (!source.isAtEnd()) { /// this->token.type() != TokenType::End

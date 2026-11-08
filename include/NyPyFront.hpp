@@ -126,6 +126,21 @@ bool check(const std::string& source, const std::string& filename, Mode mode, in
 // first error is check()'s.
 std::vector<Error> repair(const std::string& source, const std::string& filename, Mode mode, int max_errors = 10);
 
+// The cache of checked sources, after CPython's bytecode cache (PEP 3147's
+// __pycache__, PEP 552's checked-hash validation): a Python-language file
+// that passed check() is recorded in __pycache__/<name>.nython-pyfront
+// beside it (under the prefix instead, as sys.pycache_prefix /
+// PYTHONPYCACHEPREFIX put a .pyc), keyed by the source's size and hash, the
+// front end's version and the mode/flags; a later run that finds a valid
+// entry skips the pass. A failing file is never recorded; entries that do
+// not match (another version, corrupt) are ignored and rewritten; a write
+// that fails is skipped. The engines keep the policy in step with
+// sys.dont_write_bytecode / sys.pycache_prefix (-B, PYTHONDONTWRITEBYTECODE).
+void set_cache_policy(bool write, const std::string& prefix);
+bool cache_valid(const std::string& path, const std::string& source, Mode mode, int cf_flags, bool compile_checks);
+void cache_store(const std::string& path, const std::string& source, Mode mode, int cf_flags, bool compile_checks);
+std::string cache_path(const std::string& path);   // where the entry is ("" when there is no place)
+
 // The errors and their repairs as JSON: [{"type", "msg", "filename",
 // "lineno", "offset", "end_lineno", "end_offset", "repairs": [{"cost",
 // "describe", "edits": [{"kind": "insert"|"delete", "line", "col", "text",

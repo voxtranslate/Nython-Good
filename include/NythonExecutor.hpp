@@ -14091,6 +14091,21 @@ public:
     // searched), then the main script's directory - CPython's sys.path[0],
     // which __import__ / importlib reach from exec'd code. Each ends with a
     // separator.
+    // round 88: sys.dont_write_bytecode / sys.pycache_prefix as they are now,
+    // for the front end's cache of checked sources (NyPyFront.hpp), before
+    // a module file is read
+    void syncPycache() {
+        bool write = !nyrt::cli_flags().dont_write_bytecode;
+        std::string prefix = nyrt::pycache_prefix();
+        if (sys_ns_.type != ValueType::UNDEFINED)
+            if (Container* sc = contOf(sys_ns_)) {
+                auto it = sc->container->find("dont_write_bytecode");
+                if (it != sc->container->end()) write = !isTruthy(it->second);
+                auto pt = sc->container->find("pycache_prefix");
+                if (pt != sc->container->end()) prefix = isStringValue(pt->second) ? getStringValue(pt->second) : std::string();
+            }
+        nypyfront::set_cache_policy(write, prefix);
+    }
     std::vector<std::string> sysPathDirs() {
         std::vector<std::string> dirs;
         if (sys_ns_.type != ValueType::UNDEFINED)
@@ -14214,6 +14229,7 @@ public:
     // importlib.reload(m), a loader's exec_module(m) - instead of a new one.
     Value runModuleFile(const std::string& filepath, const std::string& module_name, Value into = UNDEFINED_VALUE) {
         if (nyrt::audit_on()) auditEvent("import", {makeStringValue(module_name), NONE_VALUE}, global_ctx);   // round 84
+        syncPycache();   // round 88
         auto source = SourceCode(filepath);
         auto reporter = std::make_shared<Reporter>(source);
         auto lex = std::make_shared<Lexer>(source);
@@ -15162,6 +15178,7 @@ public:
 
         // Read and execute the file
         try {
+            syncPycache();   // round 88
             auto source = SourceCode(filepath);
             auto reporter = std::make_shared<Reporter>(source);
             auto lex = std::make_shared<Lexer>(source);

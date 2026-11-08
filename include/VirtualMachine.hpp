@@ -14636,6 +14636,19 @@ private:
     // ── packages (round 77; NythonExecutor's findModulePath/importDotted)
     // round 80: sys.path's entries (sys.path.insert(0, d) is searched), each
     // ending with a separator
+    // round 88: sys.dont_write_bytecode / sys.pycache_prefix as they are now,
+    // for the front end's cache of checked sources (NyPyFront.hpp)
+    void sync_pycache() {
+        bool write=!nyrt::cli_flags().dont_write_bytecode;
+        std::string prefix=nyrt::pycache_prefix();
+        if(sys_ns_.type==VMType::MAP&&sys_ns_.map){
+            auto it=sys_ns_.map->find("dont_write_bytecode");
+            if(it!=sys_ns_.map->end()) write=!vm_truthy(it->second);
+            auto pt=sys_ns_.map->find("pycache_prefix");
+            if(pt!=sys_ns_.map->end()) prefix=pt->second.type==VMType::STRING?pt->second.s:std::string();
+        }
+        nypyfront::set_cache_policy(write,prefix);
+    }
     std::vector<std::string> sys_path_dirs() {
         std::vector<std::string> dirs;
         if(sys_ns_.type==VMType::MAP&&sys_ns_.map){
@@ -14768,6 +14781,7 @@ private:
     // importlib.reload(m), a loader's exec_module(m).
     VMVal load_module_file(const std::string& filepath, const std::string& name, const VMVal* into=nullptr) {
         if(nyrt::audit_on()) audit_event("import",{VMVal::make_str(name),VMVal::make_none()});   // round 84
+        sync_pycache();   // round 88
         auto source=nython::reader::SourceCode(filepath);
         auto reporter=std::make_shared<nython::exception::Reporter>(source);
         auto lx=std::make_shared<nython::lexer::Lexer>(source);
@@ -15116,6 +15130,7 @@ private:
             return;
         }
         try {
+            sync_pycache();   // round 88
             auto source=nython::reader::SourceCode(filepath);
             auto reporter=std::make_shared<nython::exception::Reporter>(source);
             auto lx=std::make_shared<nython::lexer::Lexer>(source);

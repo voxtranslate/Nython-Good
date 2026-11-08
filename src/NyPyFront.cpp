@@ -26,6 +26,14 @@
 #include <algorithm>
 #include <functional>
 #include <mutex>
+#include <ctime>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#include <stdlib.h>
+#else
+#include <unistd.h>
+#endif
 #include "pyfront/shim.h"
 
 #if defined(__GNUC__)
@@ -1008,6 +1016,129 @@ std::string format(const Error& e) {
 }
 
 #include "pyfront/repair.inc"
+
+// ── the cache of checked sources (PEP 3147 / PEP 552's checked hashes) ─────
+// One small text file per source:
+//   nython-pyfront <kCacheVersion>
+//   key <mode> <flags> <checks> <size> <fnv1a-64 of the bytes, hex>
+// The version names the front end (CPython 3.12.3's, and Nython's revision
+// of it: raise kCacheRevision whenever what the front end accepts changes).
+static const int kCacheRevision = 1;
+static std::mutex g_cache_mu;
+static bool g_cache_write = true;
+static std::string g_cache_prefix;
+
+void set_cache_policy(bool write, const std::string& prefix) {
+    std::lock_guard<std::mutex> lock(g_cache_mu);
+    g_cache_write = write;
+    g_cache_prefix = prefix;
+}
+static uint64_t fnv1a64(const std::string& s) {
+    uint64_t h = 1469598103934665603ULL;
+    for (unsigned char c : s) {
+        h ^= c;
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+static std::string cache_key(const std::string& source, Mode mode, int cf_flags, bool compile_checks) {
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "key %s %d %d %llu %016llx", mode_name(mode), cf_flags, compile_checks ? 1 : 0,
+                  (unsigned long long)source.size(), (unsigned long long)fnv1a64(source));
+    return buf;
+}
+static std::string cache_version() {
+    return "nython-pyfront CPython-3.12.3+nython-" + std::to_string(kCacheRevision);
+}
+static bool is_sep(char c) {
+#ifdef _WIN32
+    return c == '/' || c == '\\';
+#else
+    return c == '/';
+#endif
+}
+std::string cache_path(const std::string& path) {
+    std::string prefix;
+    {
+        std::lock_guard<std::mutex> lock(g_cache_mu);
+        prefix = g_cache_prefix;
+    }
+    size_t cut = path.size();
+    while (cut > 0 && !is_sep(path[cut - 1])) cut--;
+    std::string dir = path.substr(0, cut), name = path.substr(cut);
+    if (name.empty()) return std::string();
+    if (prefix.empty()) return dir + "__pycache__/" + name + ".nython-pyfront";
+    // under the prefix, the source's absolute directory (CPython's
+    // _bootstrap_external.cache_from_source)
+    std::string abs = dir;
+#ifdef _WIN32
+    char full[4096];
+    if (_fullpath(full, dir.empty() ? "." : dir.c_str(), sizeof full)) abs = full;
+    std::string rel;
+    for (char c : abs) rel += c == ':' ? '_' : c;   // (no drive colon inside a path)
+    abs = rel;
+#else
+    if (abs.empty() || abs[0] != '/') {
+        char cwd[4096];
+        if (getcwd(cwd, sizeof cwd)) abs = std::string(cwd) + "/" + dir;
+    }
+#endif
+    while (!abs.empty() && is_sep(abs[0])) abs.erase(0, 1);
+    std::string p = prefix;
+    if (!p.empty() && !is_sep(p.back())) p += '/';
+    if (!abs.empty() && !is_sep(abs.back())) abs += '/';
+    return p + abs + name + ".nython-pyfront";
+}
+bool cache_valid(const std::string& path, const std::string& source, Mode mode, int cf_flags, bool compile_checks) {
+    std::string cp = cache_path(path);
+    if (cp.empty()) return false;
+    FILE* f = std::fopen(cp.c_str(), "rb");
+    if (!f) return false;
+    char buf[512];
+    size_t n = std::fread(buf, 1, sizeof buf - 1, f);
+    std::fclose(f);
+    buf[n] = 0;
+    std::string want = cache_version() + "\n" + cache_key(source, mode, cf_flags, compile_checks) + "\n";
+    return std::string(buf, n) == want;
+}
+static bool make_dirs(const std::string& dir) {
+    std::string cur;
+    for (size_t i = 0; i < dir.size(); i++) {
+        cur += dir[i];
+        if ((is_sep(dir[i]) || i + 1 == dir.size()) && cur.size() > 1) {
+#ifdef _WIN32
+            if (cur.size() == 3 && cur[1] == ':') continue;
+            _mkdir(cur.c_str());
+#else
+            ::mkdir(cur.c_str(), 0777);
+#endif
+        }
+    }
+    struct stat st;
+    return ::stat(dir.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+void cache_store(const std::string& path, const std::string& source, Mode mode, int cf_flags, bool compile_checks) {
+    {
+        std::lock_guard<std::mutex> lock(g_cache_mu);
+        if (!g_cache_write) return;
+    }
+    std::string cp = cache_path(path);
+    if (cp.empty()) return;
+    size_t cut = cp.size();
+    while (cut > 0 && !is_sep(cp[cut - 1])) cut--;
+    if (cut > 0 && !make_dirs(cp.substr(0, cut - 1))) return;
+    // written whole, then renamed into place (importlib's _write_atomic)
+    std::string tmp = cp + "." + std::to_string((unsigned long long)fnv1a64(cp + std::to_string((long long)std::time(nullptr)))) + ".tmp";
+    FILE* f = std::fopen(tmp.c_str(), "wb");
+    if (!f) return;
+    std::string body = cache_version() + "\n" + cache_key(source, mode, cf_flags, compile_checks) + "\n";
+    bool ok = std::fwrite(body.data(), 1, body.size(), f) == body.size();
+    ok = std::fclose(f) == 0 && ok;
+#ifdef _WIN32
+    if (ok) std::remove(cp.c_str());   // (rename does not replace there)
+#endif
+    if (!ok || std::rename(tmp.c_str(), cp.c_str()) != 0) std::remove(tmp.c_str());
+}
 
 static std::string json_str(const std::string& s) {
     std::string o = "\"";

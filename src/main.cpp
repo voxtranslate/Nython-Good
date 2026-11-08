@@ -1636,6 +1636,8 @@ int main(int argc, char** argv, char** env) {
                         if (c == 'W' && val.rfind("nython-scope", 0) == 0 && (val.size() == 12 || val[12] == ':'))
                             nython::scope::warn_filter() = val.size() > 13 ? val.substr(13) : std::string("1");
                         else if (c == 'W') nyrt::warn_options().push_back(val);
+                        // (round 88) -X pycache_prefix=PATH (CPython 3.8)
+                        if (c == 'X' && val.rfind("pycache_prefix=", 0) == 0) nyrt::pycache_prefix() = val.substr(15);
                         // (round 85) -X int_max_str_digits=N (CPython 3.11)
                         if (c == 'X' && val.rfind("int_max_str_digits", 0) == 0) {
                             std::string n = val.size() > 19 && val[18] == '=' ? val.substr(19) : std::string();
@@ -1666,7 +1668,7 @@ int main(int argc, char** argv, char** env) {
                     else if (c == 's') nyrt::cli_flags().no_user_site = 1;
                     else if (c == 'S') nyrt::cli_flags().no_site = 1;
                     else if (c == 'b') nyrt::cli_flags().bytes_warning++;
-                    else if (c == 'B') {}   // Python's: nothing to do here
+                    else if (c == 'B') nyrt::cli_flags().dont_write_bytecode = 1;   // (round 88: the front end's cache)
                     else return bad(std::string("unknown option -") + c);
                 }
                 if (stop && (mode == "cmd" || mode == "module")) { i++; break; }
@@ -1681,6 +1683,14 @@ int main(int argc, char** argv, char** env) {
         // directories (src/NySite.cpp) - after -S / -s / -E are known
         nyrt::site_init(g_argv0);
         if (const char* ub = getenv("NYTHONUNBUFFERED")) if (*ub) setenv_default_unbuffered();
+        // (round 88) PYTHONDONTWRITEBYTECODE / PYTHONPYCACHEPREFIX, as CPython's
+        // for .pyc files: the front end's cache of checked sources (NyPyFront.hpp)
+        if (!nyrt::cli_flags().ignore_environment) {
+            if (const char* dw = getenv("PYTHONDONTWRITEBYTECODE")) if (*dw) nyrt::cli_flags().dont_write_bytecode = 1;
+            if (nyrt::pycache_prefix().empty())
+                if (const char* pp = getenv("PYTHONPYCACHEPREFIX")) if (*pp) nyrt::pycache_prefix() = pp;
+        }
+        nypyfront::set_cache_policy(!nyrt::cli_flags().dont_write_bytecode, nyrt::pycache_prefix());
         // (round 85) PYTHONINTMAXSTRDIGITS, when -X did not set the limit
         if (nyrt::cli_flags().int_max_str_digits < 0 && !nyrt::cli_flags().ignore_environment)
             if (const char* md = getenv("PYTHONINTMAXSTRDIGITS")) if (*md) {
