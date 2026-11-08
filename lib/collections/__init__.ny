@@ -400,7 +400,39 @@ class _NyODictIter:
         return k
 
 
+# (round 88) an OrderedDict's views are CPython's odict_keys/odict_values/
+# odict_items: the dict views over the wrapped dict, under their own names
+class odict_keys(dict_keys):
+    def __repr__(self):
+        return "odict_keys(" + repr(list(self)) + ")"
+
+
+class odict_values(dict_values):
+    def __repr__(self):
+        return "odict_values(" + repr(list(self)) + ")"
+
+
+class odict_items(dict_items):
+    def __repr__(self):
+        return "odict_items(" + repr(list(self)) + ")"
+
+
+def _ny_odict_view(cls, od):
+    v = object.__new__(cls)
+    object.__setattr__(v, "_ny_mapping", od.data)
+    return v
+
+
 class OrderedDict(_DictWrapper):
+    def keys(self):
+        return _ny_odict_view(odict_keys, self)
+
+    def values(self):
+        return _ny_odict_view(odict_values, self)
+
+    def items(self):
+        return _ny_odict_view(odict_items, self)
+
     def __init__(self, data=None, **kw):
         self.data = {}
         self._ny_state = 0      # bumped when a key is added or removed (_NyODictIter)
