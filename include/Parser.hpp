@@ -277,10 +277,12 @@ private:
     // before).
     void nodeSpan(Node* n, int t0);
     void nodeSpanRange(Node* n, int t0, int t1);
-    uint32_t spanByteCol(uint32_t row, uint32_t ccol);   // a 0-based character column in bytes
+    // a 0-based character column in bytes (the lexer counts characters)
+    uint32_t spanByteCol(uint32_t row, uint32_t ccol){ return span_ascii_ == 1 ? ccol : spanByteColSlow(row, ccol); }
+    uint32_t spanByteColSlow(uint32_t row, uint32_t ccol);
     uint8_t span_mode_ = 1;          // 1 record node spans (set in the constructor)
     int8_t  span_ascii_ = -1;        // the source is ASCII (-1: not looked at yet)
-    std::vector<uint32_t> span_line_starts_; std::vector<uint8_t> span_line_ascii_;
+    std::vector<uint32_t> span_line_starts_; std::vector<uint8_t> span_line_ascii_;   // (a non-ASCII source's)
 #define NY_AST_SPANNED(fn) \
     node_ptr fn##_(); \
     inline node_ptr fn(){ \
@@ -295,15 +297,23 @@ private:
     NY_AST_SPANNED(ternary)
     NY_AST_SPANNED(coalesce)
     NY_AST_SPANNED(rangeExpr)
-    NY_AST_SPANNED(logicalOr)
-    NY_AST_SPANNED(logicalAnd)
-    NY_AST_SPANNED(bitwiseOr)
-    NY_AST_SPANNED(bitwiseXor)
-    NY_AST_SPANNED(bitwiseAnd)
-    NY_AST_SPANNED(comparison)
-    NY_AST_SPANNED(shift)
-    NY_AST_SPANNED(addition)
-    NY_AST_SPANNED(multiplication)
+    // the binary-operator levels give each node they make its span in their
+    // loop (NY_LOOP_SPAN, Parser.cpp): their wrappers are ast mode's only
+#define NY_AST_SPANNED_LOOP(fn) \
+    node_ptr fn##_(); \
+    inline node_ptr fn(){ \
+        if(__builtin_expect(!ast_mode_, 1)) return fn##_(); \
+        int t0__ = scanner->current; node_ptr n__ = fn##_(); spanSet(n__.get(), t0__); return n__; \
+    }
+    NY_AST_SPANNED_LOOP(logicalOr)
+    NY_AST_SPANNED_LOOP(logicalAnd)
+    NY_AST_SPANNED_LOOP(bitwiseOr)
+    NY_AST_SPANNED_LOOP(bitwiseXor)
+    NY_AST_SPANNED_LOOP(bitwiseAnd)
+    NY_AST_SPANNED_LOOP(comparison)
+    NY_AST_SPANNED_LOOP(shift)
+    NY_AST_SPANNED_LOOP(addition)
+    NY_AST_SPANNED_LOOP(multiplication)
     NY_AST_SPANNED(power)
     NY_AST_SPANNED(unary)
     NY_AST_SPANNED(postfix)

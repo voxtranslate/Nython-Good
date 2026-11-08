@@ -1,5 +1,6 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#include <cstring>
 #include "Parser.hpp"
 #include <functional>
 #include <map>
@@ -140,40 +141,43 @@ void Parser::spanSet(const Node* n, int t0){
 // loop (a chain `a + b + c`, call/subscript/attribute trailers) are given
 // theirs there. What reads them: tracebacks (the interpreter's fault node),
 // the VM compiler's location table (VMCode::linetable), co_positions().
-uint32_t Parser::spanByteCol(uint32_t row, uint32_t ccol){
-    if(span_ascii_ == 1) return ccol;
+uint32_t Parser::spanByteColSlow(uint32_t row, uint32_t ccol){
     const std::string& src = scanner->source.codeRef();
+    const char* d = src.data();
+    size_t n = src.size();
     if(span_ascii_ < 0){
-        // one look at the source: where its lines start and which hold a
-        // non-ASCII byte (a column there is counted again; elsewhere the
-        // lexer's character column is the byte column)
-        span_ascii_ = 1;
+        // one look at the source, eight bytes at a time: an ASCII one (most)
+        // has the lexer's character columns as its byte columns
+        size_t i = 0;
+        uint64_t any = 0;
+        for(; i + 8 <= n; i += 8){ uint64_t w; std::memcpy(&w, d + i, 8); any |= w; }
+        for(; i < n; i++) any |= (unsigned char)d[i];
+        if(!(any & 0x8080808080808080ULL)){ span_ascii_ = 1; return ccol; }
+        span_ascii_ = 0;
+        // where the lines start; whether each holds a non-ASCII byte is
+        // looked at when a span is first on it (2: not yet)
         span_line_starts_.assign(1, 0);
-        span_line_ascii_.clear();
-        uint8_t asc = 1;
-        const char* d = src.data();
-        size_t n = src.size();
-        for(size_t i = 0; i < n; i++){
-            unsigned char c = (unsigned char)d[i];
-            if(c == '\n'){ span_line_ascii_.push_back(asc); asc = 1; span_line_starts_.push_back((uint32_t)i + 1); }
-            else if(c >= 0x80){ asc = 0; span_ascii_ = 0; }
-        }
-        span_line_ascii_.push_back(asc);
-        if(span_ascii_){
-            std::vector<uint32_t>().swap(span_line_starts_);
-            std::vector<uint8_t>().swap(span_line_ascii_);
-            return ccol;
-        }
+        for(const char* q = d; (q = (const char*)std::memchr(q, '\n', (size_t)(d + n - q))) != nullptr; q++)
+            span_line_starts_.push_back((uint32_t)(q - d) + 1);
+        span_line_ascii_.assign(span_line_starts_.size(), 2);
     }
-    if(row < 1 || row > span_line_starts_.size() || span_line_ascii_[row - 1]) return ccol;
-    size_t i = span_line_starts_[row - 1], b = i;
-    uint32_t n = 0;
-    while(i < src.size() && src[i] != '\n' && n < ccol){
+    if(row < 1 || row > span_line_starts_.size()) return ccol;
+    size_t b0 = span_line_starts_[row - 1];
+    size_t e0 = row < span_line_starts_.size() ? span_line_starts_[row] : n;
+    uint8_t& asc = span_line_ascii_[row - 1];
+    if(asc == 2){
+        asc = 1;
+        for(size_t k = b0; k < e0; k++) if((unsigned char)d[k] >= 0x80){ asc = 0; break; }
+    }
+    if(asc) return ccol;
+    size_t i = b0;
+    uint32_t c = 0;
+    while(i < e0 && d[i] != '\n' && c < ccol){
         i++;
-        while(i < src.size() && ((unsigned char)src[i] & 0xC0) == 0x80) i++;
-        n++;
+        while(i < e0 && ((unsigned char)d[i] & 0xC0) == 0x80) i++;
+        c++;
     }
-    return (uint32_t)(i - b) + (ccol - n);
+    return (uint32_t)(i - b0) + (ccol - c);
 }
 
 void Parser::nodeSpan(Node* n, int t0){
@@ -1663,7 +1667,11 @@ node_ptr Parser::comparison_(){   // round 83: comparison() records its span in 
          ->list("comparators", std::vector<node_ptr>(operands.begin() + 1, operands.end()));
         return c;
     }
-    if(ops.size() == 1) return make_node<BinaryNode>(ops[0], operands[0], operands[1]);
+    if(ops.size() == 1){
+        node_ptr b = make_node<BinaryNode>(ops[0], operands[0], operands[1]);
+        NY_LOOP_SPAN(b, t0);   // round 88
+        return b;
+    }
     auto simple = [](const node_ptr& n){
         if(!n) return true;
         switch(n->type()){

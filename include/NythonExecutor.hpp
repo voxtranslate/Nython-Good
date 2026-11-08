@@ -12604,17 +12604,13 @@ public:
         Context* p = instanceProps(tb);
         if (!p) return next;
         p->defineByName("tb_next", next);
-        p->defineByName("tb_lineno", intValue(r.line));
+        // round 88: the line, or the packed span of the node that raised
+        // (its line << 32 | ...): one int, _ny_ln - a fifth attribute would
+        // take the instance's fields out of their inline chunk (two
+        // allocations per entry); the prelude's tb_lineno / _ny_span read it
+        p->defineByName("_ny_ln", intValue(r.span && (int64_t)(r.span >> 32) == r.line ? (int64_t)r.span : r.line));
         if (r.vals.type != ValueType::NONE && r.vals.type != ValueType::UNDEFINED) p->defineByName("_ny_vals", r.vals);   // round 88's values
-        // round 88: the position (the span of the node that raised) is
-        // _ny_loc's fourth field, "s<span>" - a fifth attribute would take
-        // the instance's fields out of their inline chunk (two allocations
-        // per entry); the prelude's _NyTraceback._ny_span reads it
-        std::string loc;
-        loc.reserve(r.file.size() + r.name.size() + r.mod.size() + 24);
-        loc += r.file; loc += '\x1f'; loc += r.name; loc += '\x1f'; loc += r.mod;
-        if (r.span) { loc += "\x1fs"; loc += std::to_string(r.span); }
-        p->defineByName("_ny_loc", makeStringValue(loc));
+        p->defineByName("_ny_loc", makeStringValue(r.file + '\x1f' + r.name + '\x1f' + r.mod));
         if (isInstanceVal(r.frame)) p->defineByName("_ny_frame", r.frame);   // round 78: the frame itself
         return tb;
     }
@@ -12732,11 +12728,13 @@ public:
                 for (int guard = 0; guard < 100000 && isInstanceVal(tb); guard++) {
                     Context* tp = instanceProps(tb);
                     if (!tp) break;
-                    Value ln = tp->getByName("tb_lineno"), loc = tp->getByName("_ny_loc");
+                    Value ln = tp->getByName("_ny_ln"), loc = tp->getByName("_ny_loc");
                     if (isStringValue(loc) && ln.type == ValueType::INTEGER) {
                         std::string l = getStringValue(loc);
                         std::string file = l.substr(0, l.find('\x1f'));
-                        inner = file + ":" + std::to_string(bigint_to_i64(ln.value.i));
+                        int64_t v = bigint_to_i64(ln.value.i);   // the line, or the packed span (_NyTraceback.tb_lineno)
+                        if (v >= ((int64_t)1 << 32)) v >>= 32;
+                        inner = file + ":" + std::to_string(v);
                         if (!nyrt::in_installation_lib(file)) prog = inner;
                     }
                     tb = tp->getByName("tb_next");

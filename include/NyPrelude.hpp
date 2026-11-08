@@ -2594,49 +2594,57 @@ def breakpoint(*args, **kws):
 class _NyTraceback:
     # Made by the engines without calling this (fields set directly);
     # types.TracebackType(tb_next, tb_frame, tb_lasti, tb_lineno) calls it.
-    # round 88: tb_lasti is the failing instruction (2 * its index in
-    # co_positions()). The engines give an entry's position as a fourth
-    # field of _ny_loc (no fifth attribute: an instance's first four fields
-    # are inline) - the VM "i" and the instruction's offset, the interpreter
-    # "s" and the span of the node that raised (_ny_span, packed as
-    # _ny_span_tuple reads it), whose instruction tb_lasti finds when first
-    # read. _ny_vals: the operands the failing operation held (NY_TB_VALUES,
-    # -X ny_tb_values).
+    # round 88: tb_lineno is the failing expression's line and tb_lasti the
+    # failing instruction (2 * its index in co_positions()). The engines
+    # keep both in one int, _ny_ln (a fifth attribute would take the
+    # instance's fields out of their inline chunk): the line; on the
+    # interpreter the packed span of the node that raised (line << 32 | ...,
+    # _ny_span_tuple's - its instruction is found when tb_lasti is first
+    # read); on the VM -((lasti + 1) << 32 | line). _ny_vals: the operands
+    # the failing operation held (NY_TB_VALUES, -X ny_tb_values).
     _ny_lasti_v = None
     _ny_vals = None
     _ny_frame = None
+    _ny_ln = 0
 
     def __init__(self, tb_next=None, tb_frame=None, tb_lasti=-1, tb_lineno=0):
         self.tb_next = tb_next
         self._ny_lasti_v = tb_lasti
-        self.tb_lineno = tb_lineno
+        self._ny_ln = tb_lineno
         self._ny_frame = tb_frame
         self._ny_loc = "<unknown>\x1f<module>\x1f__main__"
 
     @property
+    def tb_lineno(self):
+        var v = self._ny_ln
+        if v < 0:
+            return (-v) & 4294967295
+        if v >= 4294967296:
+            return v >> 32
+        return v
+
+    @tb_lineno.setter
+    def tb_lineno(self, v):
+        self._ny_ln = v
+
+    @property
     def _ny_span(self):
-        var loc = self._ny_loc
-        var k = loc.rfind("\x1f")
-        if k > 0 and loc[k + 1:k + 2] == "s" and loc.count("\x1f") == 3:
-            return int(loc[k + 2:])
-        return 0
+        var v = self._ny_ln
+        return v if v >= 4294967296 else 0
 
     @property
     def tb_lasti(self):
         var v = self._ny_lasti_v
         if v is None:
             v = -1
-            var loc = self._ny_loc
-            var k = loc.rfind("\x1f")
-            if k > 0 and loc[k + 1:k + 2] == "i" and loc.count("\x1f") == 3:
-                v = int(loc[k + 2:])
-            else:
-                var sp = self._ny_span
-                if sp and self._ny_frame is not None:
-                    try:
-                        v = _ny_span_lasti(_ny_code_of(self._ny_frame._ny_info), sp)
-                    except BaseException:
-                        v = -1
+            var n = self._ny_ln
+            if n < 0:
+                v = ((-n) >> 32) - 1
+            elif n >= 4294967296 and self._ny_frame is not None:
+                try:
+                    v = _ny_span_lasti(_ny_code_of(self._ny_frame._ny_info), n)
+                except BaseException:
+                    v = -1
             self._ny_lasti_v = v
         return v
 
