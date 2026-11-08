@@ -21,8 +21,8 @@ if NYTHON:
     check("ny_repairs: a try without a handler", reps("try:\n    pass\nx = 1\n")[0],
           (("insert", 3, 1, "finally"), ("insert", 3, 1, ": ")))
     check("ny_repairs: a token too many is deleted", reps("x = 1 + * 2\n")[0], (("delete", 1, 9, "* "),))
-    check("ny_repairs: '==' before 'in' (the bigram model of token kinds)", reps("if name 'main':\n    pass\n")[0],
-          (("insert", 1, 8, " =="),))
+    check("ny_repairs: a name before True (the bigram model of token kinds)", reps("x = 1 +\n")[0], (("insert", 1, 8, " _"),))
+    check("ny_repairs: CPython's own diagnosis ranks first", reps("print(a b)\n")[0], (("insert", 1, 8, ","),))
     check("ny_repairs: eval mode", reps("1 +", "eval")[0][0][0], "insert")
     check("ny_repairs: a compiler check has none", reps("return 1\n"), [])
     check("ny_repairs: one a program raised has none", SyntaxError("x").ny_repairs, [])
@@ -58,10 +58,10 @@ if NYTHON:
         return [r.returncode, r.stdout, r.stderr]
     got = run_ny("var x = 1\nlet y = x ?? 2\nfor i in 1..3:\n    print(i, y)\nprint(none?.a)\n", "n1.ny")
     check("Nython-language: var, ??, a..b, ?. still run", got[:2], [0, "1 1\n2 1\nnone\n"])
-    got = run_ny("x = 1\nif x == 1\n    print(x)\n", "n2.ny")
-    check("Nython-language: an error of both languages has CPython's message", [got[0], "expected ':'" in got[2]], [1, True])
+    got = run_ny("x = 1\n1 = x\n", "n2.ny")
+    check("Nython-language: an error of both languages has CPython's message", [got[0], "Maybe you meant '==' instead of '='?" in got[2]], [1, True])
     got = run_ny("const k = 1\nk = 2\n", "n3.ny")
-    check("Nython-language: Nython's own errors keep Nython's message", [got[0], "expected ':'" in got[2], "const" in got[2]], [1, False, True])
+    check("Nython-language: Nython's own errors keep Nython's message", [got[0], "cannot assign to constant 'k'" in got[2]], [1, True])
     got = run_ny("var x = 1\nprint(x)\n", "p4.py")
     check("Python-language: a Nython declaration is CPython's invalid syntax", [got[0], got[2].split("\n")[-2]], [1, "SyntaxError: invalid syntax"])
     got = run_ny("# nython: python\nx = 1\nif x\n    pass\n", "p5.ny")

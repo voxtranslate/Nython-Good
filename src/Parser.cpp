@@ -1116,7 +1116,7 @@ static bool endsExprList(TokenType t){
 node_ptr Parser::exprList(Token tok, std::vector<node_ptr>* items, node_ptr first){
     if(!first) first = starElem();
     if(!see(TokenType::Comma)){
-        if(isStarElem(first)) throw SyntaxError(tok.location(), "can't use starred expression here");
+        if(isStarElem(first) && !ast_mode_) throw SyntaxError(tok.location(), "can't use starred expression here");
         return first;
     }
     std::vector<node_ptr> elems{first};
@@ -2788,7 +2788,7 @@ node_ptr Parser::atom_(){   // round 83: atom() records its span in ast mode (Pa
             if(starred && !in_assign_target_ && !ast_mode_) return catStarred(tok, tuple->statements(), "tuple");
             return tuple;
         }
-        if(isStarElem(expr)) throw SyntaxError(tok.location(), "cannot use starred expression here");
+        if(isStarElem(expr) && !ast_mode_) throw SyntaxError(tok.location(), "cannot use starred expression here");
         mustBe(TokenType::ParenClose);
         if(ast_mode_ && expr) ast_outer_[expr.get()] = {p0, scanner->current - 1};   // round 83
         return expr;
@@ -4330,7 +4330,7 @@ node_ptr Parser::tryAst(){
         if(have(TokenType::As)) name = identifier();
         have(TokenType::Colon);
         node_ptr hbody = blockOrStmt();
-        if(is_star) checkExceptStarFlow(hbody, false);
+        if(is_star && !ast_mode_) checkExceptStarFlow(hbody, false);
         auto h = std::make_shared<PyAstNode>(etok, "ExceptHandler");
         h->kid("type", type);
         if(!name.empty()) h->str("name", name);
@@ -4399,7 +4399,7 @@ node_ptr Parser::tryStmt(){
             if(have(TokenType::As)) alias = identifier();
             have(TokenType::Colon);
             node_ptr hbody = blockOrStmt();
-            checkExceptStarFlow(hbody, false);   // round 78
+            if(!ast_mode_) checkExceptStarFlow(hbody, false);   // round 78
             auto run = make_node<BlockNode>(tok);
             if(!alias.empty()) run->add(make_node<AssignmentNode>(T("="), var(alias), match_of()));
             run->add(hbody);

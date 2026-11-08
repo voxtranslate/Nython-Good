@@ -12,6 +12,9 @@
 // freed when the parse ends (reference counts are no-ops). Exceptions: one
 // "current exception" per thread, as CPython's PyErr_* (type + value).
 #pragma once
+#if defined(__GNUC__)
+#pragma GCC diagnostic ignored "-Weffc++"   // (C structs of the ported files)
+#endif
 #include <cstddef>
 #include <cstdint>
 #include <cstring>

@@ -21,17 +21,17 @@
 # CommandCompiler()    compile_command with that memory
 # PyCF_DONT_IMPLY_DEDENT, PyCF_ALLOW_INCOMPLETE_INPUT (their values only)
 #
-# How "incomplete" is told: CPython's compiler flags an error found at the
-# end of the input as incomplete input; here a lexical scan of the source
-# (brackets, strings, continuation lines, block headers) answers first, and
-# a syntax error the parser reports past the last line of the source is
-# taken as incomplete too.
+# How "incomplete" is told (round 88): as CPython 3.12's codeop tells it -
+# compile() with PyCF_ALLOW_INCOMPLETE_INPUT | PyCF_DONT_IMPLY_DEDENT, then
+# with a newline added: CPython's own front end (include/NyPyFront.hpp)
+# raises "incomplete input" where its tokenizer or parser ran out of input.
 # In "single" mode an expression statement's value is printed by Python's
 # compiled code (sys.displayhook); the code objects here run as "exec" -
 # a code object made for a single expression carries it as
 # `_ny_single_expr`, which lib/code.ny's runcode evaluates and displays.
 #
-# Not here: the compiler's own flags (only __future__ imports are seen).
+# Not here: __future__ features are found in the source's text, not in the
+# code objects' co_flags (they become compile() flags, as CPython's).
 
 __all__ = ["compile_command", "Compile", "CommandCompiler"]
 
@@ -42,134 +42,7 @@ _FEATURES = ["nested_scopes", "generators", "division", "absolute_import", "with
              "print_function", "unicode_literals", "barry_as_FLUFL", "generator_stop", "annotations"]
 
 
-def _scan(source):
-    # (open brackets, inside a triple-quoted string, ends with a backslash
-    # continuation, the last logical line)
-    depth = 0
-    i = 0
-    n = len(source)
-    triple = None
-    last_line = ""
-    cur = ""
-    while i < n:
-        c = source[i]
-        if triple is not None:
-            if source.startswith(triple, i):
-                cur += triple
-                i += 3
-                triple = None
-                continue
-            if c == "\\":
-                cur += source[i:i + 2]
-                i += 2
-                continue
-            cur += c
-            i += 1
-            continue
-        if c == "#":
-            j = source.find("\n", i)
-            if j < 0:
-                j = n
-            i = j
-            continue
-        if c == "\"" or c == "'":
-            if source.startswith(c * 3, i):
-                triple = c * 3
-                cur += triple
-                i += 3
-                continue
-            # a one-line string: to its closing quote or the end of the line
-            j = i + 1
-            while j < n and source[j] != c and source[j] != "\n":
-                if source[j] == "\\":
-                    j += 1
-                j += 1
-            cur += source[i:j + 1]
-            i = j + 1
-            continue
-        if c in "([{":
-            depth += 1
-        elif c in ")]}":
-            depth -= 1
-        if c == "\n":
-            if depth <= 0 and not cur.rstrip().endswith("\\"):
-                if cur.strip():
-                    last_line = cur
-                cur = ""
-                i += 1
-                continue
-        cur += c
-        i += 1
-    backslash = cur.rstrip("\n").endswith("\\") and not cur.endswith("\n")
-    if cur.strip():
-        last_line = cur
-    return depth, triple is not None, backslash, last_line
-
-
-def _first_logical_line(source):
-    for line in source.split("\n"):
-        s = line.strip()
-        if s and not s.startswith("#"):
-            return line
-    return ""
-
-
-_COMPOUND = ("if", "elif", "else", "for", "while", "try", "except", "finally", "with", "def",
-             "class", "async", "match", "case")
-
-
-def _starts_block(line):
-    s = line.strip()
-    if s.startswith("@"):
-        return True
-    word = ""
-    for ch in s:
-        if ch.isalnum() or ch == "_":
-            word += ch
-        else:
-            break
-    return word in _COMPOUND
-
-
-def _first_word(line):
-    word = ""
-    for ch in line.strip():
-        if ch.isalnum() or ch == "_":
-            word += ch
-        else:
-            break
-    return word
-
-
-def _incomplete(source):
-    if _first_word(_first_logical_line(source)) in ("else", "elif", "except", "finally"):
-        return False    # a clause without its statement: wrong whatever follows
-    depth, in_triple, backslash, last = _scan(source)
-    if in_triple or backslash:
-        return True
-    if depth > 0:
-        return True
-    if depth < 0:
-        return False
-    code = last.split("#")[0].rstrip() if "#" in last and "'" not in last and "\"" not in last else last.rstrip()
-    if code.endswith(":"):
-        return True
-    if last.strip().startswith("@"):
-        return True
-    first = _first_logical_line(source)
-    if first and _starts_block(first) and not source.endswith("\n"):
-        # a compound statement is complete at a newline after its body
-        return True
-    return False
-
-
-def _error_past_end(e, source):
-    lines = source.rstrip("\n").split("\n")
-    ln = getattr(e, "lineno", None)
-    msg = str(getattr(e, "msg", "") or e)
-    if "EOF" in msg or "end of file" in msg or "unexpected end" in msg or "expected an indented block" in msg:
-        return True
-    return ln is not None and ln > len(lines)
+import warnings
 
 
 def _maybe_compile(compiler, source, filename, symbol):
@@ -179,24 +52,44 @@ def _maybe_compile(compiler, source, filename, symbol):
         line = line.strip()
         if line and line[0] != "#":
             blank = False
-            break
+            break               # Leave it alone.
     if blank:
         if symbol != "eval":
             source = "pass"     # Replace it with a 'pass' statement
-    elif _incomplete(source):
-        return None
-    try:
-        return compiler(source, filename, symbol)
-    except SyntaxError as e:
-        if source.endswith("\n") and _error_past_end(e, source):
-            lines = [l for l in source.split("\n") if l.strip()]
-            if lines and lines[-1][:1] in (" ", "\t"):
+
+    # Disable compiler warnings when checking for incomplete input.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", (SyntaxWarning, DeprecationWarning))
+        try:
+            compiler(source, filename, symbol)
+        except SyntaxError:  # Let other compile() errors propagate.
+            try:
+                compiler(source + "\n", filename, symbol)
                 return None
-        raise
+            except SyntaxError as e:
+                if "incomplete input" in str(e):
+                    return None
+                # fallthrough
+
+    return compiler(source, filename, symbol, incomplete_input=False)
 
 
-def _compile(source, filename, symbol):
-    return compile(source, filename, symbol)
+def _is_syntax_error(err1, err2):
+    rep1 = repr(err1)
+    rep2 = repr(err2)
+    if "was never closed" in rep1 and "was never closed" in rep2:
+        return False
+    if rep1 == rep2:
+        return True
+    return False
+
+
+def _compile(source, filename, symbol, incomplete_input=True):
+    flags = 0
+    if incomplete_input:
+        flags |= PyCF_ALLOW_INCOMPLETE_INPUT
+        flags |= PyCF_DONT_IMPLY_DEDENT
+    return compile(source, filename, symbol, flags)
 
 
 def compile_command(source, filename="<input>", symbol="single"):
@@ -218,7 +111,7 @@ def compile_command(source, filename="<input>", symbol="single"):
       syntax error (OverflowError and ValueError can be produced by
       malformed literals).
     """
-    return _maybe_compile(Compile(), source, filename, symbol)
+    return _maybe_compile(_compile, source, filename, symbol)
 
 
 class Compile:
@@ -234,13 +127,11 @@ class Compile:
     def __call__(self, source, filename, symbol, **kwargs):
         if symbol not in ("exec", "eval", "single"):
             raise ValueError("compile() mode must be 'exec', 'eval' or 'single'")
-        prefix = ""
-        for f in self.features:
-            prefix += "from __future__ import " + f + "\n"
-        text = source
-        if prefix and symbol != "eval":
-            text = prefix + source
-        codeob = compile(text, filename, "eval" if symbol == "eval" else "exec")
+        flags = self.flags
+        if kwargs.get("incomplete_input", True) is False:
+            flags &= ~PyCF_DONT_IMPLY_DEDENT
+            flags &= ~PyCF_ALLOW_INCOMPLETE_INPUT
+        codeob = compile(source, filename, symbol, flags, True)
         if symbol == "single":
             try:
                 expr = compile(source.strip(), filename, "eval")
@@ -254,6 +145,10 @@ class Compile:
                     name = name.strip().split(" ")[0]
                     if name in _FEATURES and name not in self.features:
                         self.features.append(name)
+                        # (round 88: as CPython, a feature is a compiler flag
+                        # for what follows - a "single" source is one statement)
+                        import __future__
+                        self.flags |= getattr(__future__, name).compiler_flag
         return codeob
 
 

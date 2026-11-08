@@ -1160,6 +1160,16 @@ void Lexer::read_token() {
         break;
         }
         case '<': {
+            // round 88: `<>` is `!=` in Python-language source compiled with
+            // `from __future__ import barry_as_FLUFL` (CPython's flag; its
+            // front end has already checked the source)
+            if (python_names && this->source.peek_char() == '>' &&
+                (nypyfront::current_flags() & nypyfront::CF_BARRY_AS_BDFL)) {
+                this->source.read_char();
+                this->token.value = "!=";
+                make_token(TokenType::NotEqual,TokenKind::NotEqual,TokenClass::Relational);
+                break;
+            }
             switch (this->source.peek_char()) {
                 case '=': {
                     this->token.value = "<=";

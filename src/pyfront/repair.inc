@@ -1109,6 +1109,34 @@ std::vector<Error> repair(const std::string& source, const std::string& filename
                 reps = x.search();
             }
         }
+        // CPython's own diagnosis first, when it names the token: of repairs
+        // equally cheap, the ones inserting what its message says ("expected
+        // ':'", "Perhaps you forgot a comma?") - its invalid_* rules know
+        // what the token kinds cannot tell
+        {
+            std::string want;
+            size_t q = e.msg.find("expected '");
+            if (q != std::string::npos) {
+                size_t q2 = e.msg.find('\'', q + 10);
+                if (q2 != std::string::npos) want = e.msg.substr(q + 10, q2 - q - 10);
+            }
+            if (e.msg.find("forgot a comma") != std::string::npos) want = ",";
+            if (!want.empty() && !reps.empty()) {
+                int least = reps[0].rep.cost;
+                for (const RRep& r : reps) least = std::min(least, r.rep.cost);
+                auto says = [&](const RRep& r) {
+                    if (r.rep.cost != least) return false;
+                    for (const Edit& u : r.rep.edits) {
+                        std::string t = u.text;
+                        while (!t.empty() && t.front() == ' ') t.erase(0, 1);
+                        while (!t.empty() && t.back() == ' ') t.pop_back();
+                        if (u.kind == 'i' && t == want) return true;
+                    }
+                    return false;
+                };
+                std::stable_partition(reps.begin(), reps.end(), says);
+            }
+        }
         // the error and its repairs, at the original's positions
         Error shown = e;
         if (!history.empty()) {
