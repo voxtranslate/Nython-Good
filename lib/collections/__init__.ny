@@ -18,15 +18,21 @@
 # They were native stubs that returned an empty list whatever they were
 # given (deque([1, 2]) was []).
 #
-# As in CPython, they are collections.abc's virtual subclasses: deque and
-# UserList are MutableSequences, OrderedDict, defaultdict, Counter, UserDict
-# and ChainMap MutableMappings, a namedtuple class a Sequence (they are
-# registered rather than derived from the ABCs, so making one does not go
-# through ABCMeta).
+# OrderedDict, defaultdict and Counter are dict subclasses and ChainMap a
+# MutableMapping, as in CPython (round 88); deque and UserList are
+# registered MutableSequences, UserDict a MutableMapping, a namedtuple class
+# a Sequence (registered rather than derived from the ABCs, so making one
+# does not go through ABCMeta).
 
 
 def _reprs(items):
     return ", ".join([repr(x) for x in items])
+
+
+import collections.abc as _collections_abc
+from operator import itemgetter as _itemgetter
+from itertools import chain as _chain, repeat as _repeat, starmap as _starmap
+from reprlib import recursive_repr as _recursive_repr
 
 
 # ── deque ────────────────────────────────────────────────────────────────────
@@ -368,17 +374,49 @@ class UserDict(_DictWrapper):
         return repr(self.data)
 
 
+# ── OrderedDict, defaultdict, Counter: dict subclasses ──────────────────────
+# (round 88) As CPython's, real subclasses of dict over round 77's
+# builtin-subclass machinery: an instance holds its dict as the payload
+# (_ny_payload(self)), so isinstance(x, dict), dict's methods called on them,
+# json, {**x}, dict(x) and == take them as dicts. While a class keeps dict's
+# __getitem__/__setitem__/__delitem__/__contains__, x[k], x[k] = v, del x[k]
+# and k in x are the engines' own on the payload, and a missing key calls the
+# class's __missing__ (CPython's dict_subscript: get() and `in` do not).
+# (They were wrappers over self.data: no dicts to isinstance, json or **.)
+
+
+def _mm_update(self, other, kwds):
+    # MutableMapping.update as CPython's mutablemapping_update: each pair
+    # stored through self[key] = value (a subclass's __setitem__ sees it)
+    if type(other) is dict:
+        for key, value in other.items():
+            self[key] = value
+    elif hasattr(other, "keys"):
+        for key in other.keys():
+            self[key] = other[key]
+    elif hasattr(other, "items"):
+        for key, value in other.items():
+            self[key] = value
+    else:
+        for key, value in other:
+            self[key] = value
+    for key, value in kwds.items():
+        self[key] = value
+
+
 class _NyODictIter:
-    # (round 88) CPython's odict iterator (Objects/odictobject.c): the keys in
-    # order; while a next key remains, a key added or removed since it began
-    # is "OrderedDict mutated during iteration" (and the end), a size change
+    # CPython's odict iterator (Objects/odictobject.c): the keys in order;
+    # while a next key remains, a key added or removed since it began is
+    # "OrderedDict mutated during iteration" (and the end), a size change
     # "OrderedDict changed size during iteration" (it keeps raising). The
-    # keys are listed once: any change to them is an error before they are read.
+    # keys are listed once: any change to them is an error before they are
+    # read. The state is the hidden field __ny_odstate__ (not in __dict__),
+    # which the OrderedDict bumps when a key comes or goes.
     def __init__(self, od, rev):
         self.od = od
-        self.state = getattr(od, "_ny_state", 0)
-        self.size = len(od.data)
-        self.keys = list(od.data)
+        self.state = getattr(od, "__ny_odstate__", 0)
+        self.size = len(od)
+        self.keys = list(_ny_payload(od))
         if rev:
             self.keys.reverse()
         self.i = 0
@@ -389,10 +427,10 @@ class _NyODictIter:
     def __next__(self):
         if self.i >= len(self.keys):
             raise StopIteration
-        if getattr(self.od, "_ny_state", 0) != self.state:
+        if getattr(self.od, "__ny_odstate__", 0) != self.state:
             self.i = len(self.keys)
             raise RuntimeError("OrderedDict mutated during iteration")
-        if self.size != len(self.od.data):
+        if self.size != len(self.od):
             self.size = -1
             raise RuntimeError("OrderedDict changed size during iteration")
         k = self.keys[self.i]
@@ -400,8 +438,8 @@ class _NyODictIter:
         return k
 
 
-# (round 88) an OrderedDict's views are CPython's odict_keys/odict_values/
-# odict_items: the dict views over the wrapped dict, under their own names
+# an OrderedDict's views are CPython's odict_keys/odict_values/odict_items:
+# the dict views over its dict, under their own names
 class odict_keys(dict_keys):
     def __repr__(self):
         return "odict_keys(" + repr(list(self)) + ")"
@@ -427,11 +465,67 @@ del odict_keys, odict_values, odict_items
 
 def _ny_odict_view(cls, od):
     v = object.__new__(cls)
-    object.__setattr__(v, "_ny_mapping", od.data)
+    object.__setattr__(v, "_ny_mapping", _ny_payload(od))
     return v
 
 
-class OrderedDict(_DictWrapper):
+def _od_bump(od):
+    od.__ny_odstate__ = getattr(od, "__ny_odstate__", 0) + 1
+
+
+class OrderedDict(dict):
+    'Dictionary that remembers insertion order'
+
+    def __init__(self, other=(), /, **kwds):
+        _mm_update(self, other, kwds)
+
+    def __setitem__(self, key, value):
+        p = _ny_payload(self)
+        if key not in p:
+            _od_bump(self)
+        p[key] = value
+
+    def __delitem__(self, key):
+        p = _ny_payload(self)
+        del p[key]
+        _od_bump(self)
+
+    def __iter__(self):
+        return _NyODictIter(self, False)
+
+    def __reversed__(self):
+        return _NyODictIter(self, True)
+
+    def clear(self):
+        _ny_payload(self).clear()
+        _od_bump(self)
+
+    def popitem(self, last=True):
+        p = _ny_payload(self)
+        if not p:
+            raise KeyError('dictionary is empty')
+        key = next(reversed(p)) if last else next(iter(p))
+        value = p.pop(key)
+        _od_bump(self)
+        return key, value
+
+    def move_to_end(self, key, last=True):
+        p = _ny_payload(self)
+        stored = _ny_dict_key(p, key)       # KeyError(key) when absent; the key object stays
+        end = next(reversed(p)) if last else next(iter(p))
+        if end == stored:
+            return                           # already there: no change (CPython)
+        value = p.pop(stored)
+        if last:
+            p[stored] = value
+        else:
+            rest = list(p.items())
+            p.clear()
+            p[stored] = value
+            for k, v in rest:
+                p[k] = v
+        _od_bump(self)
+
     def keys(self):
         return _ny_odict_view(_odict_keys, self)
 
@@ -441,382 +535,513 @@ class OrderedDict(_DictWrapper):
     def items(self):
         return _ny_odict_view(_odict_items, self)
 
-    def __init__(self, data=None, **kw):
-        self.data = {}
-        self._ny_state = 0      # bumped when a key is added or removed (_NyODictIter)
-        self.update(data, **kw)
+    def pop(self, key, *args):
+        if len(args) > 1:
+            raise TypeError("pop expected at most 2 arguments, got " + str(len(args) + 1))
+        p = _ny_payload(self)
+        if key in p:
+            value = p.pop(key)
+            _od_bump(self)
+            return value
+        if args:
+            return args[0]
+        raise KeyError(key)
 
-    def __iter__(self):
-        return _NyODictIter(self, False)
+    def setdefault(self, key, default=None):
+        p = _ny_payload(self)
+        if key in p:
+            return p[key]
+        self[key] = default
+        return default
 
-    def _ny_bump(self):
-        self._ny_state = getattr(self, "_ny_state", 0) + 1
+    def __repr__(self):
+        if not self:
+            return '%s()' % (self.__class__.__name__,)
+        return '%s(%r)' % (self.__class__.__name__, dict(self.items()))
 
-    def __setitem__(self, k, v):
-        if not (k in self.data):
-            self._ny_bump()
-        self.data[k] = v
-
-    def __delitem__(self, k):
-        if not (k in self.data):
-            raise KeyError(k)
-        self._ny_bump()
-        del self.data[k]
-
-    def pop(self, k, *default):
-        if k in self.data:
-            self._ny_bump()
-        return _DictWrapper.pop(self, k, *default)
-
-    def setdefault(self, k, default=None):
-        if not (k in self.data):
-            self._ny_bump()
-        return _DictWrapper.setdefault(self, k, default)
-
-    def clear(self):
-        self._ny_bump()
-        self.data.clear()
-        return None
-
-    def move_to_end(self, key, last=True):
-        if not (key in self.data):
-            raise KeyError(key)
-        self._ny_bump()
-        var v = self.data[key]
-        del self.data[key]
-        if last:
-            self.data[key] = v
-        else:
-            var rest = self.data
-            self.data = {}
-            self.data[key] = v
-            for k in rest:
-                self.data[k] = rest[k]
-        return None
-
-    def popitem(self, last=True):
-        if len(self.data) == 0:
-            raise KeyError("dictionary is empty")
-        self._ny_bump()
-        var ks = list(self.data.keys())
-        var k = ks[len(ks) - 1] if last else ks[0]
-        var v = self.data[k]
-        del self.data[k]
-        return (k, v)
+    def __reduce__(self):
+        # CPython's odict_reduce: the class, no arguments, the instance's
+        # state (None without attributes), the items set again
+        d = vars(self)
+        state = dict(d) if d else None
+        return self.__class__, (), state, None, iter(self.items())
 
     def copy(self):
-        return OrderedDict(dict(self.data))
+        return self.__class__(self)
+
+    @classmethod
+    def fromkeys(cls, iterable, value=None):
+        self = cls()
+        for key in iterable:
+            self[key] = value
+        return self
 
     def __eq__(self, other):
+        # order matters between two OrderedDicts only
         if isinstance(other, OrderedDict):
-            return list(self.data.items()) == list(other.data.items())
-        if isinstance(other, _DictWrapper):
-            return self.data == other.data
-        return self.data == other
+            p, q = _ny_payload(self), _ny_payload(other)
+            return p == q and list(p) == list(q)
+        if isinstance(other, dict):
+            return _ny_payload(self) == _ny_payload(other)
+        return NotImplemented
 
-    def __reversed__(self):
-        return _NyODictIter(self, True)   # round 88
+    def __ne__(self, other):
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
-    def __reduce__(self):
-        # (round 88) CPython's: the class, no arguments, the items set again
-        return self.__class__, (), None, None, iter(self.data.items())
+    def __ior__(self, other):
+        _mm_update(self, other, {})
+        return self
 
-    def __repr__(self):
-        if len(self.data) == 0:
-            return "OrderedDict()"
-        return "OrderedDict(" + repr(self.data) + ")"
+    def __or__(self, other):
+        if not isinstance(other, dict):
+            return NotImplemented
+        new = self.__class__(self)
+        _mm_update(new, other, {})
+        return new
+
+    def __ror__(self, other):
+        if not isinstance(other, dict):
+            return NotImplemented
+        new = self.__class__(other)
+        _mm_update(new, self, {})
+        return new
 
 
-class defaultdict(_DictWrapper):
-    def __init__(self, default_factory=None, data=None, **kw):
-        if default_factory != None and not callable(default_factory):
+class defaultdict(dict):
+    '''defaultdict(default_factory=None, /, [...]) --> dict with default factory
+
+The default factory is called without arguments to produce
+a new value when a key is not present, in __getitem__ only.
+A defaultdict compares equal to a dict with the same items.
+All remaining arguments are treated the same as if they were
+passed to the dict constructor, including keyword arguments.
+'''
+
+    def __init__(self, default_factory=None, /, *args, **kwds):
+        if default_factory is not None and not callable(default_factory):
             raise TypeError("first argument must be callable or None")
         self.default_factory = default_factory
-        self.data = {}
-        self.update(data, **kw)
+        super().__init__(*args, **kwds)
 
-    def __missing__(self, k):
-        if self.default_factory == None:
-            raise KeyError(k)
-        var f = self.default_factory
-        var v = f()
-        self.data[k] = v
-        return v
-
-    def copy(self):
-        return defaultdict(self.default_factory, dict(self.data))
-
-    def __reduce__(self):
-        # (round 88) CPython's defdict_reduce: the factory as the argument
-        # (none without one), the items set again
-        var args = () if self.default_factory is None else (self.default_factory,)
-        return type(self), args, None, None, iter(self.data.items())
+    def __missing__(self, key):
+        factory = self.default_factory
+        if factory is None:
+            raise KeyError(key)
+        value = factory()
+        self[key] = value
+        return value
 
     def __repr__(self):
-        var fname = "None"
-        if self.default_factory != None:
-            fname = getattr(self.default_factory, "__name__", repr(self.default_factory))
-            if fname in ["list", "dict", "set", "int", "float", "str", "tuple"]:
-                fname = "<class '" + fname + "'>"
-        return "defaultdict(" + fname + ", " + repr(self.data) + ")"
+        factory = self.default_factory
+        return '%s(%s, %s)' % (type(self).__name__, "None" if factory is None else repr(factory),
+                               repr(_ny_payload(self)))
+
+    def copy(self):
+        return type(self)(self.default_factory, self)
+
+    __copy__ = copy
+
+    def __reduce__(self):
+        # CPython's defdict_reduce: the factory as the argument (none without
+        # one), the items set again
+        args = () if self.default_factory is None else (self.default_factory,)
+        return type(self), args, None, None, iter(self.items())
+
+    # | as CPython's defdict_or: the left operand's items (or the right's,
+    # reflected) in a defaultdict of this one's class and factory
+    def __or__(self, other):
+        if not isinstance(other, dict):
+            return NotImplemented
+        new = type(self)(self.default_factory, self)
+        new.update(other)
+        return new
+
+    def __ror__(self, other):
+        if not isinstance(other, dict):
+            return NotImplemented
+        new = type(self)(self.default_factory, other)
+        new.update(self)
+        return new
 
 
-class _NyCountKey:
-    # most_common's sort key: the higher count first, then the first seen
-    # (sorted is stable; CPython sorts by the count with reverse=True)
-    def __init__(self, c, i):
-        self.c = c
-        self.i = i
-    def __lt__(self, o):
-        if self.c == o.c:
-            return self.i < o.i
-        return o.c < self.c
+def _count_elements(mapping, iterable):
+    # Tally elements from the iterable (CPython's C helper: dict's own get
+    # and item store when the class keeps them)
+    if type(mapping) is Counter:
+        p = _ny_payload(mapping)
+        p_get = p.get
+        for elem in iterable:
+            p[elem] = p_get(elem, 0) + 1
+        return
+    mapping_get = mapping.get
+    for elem in iterable:
+        mapping[elem] = mapping_get(elem, 0) + 1
 
 
-class Counter(_DictWrapper):
-    # counts of hashable things; a missing count is 0
-    def __init__(self, iterable=None, **kw):
-        self.data = {}
-        self.update(iterable, **kw)
+class Counter(dict):
+    '''Dict subclass for counting hashable items.  Sometimes called a bag
+    or multiset.  Elements are stored as dictionary keys and their counts
+    are stored as dictionary values.
+    '''
 
-    def __missing__(self, k):
+    def __init__(self, iterable=None, /, **kwds):
+        super().__init__()
+        self.update(iterable, **kwds)
+
+    def __missing__(self, key):
+        'The count of elements not in the Counter is zero.'
         return 0
 
-    def __delitem__(self, k):
-        # (round 88) CPython's: a missing element is no KeyError
-        if k in self.data:
-            del self.data[k]
+    def total(self):
+        'Sum of the counts'
+        return sum(self.values())
+
+    def most_common(self, n=None):
+        '''List the n most common elements and their counts from the most
+        common to the least.  If n is None, then list all element counts.
+        '''
+        if n is None:
+            return sorted(self.items(), key=_itemgetter(1), reverse=True)
+        import heapq
+        return heapq.nlargest(n, self.items(), key=_itemgetter(1))
+
+    def elements(self):
+        '''Iterator over elements repeating each as many times as its count.'''
+        return _chain.from_iterable(_starmap(_repeat, self.items()))
 
     @classmethod
     def fromkeys(cls, iterable, v=None):
-        raise NotImplementedError("Counter.fromkeys() is undefined.  Use Counter(iterable) instead.")
+        raise NotImplementedError(
+            'Counter.fromkeys() is undefined.  Use Counter(iterable) instead.')
 
-    def update(self, iterable=None, **kw):
-        if iterable != None:
-            if hasattr(iterable, "keys") and not self.data:
-                # (round 88: CPython's fast path - an empty Counter takes a
-                # mapping's items as they are, counts or not)
-                for k in iterable.keys():
-                    self.data[k] = iterable[k]
-            elif hasattr(iterable, "keys"):
-                for k in iterable.keys():
-                    self.data[k] = iterable[k] + self.data.get(k, 0)   # (CPython's order: count + old)
+    def update(self, iterable=None, /, **kwds):
+        '''Like dict.update() but add counts instead of replacing them.'''
+        if iterable is not None:
+            if isinstance(iterable, _collections_abc.Mapping):
+                if self:
+                    self_get = self.get
+                    for elem, count in iterable.items():
+                        self[elem] = count + self_get(elem, 0)
+                else:
+                    super().update(iterable)    # fast path when counter is empty
             else:
-                for x in iterable:
-                    self.data[x] = self.data.get(x, 0) + 1
-        for k in kw:
-            self.data[k] = kw[k] + self.data.get(k, 0)
-        return None
+                _count_elements(self, iterable)
+        if kwds:
+            self.update(kwds)
 
-    def subtract(self, iterable=None, **kw):
-        if iterable != None:
-            if hasattr(iterable, "keys"):
-                for k in iterable.keys():
-                    self.data[k] = self.data.get(k, 0) - iterable[k]
+    def subtract(self, iterable=None, /, **kwds):
+        '''Like dict.update() but subtracts counts instead of replacing them.'''
+        if iterable is not None:
+            self_get = self.get
+            if isinstance(iterable, _collections_abc.Mapping):
+                for elem, count in iterable.items():
+                    self[elem] = self_get(elem, 0) - count
             else:
-                for x in iterable:
-                    self.data[x] = self.data.get(x, 0) - 1
-        for k in kw:
-            self.data[k] = self.data.get(k, 0) - kw[k]
-        return None
-
-    def most_common(self, n=None):
-        # by count, highest first; equal counts keep first-seen order
-        var items = list(self.data.items())
-        # (round 88: by the count alone, as CPython's sorted(key=itemgetter(1),
-        # reverse=True) - a count need not be a number)
-        var order = sorted(range(len(items)), key=lambda i: _NyCountKey(items[i][1], i))
-        var out = [(items[i][0], items[i][1]) for i in order]
-        if n != None:
-            return out[0:n]
-        return out
-
-    def elements(self):
-        var out = []
-        for k in self.data:
-            for i in range(self.data[k]):
-                out.append(k)
-        return iter(out)
-
-    def total(self):
-        var t = 0
-        for k in self.data:
-            t = t + self.data[k]
-        return t
+                for elem in iterable:
+                    self[elem] = self_get(elem, 0) - 1
+        if kwds:
+            self.subtract(kwds)
 
     def copy(self):
-        return Counter(dict(self.data))
+        'Return a shallow copy.'
+        return self.__class__(self)
 
     def __reduce__(self):
-        # (round 88) CPython's: the class and its counts as a dict
-        return self.__class__, (dict(self.data),)
+        return self.__class__, (dict(self),)
 
-    def _positive(self, d):
-        var c = Counter()
-        for k in d:
-            if d[k] > 0:
-                c.data[k] = d[k]
-        return c
+    def __delitem__(self, elem):
+        'Like dict.__delitem__() but does not raise KeyError for missing values.'
+        if elem in self:
+            super().__delitem__(elem)
+
+    def __repr__(self):
+        if not self:
+            return f'{self.__class__.__name__}()'
+        try:
+            # dict() preserves the ordering returned by most_common()
+            d = dict(self.most_common())
+        except TypeError:
+            # handle case where values are not orderable
+            d = dict(self)
+        return f'{self.__class__.__name__}({d!r})'
+
+    def __eq__(self, other):
+        'True if all counts agree. Missing counts are treated as zero.'
+        if not isinstance(other, Counter):
+            if isinstance(other, dict):
+                # Nython: what CPython's reflected dict.__eq__ answers once
+                # this has returned NotImplemented (the engines do not ask a
+                # plain dict for it)
+                return _ny_payload(self) == _ny_payload(other)
+            return NotImplemented
+        return all(self[e] == other[e] for c in (self, other) for e in c)
+
+    def __ne__(self, other):
+        'True if any counts disagree. Missing counts are treated as zero.'
+        if not isinstance(other, Counter):
+            if isinstance(other, dict):
+                return _ny_payload(self) != _ny_payload(other)   # Nython: as __eq__
+            return NotImplemented
+        return not self == other
+
+    def __le__(self, other):
+        'True if all counts in self are a subset of those in other.'
+        if not isinstance(other, Counter):
+            return NotImplemented
+        return all(self[e] <= other[e] for c in (self, other) for e in c)
+
+    def __lt__(self, other):
+        'True if all counts in self are a proper subset of those in other.'
+        if not isinstance(other, Counter):
+            return NotImplemented
+        return self <= other and self != other
+
+    def __ge__(self, other):
+        'True if all counts in self are a superset of those in other.'
+        if not isinstance(other, Counter):
+            return NotImplemented
+        return all(self[e] >= other[e] for c in (self, other) for e in c)
+
+    def __gt__(self, other):
+        'True if all counts in self are a proper superset of those in other.'
+        if not isinstance(other, Counter):
+            return NotImplemented
+        return self >= other and self != other
 
     def __add__(self, other):
+        '''Add counts from two counters.'''
         if not isinstance(other, Counter):
-            return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
-        var d = {}
-        for k in self.data:
-            d[k] = self.data[k]
-        for k in other.data:
-            d[k] = d.get(k, 0) + other.data[k]
-        return self._positive(d)
+            return NotImplemented
+        result = Counter()
+        for elem, count in self.items():
+            newcount = count + other[elem]
+            if newcount > 0:
+                result[elem] = newcount
+        for elem, count in other.items():
+            if elem not in self and count > 0:
+                result[elem] = count
+        return result
 
     def __sub__(self, other):
+        ''' Subtract count, but keep only results with positive counts.'''
         if not isinstance(other, Counter):
-            return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
-        var d = {}
-        for k in self.data:
-            d[k] = self.data[k] - other.data.get(k, 0)
-        return self._positive(d)
+            return NotImplemented
+        result = Counter()
+        for elem, count in self.items():
+            newcount = count - other[elem]
+            if newcount > 0:
+                result[elem] = newcount
+        for elem, count in other.items():
+            if elem not in self and count < 0:
+                result[elem] = 0 - count
+        return result
 
     def __or__(self, other):
-        if isinstance(other, dict):
-            # (round 88) dict.__ror__ answers in CPython (a Counter is a
-            # dict): a plain dict, this Counter's counts updated from other
-            var u = dict(self.data)
-            u.update(other)
-            return u
+        '''Union is the maximum of value in either of the input counters.'''
         if not isinstance(other, Counter):
-            return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
-        var d = {}
-        for k in self.data:
-            d[k] = self.data[k]
-        for k in other.data:
-            d[k] = max(d.get(k, 0), other.data[k])
-        return self._positive(d)
+            if type(other) is dict:
+                # Nython: CPython's reflected dict.__or__ (dict_or(self,
+                # other): a plain dict of this one's items updated from
+                # other), which the engines do not ask a plain dict for
+                u = dict(self)
+                u.update(other)
+                return u
+            return NotImplemented
+        result = Counter()
+        for elem, count in self.items():
+            other_count = other[elem]
+            newcount = other_count if count < other_count else count
+            if newcount > 0:
+                result[elem] = newcount
+        for elem, count in other.items():
+            if elem not in self and count > 0:
+                result[elem] = count
+        return result
 
     def __and__(self, other):
+        ''' Intersection is the minimum of corresponding counts.'''
         if not isinstance(other, Counter):
-            return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
-        var d = {}
-        for k in self.data:
-            if k in other.data:
-                d[k] = min(self.data[k], other.data[k])
-        return self._positive(d)
+            return NotImplemented
+        result = Counter()
+        for elem, count in self.items():
+            other_count = other[elem]
+            newcount = count if count < other_count else other_count
+            if newcount > 0:
+                result[elem] = newcount
+        return result
 
-    def __ror__(self, other):
-        # (round 88) a Counter is a dict in CPython: dict | Counter is the
-        # dict's union, a plain dict
-        if isinstance(other, dict):
-            var d = dict(other)
-            d.update(self.data)
-            return d
-        return NotImplemented
+    def __pos__(self):
+        'Adds an empty counter, effectively stripping negative and zero counts'
+        result = Counter()
+        for elem, count in self.items():
+            if count > 0:
+                result[elem] = count
+        return result
 
-    # (round 88) in place, as CPython's Counter's: over the other mapping's
-    # items (any mapping), then the counts that are not positive dropped
+    def __neg__(self):
+        '''Subtracts from an empty counter.  Strips positive and zero counts,
+        and flips the sign on negative counts.
+        '''
+        result = Counter()
+        for elem, count in self.items():
+            if count < 0:
+                result[elem] = 0 - count
+        return result
+
     def _keep_positive(self):
-        var gone = [k for k in self.data if not self.data[k] > 0]
-        for k in gone:
-            del self.data[k]
+        '''Internal method to strip elements with a negative or zero count'''
+        nonpositive = [elem for elem, count in self.items() if not count > 0]
+        for elem in nonpositive:
+            del self[elem]
         return self
 
-    def __ior__(self, other):
-        for k, n in other.items():
-            if n > self[k]:
-                self.data[k] = n
-        return self._keep_positive()
-
-    def __iand__(self, other):
-        for k in list(self.data):
-            n = other[k]
-            if n < self.data[k]:
-                self.data[k] = n
-        return self._keep_positive()
-
     def __iadd__(self, other):
-        for k, n in other.items():
-            self.data[k] = self[k] + n
+        '''Inplace add from another counter, keeping only positive counts.'''
+        for elem, count in other.items():
+            self[elem] += count
         return self._keep_positive()
 
     def __isub__(self, other):
-        for k, n in other.items():
-            self.data[k] = self[k] - n
+        '''Inplace subtract counter, but keep only results with positive counts.'''
+        for elem, count in other.items():
+            self[elem] -= count
         return self._keep_positive()
 
-    def __repr__(self):
-        if len(self.data) == 0:
-            return "Counter()"
-        # (round 88: CPython's - most_common's order, the counts as they are
-        # when they cannot be ordered)
-        try:
-            items = self.most_common()
-        except TypeError:
-            items = list(self.data.items())
-        return "Counter({" + ", ".join([repr(kv[0]) + ": " + repr(kv[1]) for kv in items]) + "})"
+    def __ior__(self, other):
+        '''Inplace union is the maximum of value from either counter.'''
+        for elem, other_count in other.items():
+            count = self[elem]
+            if other_count > count:
+                self[elem] = other_count
+        return self._keep_positive()
+
+    def __iand__(self, other):
+        '''Inplace intersection is the minimum of corresponding counts.'''
+        for elem, count in self.items():
+            other_count = other[elem]
+            if other_count < count:
+                self[elem] = other_count
+        return self._keep_positive()
 
 
 # ── ChainMap ─────────────────────────────────────────────────────────────────
-class ChainMap:
+class ChainMap(_collections_abc.MutableMapping):
+    ''' A ChainMap groups multiple dicts (or other mappings) together
+    to create a single, updateable view.
+
+    (round 88: CPython's, a MutableMapping - keys()/items()/values() are
+    its KeysView/ItemsView/ValuesView over the ChainMap; they were lists)
+    '''
+
     def __init__(self, *maps):
-        self.maps = list(maps) if len(maps) > 0 else [{}]
+        self.maps = list(maps) or [{}]          # always at least one map
 
-    def __getitem__(self, k):
-        for m in self.maps:
-            if k in m:
-                return m[k]
-        raise KeyError(k)
+    def __missing__(self, key):
+        raise KeyError(key)
 
-    def get(self, k, default=None):
-        for m in self.maps:
-            if k in m:
-                return m[k]
-        return default
+    def __getitem__(self, key):
+        for mapping in self.maps:
+            try:
+                return mapping[key]             # can't use 'key in mapping' with defaultdict
+            except KeyError:
+                pass
+        return self.__missing__(key)            # support subclasses that define __missing__
 
-    def __setitem__(self, k, v):
-        self.maps[0][k] = v
-
-    def __delitem__(self, k):
-        if not (k in self.maps[0]):
-            raise KeyError(k)
-        del self.maps[0][k]
-
-    def __contains__(self, k):
-        for m in self.maps:
-            if k in m:
-                return True
-        return False
-
-    def keys(self):
-        var seen = {}
-        var out = []
-        var rev = list(self.maps)
-        rev.reverse()
-        for m in rev:
-            for k in m:
-                if not (k in seen):
-                    seen[k] = True
-                    out.append(k)
-        return out
-
-    def __iter__(self):
-        return iter(self.keys())
+    def get(self, key, default=None):
+        return self[key] if key in self else default
 
     def __len__(self):
-        return len(self.keys())
+        return len(set().union(*self.maps))     # reuses stored hash values if possible
 
-    def items(self):
-        return [(k, self[k]) for k in self.keys()]
+    def __iter__(self):
+        d = {}
+        for mapping in map(dict.fromkeys, reversed(self.maps)):
+            d |= mapping                        # reuses stored hash values if possible
+        return iter(d)
 
-    def values(self):
-        return [self[k] for k in self.keys()]
+    def __contains__(self, key):
+        return any(key in m for m in self.maps)
 
-    def new_child(self, m=None):
-        return ChainMap(*([m if m != None else {}] + self.maps))
+    def __bool__(self):
+        return any(self.maps)
+
+    @_recursive_repr()
+    def __repr__(self):
+        return f'{self.__class__.__name__}({", ".join(map(repr, self.maps))})'
+
+    @classmethod
+    def fromkeys(cls, iterable, *args):
+        'Create a ChainMap with a single dict created from the iterable.'
+        return cls(dict.fromkeys(iterable, *args))
+
+    def copy(self):
+        'New ChainMap or subclass with a new copy of maps[0] and refs to maps[1:]'
+        return self.__class__(self.maps[0].copy(), *self.maps[1:])
+
+    __copy__ = copy
+
+    def new_child(self, m=None, **kwargs):      # like Django's Context.push()
+        '''New ChainMap with a new map followed by all previous maps.
+        If no map is provided, an empty dict is used.
+        Keyword arguments update the map or new empty dict.
+        '''
+        if m is None:
+            m = kwargs
+        elif kwargs:
+            m.update(kwargs)
+        return self.__class__(m, *self.maps)
 
     @property
-    def parents(self):
-        return ChainMap(*self.maps[1:])
+    def parents(self):                          # like Django's Context.pop()
+        'New ChainMap from maps[1:].'
+        return self.__class__(*self.maps[1:])
 
-    def __repr__(self):
-        return "ChainMap(" + ", ".join([repr(m) for m in self.maps]) + ")"
+    def __setitem__(self, key, value):
+        self.maps[0][key] = value
+
+    def __delitem__(self, key):
+        try:
+            del self.maps[0][key]
+        except KeyError:
+            raise KeyError(f'Key not found in the first mapping: {key!r}')
+
+    def popitem(self):
+        'Remove and return an item pair from maps[0]. Raise KeyError is maps[0] is empty.'
+        try:
+            return self.maps[0].popitem()
+        except KeyError:
+            raise KeyError('No keys found in the first mapping.')
+
+    def pop(self, key, *args):
+        'Remove *key* from maps[0] and return its value. Raise KeyError if *key* not in maps[0].'
+        try:
+            return self.maps[0].pop(key, *args)
+        except KeyError:
+            raise KeyError(f'Key not found in the first mapping: {key!r}')
+
+    def clear(self):
+        'Clear maps[0], leaving maps[1:] intact.'
+        self.maps[0].clear()
+
+    def __ior__(self, other):
+        self.maps[0].update(other)
+        return self
+
+    def __or__(self, other):
+        if not isinstance(other, _collections_abc.Mapping):
+            return NotImplemented
+        m = self.copy()
+        m.maps[0].update(other)
+        return m
+
+    def __ror__(self, other):
+        if not isinstance(other, _collections_abc.Mapping):
+            return NotImplemented
+        m = dict(other)
+        for child in reversed(self.maps):
+            m.update(child)
+        return self.__class__(m)
 
 
 # ── UserList ─────────────────────────────────────────────────────────────────
@@ -987,9 +1212,7 @@ def namedtuple(typename, field_names, defaults=None, rename=False, module=None):
 # ── collections.abc ──────────────────────────────────────────────────────────
 # Python's types are dict / tuple subclasses or derive from the ABCs; these
 # are registered (round 77).
-import collections.abc as _collections_abc
 _collections_abc.MutableSequence.register(deque)
 _collections_abc.MutableSequence.register(UserList)
 _collections_abc.MutableMapping.register(_DictWrapper)
-_collections_abc.MutableMapping.register(ChainMap)
 _collections_abc.Sequence.register(_NamedTupleBase)

@@ -705,6 +705,7 @@ public:   // NythonExecutor is a struct: members default to public
             "_ny_mark_builtin",                                  // a function CPython implements in C (round 84)
             "_ny_unicode_lookup","_ny_unicode_name",          // unicodedata (round 77)
             "_ny_payload","_ny_payload_new","_ny_getattr_raw","_ny_setfield","_ny_delfield",   // builtin subclasses, __getattribute__, __dict__ (round 77)
+            "_ny_dict_key",                                   // the key object a dict holds (round 88)
             "_ny_getfield","_ny_mark_slots","_ny_slot_flags","_ny_switch_class",   // __slots__, __class__ assignment (round 79)
             "iter","next","help","Set","Counter","OrderedDict","deque","defaultdict","assert",
             "islice","take",   // lazy iteration (src/NyGen.cpp), both engines
@@ -2414,6 +2415,9 @@ public:   // NythonExecutor is a struct: members default to public
             {
                 Value dv;
                 if (viewOf(c, &dv) == 0) { Container* dc = contOf(dv); return dictFind(dc, x) != dc->container->end(); }
+            }
+            if (any_payload_) {
+                if (Container* pd = dictPayload(c, DP_HAS)) return dictFind(pd, x) != pd->container->end();   // round 88
             }
             if (instanceHasMethod(c, "__contains__")) {
                 std::vector<Value> args = {x};
@@ -4350,6 +4354,13 @@ public:   // NythonExecutor is a struct: members default to public
                     return intValue(nyrt::range_at(ra, rs, i));
                 }
             }
+            if (any_payload_) {
+                if (Container* pd = dictPayload(obj, DP_GET)) {   // a dict subclass's d[k] (round 88)
+                    auto it = dictFind(pd, idx);
+                    if (it != pd->container->end()) return it->second;
+                    return dictPayloadMissing(obj, idx, ctx);
+                }
+            }
             if (!instanceHasMethod(obj, "__getitem__"))
                 pyRaise("TypeError", "'" + msgClassName(instanceClassName(obj)) + "' object is not subscriptable");
             std::vector<Value> call_args = {idx};
@@ -4422,6 +4433,9 @@ public:   // NythonExecutor is a struct: members default to public
         }
         if (Container* sc = setOf(obj)) pyRaise("TypeError", "'" + std::string(isFrozenCont(sc) ? "frozenset" : "set") + "' object does not support item assignment");
         if (isInstanceVal(obj)) {
+            if (any_payload_) {
+                if (Container* pd = dictPayload(obj, DP_SET)) { dictSet(pd, idx, val); return; }   // round 88
+            }
             if (!instanceHasMethod(obj, "__setitem__"))
                 throw std::string("__exc__:TypeError:'" + msgClassName(instanceClassName(obj)) + "' object does not support item assignment");
             std::vector<Value> call_args = {idx, val};
@@ -7534,7 +7548,7 @@ public:   // NythonExecutor is a struct: members default to public
         no_new_.clear();
         if (cn->body)
             for (auto& st : cn->body->statements())
-                if (st && st->type() == NodeType::FUNCTION) direct_methods_.insert(st.get());
+                if (st && st->type() == NodeType::FUNCTION) { direct_methods_.insert(st.get()); method_body_[st.get()] = cn->body.get(); }
         // Store parent class if exists
         if (!cn->bases.empty()) {
             // bases[0] is a VariableNode with parent class name
@@ -9419,23 +9433,21 @@ public:
                 if (superCall(recv, owner, method_name, sargs, skw, ctx, out, start)) return out;
                 pyRaise("AttributeError", "'super' object has no attribute '" + method_name + "'");
             }
-            if (is_super_call && !owner_stack_.empty() && owner_stack_.back()) {
+            // (round 88: the running method's own class, which owner_stack_
+            // holds only for a call through a method lookup)
+            Node* sup_owner = is_super_call ? runningMethodClass(superSelf(ctx)) : nullptr;
+            if (is_super_call && (sup_owner || (!owner_stack_.empty() && owner_stack_.back()))) {
                 // super().m(...): m from the class after the one defining the
                 // running method, in the MRO of self's class, called with the
                 // keyword arguments; its exceptions propagate. (Only the
                 // first base of the class was searched, keyword arguments were
                 // dropped and every exception was swallowed.)
-                Value self_val = ctx->getByName("self");
-                // def __call__(cls, ...) / def __new__(mcs, ...): the first
-                // argument (round 77)
-                if (self_val.type == ValueType::UNDEFINED || self_val.type == ValueType::NONE) {
-                    Value fa = ctx->getByName("\x01first_arg");
-                    if (fa.type != ValueType::UNDEFINED) self_val = fa;
-                }
+                Value self_val = superSelf(ctx);
+                Node* owner = sup_owner ? sup_owner : owner_stack_.back();
                 std::vector<Value> sargs; nyrt::OrderedKw<Value> skw;
                 evalCallArgs(cn->args, ctx, sargs, skw);
                 Value out;
-                if (superCall(self_val, owner_stack_.back(), method_name, sargs, skw, ctx, out)) return out;
+                if (superCall(self_val, owner, method_name, sargs, skw, ctx, out)) return out;
                 return NONE_VALUE;
             }
             if (is_super_call) {
@@ -10168,6 +10180,12 @@ public:
     }
 
     Value callBuiltin(const std::string& name_orig, std::vector<Value>& args, Context* ctx) {
+        // _ny_payload(x) before the chain below (round 88: every mirror
+        // method calls it, and the chain costs thousands of instructions)
+        if (name_orig.size() == 11 && args.size() == 1 && name_orig == "_ny_payload") {
+            Value p;
+            if (payloadOf(args[0], p)) return p;
+        }
         // an instance of a class deriving from a builtin type is its value
         // to a builtin (round 77) - but not to the ones asking for its class,
         // dunders or identity, or storing it (nyrt::payload_transparent)
@@ -15371,6 +15389,12 @@ public:
             auto sub = static_pointer_cast<SubscriptNode>(dn->target);
             Value obj = evalNode(sub->object, ctx);
             Value idx = evalNode(sub->index, ctx);
+            if (any_payload_ && isInstanceValue(obj)) {
+                if (Container* pd = dictPayload(obj, DP_DEL)) {   // a dict subclass's del d[k] (round 88)
+                    if (pd->container->erase(dictKey(idx)) == 0) raiseKeyError(idx);
+                    return NONE_VALUE;
+                }
+            }
             if (isInstanceValue(obj) && instanceHasMethod(obj, "__delitem__")) {
                 std::vector<Value> a{idx};
                 callMethod(obj, "__delitem__", a, ctx);
@@ -15746,6 +15770,55 @@ public:
         }
         out = it->second;
         return true;
+    }
+    // ── a dict subclass's items, natively (round 88) ─────────────────────
+    // An instance of a class deriving from dict whose class takes dict's
+    // __getitem__ / __setitem__ / __delitem__ / __contains__ - the mirror
+    // _NyB_dict's, no class before it in the MRO defining one - has d[k],
+    // d[k] = v, del d[k] and k in d done on its payload as on a dict, a
+    // missing key calling the class's __missing__ (CPython's
+    // dict_subscript): through the mirror each was a Python call and a
+    // _ny_payload call (collections' Counter, defaultdict, OrderedDict are
+    // dict subclasses). Per class, for one spec epoch.
+    enum : uint8_t { DP_GET = 1, DP_SET = 2, DP_DEL = 4, DP_HAS = 8, DP_MISSING = 16 };
+    struct DictPayloadInfo { uint64_t epoch = 0; uint8_t flags = 0; };
+    std::unordered_map<const void*, DictPayloadInfo> dict_payload_info_;
+    uint8_t dictPayloadFlags(Node* cn) {
+        DictPayloadInfo& e = dict_payload_info_[cn];
+        if (e.epoch == spec_epoch_) return e.flags;
+        uint8_t f = 0;
+        if (Node* mirror = classNodeByName("_NyB_dict")) {
+            Value m;
+            auto takes = [&](const char* n) { Node* owner = nullptr; return findClassMember(cn, n, m, &owner) && owner == mirror; };
+            if (takes("__getitem__")) f |= DP_GET;
+            if (takes("__setitem__")) f |= DP_SET;
+            if (takes("__delitem__")) f |= DP_DEL;
+            if (takes("__contains__")) f |= DP_HAS;
+            if (f && findClassMember(cn, "__missing__", m)) f |= DP_MISSING;
+        }
+        e.epoch = spec_epoch_; e.flags = f;
+        return f;
+    }
+    // The payload dict of obj when its class takes dict's operation `need`
+    // (its payload field: not an instance-dict or globals() view), else null.
+    Container* dictPayload(const Value& obj, uint8_t need) {
+        Node* cn = classNodeOfInstance(obj);
+        if (!cn || !(dictPayloadFlags(cn) & need)) return nullptr;
+        auto pit = instance_properties.find(obj.value.p);
+        if (pit == instance_properties.end() || !pit->second || !pit->second->container) return nullptr;
+        auto it = pit->second->container->find(nyrt::payload_field());
+        if (it == pit->second->container->end()) return nullptr;
+        Container* pc = contOf(it->second);
+        return pc && seqLen(pc) < 0 ? pc : nullptr;
+    }
+    // d[k] missed: the class's __missing__, else KeyError
+    Value dictPayloadMissing(const Value& obj, const Value& idx, Context* ctx) {
+        Node* cn = classNodeOfInstance(obj);
+        if (cn && (dictPayloadFlags(cn) & DP_MISSING)) {
+            std::vector<Value> a = {idx};
+            return callMethod(obj, "__missing__", a, ctx);
+        }
+        raiseKeyError(idx);
     }
     // ── obj.__dict__ / vars(obj): a live view (round 77) ────────────────
     // An instance of the prelude's _NyInstanceDict (a dict subclass, the
@@ -16665,6 +16738,36 @@ public:
     // FunctionNodes written directly in a class body (its methods), as
     // opposed to functions a decorator returned into the class namespace.
     std::unordered_set<const Node*> direct_methods_;
+    // (round 88) each of them -> the body of the class statement defining it
+    // (a re-run class statement's classes share it): zero-argument super()
+    // finds the defining class in the receiver's MRO by it (runningMethodClass)
+    std::unordered_map<const Node*, const Node*> method_body_;
+    // The class whose body defines the running method, in self's MRO -
+    // CPython's __class__ cell. owner_stack_ holds it only for a call that
+    // went through a method lookup: a method fetched from its class
+    // (getattr(type(self), "__missing__")) and called with the instance saw
+    // the caller's owner there, and its super() looked up the wrong class.
+    // super()'s receiver: self, or the running function's first argument
+    // (def __call__(cls, ...) / def __new__(mcs, ...) - round 77)
+    Value superSelf(Context* ctx) {
+        Value self_val = ctx ? ctx->getByName("self") : UNDEFINED_VALUE;
+        if ((self_val.type == ValueType::UNDEFINED || self_val.type == ValueType::NONE) && ctx) {
+            Value fa = ctx->getByName("\x01first_arg");
+            if (fa.type != ValueType::UNDEFINED) self_val = fa;
+        }
+        return self_val;
+    }
+    Node* runningMethodClass(const Value& self) {
+        auto& F = py_frames();
+        if (F.empty() || !F.back().code || F.back().code->type() != NodeType::FUNCTION) return nullptr;
+        auto mb = method_body_.find(F.back().code);
+        if (mb == method_body_.end()) return nullptr;
+        Node* sc = isInstanceValue(self) ? classNodeOfInstance(self) : classNodeOfValue(self);
+        if (!sc) return nullptr;
+        for (Node* c : classMro(sc))
+            if (c && c->type() == NodeType::CLASS && static_cast<ClassNode*>(c)->body.get() == mb->second) return c;
+        return nullptr;
+    }
     struct OwnerScope {
         std::vector<Node*>& st;
         OwnerScope(std::vector<Node*>& s_, Node* o) : st(s_) { st.push_back(o); }
@@ -16845,12 +16948,15 @@ public:
                         && !(!isInstanceValue(self) && isMetaclassNode(owner))))
                 pyRaise("TypeError", "super(type, obj): obj must be an instance or subtype of type");
         } else {
-            if (owner_stack_.empty() || !owner_stack_.back()) pyRaise("RuntimeError", "super(): no arguments");
-            owner = owner_stack_.back();
             self = ctx ? ctx->getByName("self") : UNDEFINED_VALUE;
             if ((self.type == ValueType::UNDEFINED || self.type == ValueType::NONE) && ctx) {
                 Value fa = ctx->getByName("\x01first_arg");
                 if (fa.type != ValueType::UNDEFINED) self = fa;
+            }
+            owner = runningMethodClass(self);   // round 88
+            if (!owner) {
+                if (owner_stack_.empty() || !owner_stack_.back()) pyRaise("RuntimeError", "super(): no arguments");
+                owner = owner_stack_.back();
             }
         }
         return makeSuperProxy(owner, self, ctx);

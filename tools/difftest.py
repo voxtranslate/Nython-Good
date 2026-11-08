@@ -493,7 +493,7 @@ def _st(x):
     # a container's state: its type, its size and its entries, each key with
     # its type (a set's in a fixed order: CPython's is its hash table's)
     if isinstance(x, dict) or (hasattr(x, "items") and hasattr(x, "keys") and not isinstance(x, type)):
-        # (a mapping: Nython's OrderedDict/defaultdict/Counter wrap a dict)
+        # (a dict, or any other mapping)
         return [type(x).__name__, len(x)] + [[_r(k), type(k).__name__, _r(v)] for k, v in x.items()]
     if isinstance(x, (set, frozenset)):
         return [type(x).__name__, len(x)] + sorted([[_r(k), type(k).__name__] for k in x])
@@ -676,8 +676,41 @@ class StateGen:
     def val(self):
         return self.pick(["0", "1", "2", "3", "'v'", "'w'", "None", "[]"])
 
+    COLL_KINDS = ("OrderedDict", "Counter", "defaultdict")
+
+    def coll_op(self, d):
+        # the operations of collections' dict subclasses (round 88: they are
+        # dict subclasses on both engines), on a container that is one of
+        # them in the model
+        n = type(self.ns.get(d)).__name__
+        K = lambda: self.key(d)
+        o = self.pick([x for x in self.DICTS if x != d])
+        ks = lambda: self.keys(d)
+        if n == "OrderedDict":
+            self.obs(self.pick(["%s.move_to_end(%s)" % (d, K()), "%s.move_to_end(%s, last=False)" % (d, K()),
+                                "_st(%s.popitem(last=False))" % d, "_st(%s.popitem())" % d,
+                                "_st(list(reversed(%s.items())))" % d, "%s == collections.OrderedDict(%s)" % (d, o),
+                                "_st(%s | %s)" % (d, o), "_st(%s | %s)" % (o, d), "repr(%s.keys())" % d,
+                                "_st(%s.copy())" % d, "%s.setdefault(%s, 9)" % (d, K())]))
+        elif n == "Counter":
+            self.obs(self.pick(["_st(%s.most_common())" % d, "_st(%s.most_common(2))" % d,
+                                "_st(list(%s.elements()))" % d, "%s.subtract([%s])" % (d, ks()),
+                                "%s.update([%s])" % (d, ks()), "%s.total()" % d,
+                                "_st(%s + collections.Counter([%s]))" % (d, ks()),
+                                "_st(%s - collections.Counter([%s]))" % (d, ks()),
+                                "_st(%s & collections.Counter([%s]))" % (d, ks()),
+                                "_st(%s | collections.Counter([%s]))" % (d, ks()), "_st(+%s)" % d, "_st(-%s)" % d,
+                                "%s == collections.Counter([%s])" % (d, ks()), "%s <= collections.Counter([%s])" % (d, ks()),
+                                "_st([%s[%s]])" % (d, K()), "repr(%s)" % d, "_st(%s | %s)" % (d, o)]))
+        else:
+            self.obs(self.pick(["_st([%s[%s]])" % (d, K()), "%s.get(%s, 'none')" % (d, K()), "%s in %s" % (K(), d),
+                                "repr(%s)" % d, "_st(%s | %s)" % (d, o), "_st(%s | %s)" % (o, d), "_st(%s.copy())" % d]))
+        self.obs("_st(%s)" % d)
+
     def dict_op(self):
         d = self.pick(self.DICTS)
+        if type(self.ns.get(d)).__name__ in self.COLL_KINDS and self.r.random() < 0.35:
+            return self.coll_op(d)
         o = self.pick([x for x in self.DICTS if x != d])
         s = self.pick(self.SETS)
         K = lambda: self.key(d)
@@ -715,6 +748,9 @@ class StateGen:
                 "%s = collections.OrderedDict.fromkeys([%s])" % (d, kk),
                 "%s = collections.Counter([%s])" % (d, kk),
                 "%s = collections.defaultdict(int, %s)" % (d, o),
+                "%s = collections.OrderedDict(%s)" % (d, o),
+                "%s = collections.Counter(%s)" % (d, o),
+                "%s = collections.defaultdict(list, %s)" % (d, o),
                 "%s = copy.deepcopy(%s)" % (d, o),
                 "%s = pickle.loads(pickle.dumps(%s))" % (d, o),
             ]))

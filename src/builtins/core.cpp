@@ -598,6 +598,15 @@ Value dispatch_core(NythonExecutor& E,
             return args[0];
         }
         if (name == "_ny_payload_new" && args.size() >= 3) return E.newPayloadInstance(args[0], args[1], args[2]);
+        // _ny_dict_key(d, k): the key object the dict d holds for k (KeyError
+        // when none) - OrderedDict.move_to_end keeps it (round 88)
+        if (name == "_ny_dict_key" && args.size() == 2) {
+            Container* c = E.contOf(args[0]);
+            if (!c || E.seqLen(c) >= 0) E.pyRaise("TypeError", "_ny_dict_key() takes a dict");
+            auto it = E.dictFind(c, args[1]);
+            if (it == c->container->end()) E.raiseKeyError(args[1]);
+            return E.keyOut(*c->container, it->first);
+        }
         // obj.__dict__[k] = v / del obj.__dict__[k] (the view's): a field
         // stored or removed directly (round 77)
         if (name == "_ny_setfield" && args.size() >= 3) { E.setField(args[0], args[1], args[2]); return NONE_VALUE; }

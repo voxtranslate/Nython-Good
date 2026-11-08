@@ -6652,6 +6652,46 @@ private:
         return true;
     }
     bool any_payload_=false;   // a payload instance was made: natives unwrap their arguments
+    // ── a dict subclass's items, natively (round 88) ───────────────────────
+    // An instance of a class deriving from dict whose class takes dict's
+    // __getitem__ / __setitem__ / __delitem__ / __contains__ - the mirror
+    // _NyB_dict's, no class before it in the MRO defining one - has d[k],
+    // d[k] = v, del d[k] and k in d done on its payload as on a dict, a
+    // missing key calling the class's __missing__ (CPython's
+    // dict_subscript): through the mirror each was a Python call and a
+    // _ny_payload call (collections' Counter, defaultdict, OrderedDict are
+    // dict subclasses). Per class, for one type epoch.
+    enum : uint8_t { DP_GET=1, DP_SET=2, DP_DEL=4, DP_HAS=8, DP_MISSING=16 };
+    struct DictPayloadInfo { uint64_t epoch=0; uint8_t flags=0; };
+    std::unordered_map<std::string,DictPayloadInfo> dict_payload_info_;
+    uint8_t dict_payload_flags(const std::string& cls){
+        DictPayloadInfo& e=dict_payload_info_[cls];
+        if(e.epoch==vm_type_epoch()) return e.flags;
+        uint8_t f=0;
+        VMVal m;
+        // (the mirror stands in the MRO under the type's name)
+        auto takes=[&](const char* n){ std::string owner; return class_lookup(cls,n,m,&owner)&&(owner=="dict"||owner=="_NyB_dict"); };
+        if(takes("__getitem__")) f|=DP_GET;
+        if(takes("__setitem__")) f|=DP_SET;
+        if(takes("__delitem__")) f|=DP_DEL;
+        if(takes("__contains__")) f|=DP_HAS;
+        if(f&&class_lookup(cls,"__missing__",m)) f|=DP_MISSING;
+        e.epoch=vm_type_epoch(); e.flags=f;
+        return f;
+    }
+    // The payload dict of obj when its class takes dict's operation `need`
+    // (its payload field: not an instance-dict or globals() view), else null.
+    VMMap* dict_payload(const VMVal& obj, uint8_t need){
+        if(obj.type!=VMType::INSTANCE||!obj.map||!(dict_payload_flags(obj.class_name)&need)) return nullptr;
+        auto it=obj.map->find(nyrt::payload_field());
+        if(it==obj.map->end()||it->second.type!=VMType::MAP||!it->second.map) return nullptr;
+        return it->second.map.get();
+    }
+    // d[k] missed: the class's __missing__, else KeyError
+    VMVal dict_payload_missing(const VMVal& obj, const VMVal& idx){
+        if(dict_payload_flags(obj.class_name)&DP_MISSING) return call_dunder(obj,"__missing__",{idx});
+        throw_exception(make_exception("KeyError",{idx}));
+    }
     bool payload_of(const VMVal& v, VMVal& out) {
         if(v.type!=VMType::INSTANCE||!v.map) return false;
         auto it=v.map->find(nyrt::payload_field());
@@ -9437,7 +9477,15 @@ private:
                         push(VMVal::make_int(nyrt::range_at(ra,rs,i))); break;
                     }
                 }
-                if(obj.type==VMType::INSTANCE){bool f=false;VMVal res=call_dunder_f(obj,"__getitem__",{idx},f);if(f){push(res);break;}
+                if(obj.type==VMType::INSTANCE){
+                    if(any_payload_){
+                        if(VMMap* pd=dict_payload(obj,DP_GET)){   // a dict subclass's d[k] (round 88)
+                            auto it=pd->find(vkey(idx));
+                            if(it!=pd->end()){ push(it->second); break; }
+                            push(dict_payload_missing(obj,idx)); break;
+                        }
+                    }
+                    bool f=false;VMVal res=call_dunder_f(obj,"__getitem__",{idx},f);if(f){push(res);break;}
                     throw_exception(make_exception("TypeError",{VMVal::make_str("'"+nyrt::message_class_name(nyrt::shown_class_name(obj.class_name))+"' object is not subscriptable")}));}
                 if(obj.type==VMType::CLASS&&!class_meta_.empty()){ VMVal r; if(meta_call(obj,"__getitem__",{idx},r)){ push(std::move(r)); break; } }
                 if(obj.type==VMType::CLASS||obj.type==VMType::NATIVE){ VMVal cg; if(class_subscript(obj,idx,cg)){ push(std::move(cg)); break; } }
@@ -9449,6 +9497,9 @@ private:
                 if(ins.arg==1&&obj.type==VMType::INSTANCE) idx=make_slice_object(idx);
                 else if(obj.type!=VMType::INSTANCE&&idx.type==VMType::INSTANCE&&nyrt::shown_class_name(idx.class_name)=="slice")
                     idx=VMVal::make_list(slice_parts(idx));
+                if(obj.type==VMType::INSTANCE&&ins.arg!=1&&any_payload_){
+                    if(VMMap* pd=dict_payload(obj,DP_SET)){ dict_put(*pd,idx,std::move(val)); break; }   // round 88
+                }
                 if(obj.type==VMType::INSTANCE){bool f=false;call_dunder_f(obj,"__setitem__",{idx,val},f);if(f) break;
                     throw_exception(make_exception("TypeError",{VMVal::make_str("'"+nyrt::message_class_name(nyrt::shown_class_name(obj.class_name))+"' object does not support item assignment")}));}
                 set_sub(obj,idx,std::move(val)); break;
@@ -9458,6 +9509,12 @@ private:
                 if(ins.arg==1&&obj.type==VMType::INSTANCE) key=make_slice_object(key);
                 else if(obj.type!=VMType::INSTANCE&&key.type==VMType::INSTANCE&&nyrt::shown_class_name(key.class_name)=="slice")
                     key=VMVal::make_list(slice_parts(key));
+                if(obj.type==VMType::INSTANCE&&ins.arg!=1&&any_payload_){
+                    if(VMMap* pd=dict_payload(obj,DP_DEL)){   // round 88
+                        if(pd->erase(vkey(key))==0) throw_exception(make_exception("KeyError",{key}));
+                        break;
+                    }
+                }
                 if(obj.type==VMType::INSTANCE){
                     bool f=false; call_dunder_f(obj,"__delitem__",{key},f);
                     if(f) break;
@@ -12402,6 +12459,7 @@ private:
                 }
             }
             { VMVal dv; if(view_of(cont,&dv)==0) return dv.map->count(vkey(item))>0; }
+            if(any_payload_){ if(VMMap* pd=dict_payload(cont,DP_HAS)) return pd->count(vkey(item))>0; }   // round 88
             bool f=false;
             VMVal res=call_dunder_f(cont,"__contains__",{item},f);
             if(f) return vm_truthy(res);
@@ -15724,6 +15782,13 @@ private:
             if(payload_of(a[0],p)) return p;
             if(a[0].type==VMType::INSTANCE) check_has_payload(a[0]);
             return a[0]; });
+        // the key object the dict d holds for k (KeyError when none):
+        // OrderedDict.move_to_end keeps it (round 88)
+        globals_["_ny_dict_key"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{
+            if(a.size()!=2||a[0].type!=VMType::MAP||!a[0].map) raise_native_exception("TypeError","_ny_dict_key() takes a dict");
+            auto it=a[0].map->find(vkey(a[1]));
+            if(it==a[0].map->end()) throw_exception(make_exception("KeyError",{a[1]}));
+            return vm_key_out(*a[0].map,it->first); });
         globals_["_ny_payload_new"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{
             if(a.size()<3) raise_native_exception("TypeError","_ny_payload_new(cls, type, value)");
             return new_payload_instance(a[0],a[1],a[2]); });
