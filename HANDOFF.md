@@ -797,8 +797,11 @@ which has no parse table:
 **Verification**: vm_audit130 1344 checks on both engines (27 ast.parse
 checks skipped on Nython, listed in the test) and under python3.12;
 vm_audit122 169, 51 52, 108 224, 84 212, 119 85, 124 219, 63 65, 127 159,
-91 104, 71 97 on both engines; the sweep (below); cbp (85 units),
-ny_classcheck, api_diff, `py_drop_var.py --check` clean.
+91 104, 71 97 on both engines; sweep `--base /tmp/t88/nython_base` 486
+runs, 0 not ok, 0 regressions, 2 fixed (vm_audit130 on both engines);
+ide_e2e 463 passed, ide_memprobe --check and ide_lint clean; cbp (85
+units), ny_classcheck, api_diff (524 modules, 10,679 names),
+`py_drop_var.py --check` clean.
 
 **Not done / found**:
 - ast.parse of a source CPython's parser accepts and its compiler rejects
