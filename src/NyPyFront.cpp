@@ -10,6 +10,7 @@
 // and compiler reject is src/pyfront/checks.inc; the repair engine is
 // src/pyfront/repair.inc.
 #include "NyPyFront.hpp"
+#include "NyExcTypes.hpp"
 #include "NyUniData.hpp"
 #include "NyUniNames.hpp"
 #include <cerrno>
@@ -844,13 +845,114 @@ bool check(const std::string& source, const std::string& filename, Mode mode, in
     }
     mod_ty mod = s.parse(source, filename, mode, cf_flags);
     if (!mod) {
-        if (err) take_error(err);
+        if (err) {
+            take_error(err);
+            if (s.p && s.p->reach_type >= 0) {
+                err->from_parser = true;
+                err->reach_line = s.p->reach_lineno;
+                err->reach_col = s.p->reach_col;
+                // (a tokenizer error's token has no place: the error's own)
+                if (err->reach_col < 0 || err->reach_line <= 0) {
+                    err->reach_line = err->has_lineno ? (int)err->lineno : 1;
+                    err->reach_col = 0;
+                    if (err->has_offset && err->offset > 0) {
+                        // characters to bytes, converted back below
+                        size_t at = 0;
+                        for (int l = 1; l < err->reach_line && at != std::string::npos; l++) {
+                            at = source.find('\n', at);
+                            if (at != std::string::npos) at++;
+                        }
+                        int64_t chars = 0;
+                        size_t b = at;
+                        while (at != std::string::npos && b < source.size() && chars < err->offset - 1 && source[b] != '\n') {
+                            b++;
+                            while (b < source.size() && ((unsigned char)source[b] & 0xC0) == 0x80) b++;
+                            chars++;
+                        }
+                        if (at != std::string::npos) err->reach_col = (int)(b - at);
+                    }
+                }
+                // bytes to characters, in that line of the source
+                size_t at = 0;
+                for (int l = 1; l < err->reach_line && at != std::string::npos; l++) {
+                    at = source.find('\n', at);
+                    if (at != std::string::npos) at++;
+                }
+                if (at != std::string::npos) {
+                    int chars = 0;
+                    for (int b = 0; b < err->reach_col && at + (size_t)b < source.size(); b++)
+                        if (((unsigned char)source[at + (size_t)b] & 0xC0) != 0x80) chars++;
+                    err->reach_col = chars;
+                }
+                int t = s.p->reach_type;
+                err->reach_eol = t == NEWLINE || t == ENDMARKER || t == INDENT || t == DEDENT;
+            }
+        }
         return false;
     }
     if (compile_checks && !compile_check(mod, filename, mode, cf_flags, s.p)) {
         if (err) take_error(err);
         return false;
     }
+    return true;
+}
+
+// ── what the Lexer reads (ModeScope, Suppress) ─────────────────────────────
+static thread_local Mode t_mode = EXEC;
+static thread_local int t_flags = 0;
+static thread_local bool t_checks = true;
+static thread_local int t_suppress = 0;
+ModeScope::ModeScope(Mode m, int cf_flags, bool compile_checks)
+    : saved_mode(t_mode), saved_flags(t_flags), saved_checks(t_checks) {
+    t_mode = m;
+    t_flags = cf_flags;
+    t_checks = compile_checks;
+}
+ModeScope::~ModeScope() {
+    t_mode = saved_mode;
+    t_flags = saved_flags;
+    t_checks = saved_checks;
+}
+Suppress::Suppress() { t_suppress++; }
+Suppress::~Suppress() { t_suppress--; }
+bool suppressed() { return t_suppress > 0; }
+Mode current_mode() { return t_mode; }
+int current_flags() { return t_flags; }
+bool current_compile_checks() { return t_checks; }
+const char* mode_name(Mode m) { return m == EVAL ? "eval" : m == SINGLE ? "single" : m == FUNC_TYPE ? "func_type" : "exec"; }
+
+std::string encode(const Error& e, const std::string& source, Mode m) {
+    nython::NySyntaxParts p;
+    p.type = e.type;
+    p.msg = e.msg;
+    p.has_filename = true;   // (the front end always names it)
+    p.filename = e.filename;
+    p.has_lineno = e.has_lineno; p.lineno = e.lineno;
+    p.has_offset = e.has_offset; p.offset = e.offset;
+    p.has_text = e.has_text; p.text = e.text;
+    p.has_end_lineno = e.has_end_lineno; p.end_lineno = e.end_lineno;
+    p.has_end_offset = e.has_end_offset; p.end_offset = e.end_offset;
+    p.short_args = e.short_args;
+    p.mode = mode_name(m);
+    p.source = source;
+    if (!p.source.empty() && p.source.back() == '\0') p.source.pop_back();
+    return nython::ny_syntax_encode(p);
+}
+
+bool common_error(const std::string& source_in, const std::string& filename, int line, int col, Error* out) {
+    // (the text without the NUL SourceCode ends it with)
+    std::string source = source_in;
+    if (!source.empty() && source.back() == '\0') source.pop_back();
+    if (source.find('\0') != std::string::npos) return false;
+    Error e;
+    if (check(source, filename, EXEC, 0, &e, false)) return false;
+    if (!e.from_parser) return false;
+    // the place the parser reached; past the end of a line for a NEWLINE
+    // (Nython reports a line's end at the next line's start)
+    int rl = e.reach_line, rc = e.reach_col + 1;
+    if (e.reach_eol && rc > 1) { rl++; rc = 1; }
+    if (rl < line || (rl == line && rc < col)) return false;
+    *out = e;
     return true;
 }
 
@@ -903,4 +1005,85 @@ std::string format(const Error& e) {
     return out;
 }
 
+#include "pyfront/repair.inc"
+
+static std::string json_str(const std::string& s) {
+    std::string o = "\"";
+    for (unsigned char c : s) {
+        if (c == '"' || c == '\\') { o += '\\'; o += (char)c; }
+        else if (c == '\n') o += "\\n";
+        else if (c == '\t') o += "\\t";
+        else if (c == '\r') o += "\\r";
+        else if (c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); o += b; }
+        else o += (char)c;
+    }
+    return o + "\"";
+}
+std::string to_json(const std::vector<Error>& errs) {
+    std::string o = "[";
+    auto num = [](bool h, int64_t v) { return h ? std::to_string(v) : std::string("null"); };
+    for (size_t k = 0; k < errs.size(); k++) {
+        const Error& e = errs[k];
+        if (k) o += ", ";
+        o += "{\"type\": " + json_str(e.type) + ", \"msg\": " + json_str(e.msg) + ", \"filename\": " +
+             json_str(e.filename) + ", \"lineno\": " + num(e.has_lineno, e.lineno) + ", \"offset\": " +
+             num(e.has_offset, e.offset) + ", \"end_lineno\": " + num(e.has_end_lineno, e.end_lineno) +
+             ", \"end_offset\": " + num(e.has_end_offset, e.end_offset) + ", \"repairs\": [";
+        for (size_t j = 0; j < e.repairs.size(); j++) {
+            const Repair& r = e.repairs[j];
+            if (j) o += ", ";
+            o += "{\"cost\": " + std::to_string(r.cost) + ", \"describe\": " + json_str(r.describe()) + ", \"edits\": [";
+            for (size_t q = 0; q < r.edits.size(); q++) {
+                const Edit& d = r.edits[q];
+                if (q) o += ", ";
+                o += std::string("{\"kind\": \"") + (d.kind == 'i' ? "insert" : "delete") + "\", \"line\": " +
+                     std::to_string(d.line) + ", \"col\": " + std::to_string(d.col) + ", \"text\": " + json_str(d.text) +
+                     ", \"what\": " + json_str(d.what) + "}";
+            }
+            o += "]}";
+        }
+        o += "]}";
+    }
+    return o + "]";
+}
+
 } // namespace nypyfront
+
+// ── for the engines: _ny_syntax_repairs (SyntaxError.ny_repairs, nylsp) ────
+// _ny_syntax_repairs(source, mode, filename, max_errors) -> the errors
+// repair() finds: [type, msg, lineno, offset, repairs], each repair
+// [describe, cost, edits], each edit [kind, line, col, text] ("insert" /
+// "delete"; line 1-based, col 0-based characters)
+#ifndef NYPYFRONT_STANDALONE   // (tools that link this unit alone)
+#include "NyConc.hpp"
+namespace {
+nyconc::Ret ny_syntax_repairs(nyconc::Engine&, const nyconc::Args& a) {
+    using nyconc::Ret;
+    if (a.size() < 1 || !a.is_string(0)) return Ret::lst({});
+    std::string src = a.as_str(0);
+    std::string m = a.size() > 1 && a.is_string(1) ? a.as_str(1) : "exec";
+    std::string fn = a.size() > 2 && a.is_string(2) ? a.as_str(2) : "<string>";
+    int max_errors = a.size() > 3 && a.is_number(3) ? (int)a.as_int(3) : 10;
+    nypyfront::Mode mode = m == "eval" ? nypyfront::EVAL : m == "single" ? nypyfront::SINGLE
+                         : m == "func_type" ? nypyfront::FUNC_TYPE : nypyfront::EXEC;
+    std::vector<Ret> out;
+    for (const nypyfront::Error& e : nypyfront::repair(src, fn, mode, max_errors < 1 ? 1 : max_errors)) {
+        std::vector<Ret> reps;
+        for (const nypyfront::Repair& r : e.repairs) {
+            std::vector<Ret> eds;
+            for (const nypyfront::Edit& d : r.edits)
+                eds.push_back(Ret::lst({Ret::str(d.kind == 'i' ? "insert" : "delete"), Ret::integer(d.line),
+                                        Ret::integer(d.col), Ret::str(d.text)}));
+            reps.push_back(Ret::lst({Ret::str(r.describe()), Ret::integer(r.cost), Ret::lst(std::move(eds))}));
+        }
+        out.push_back(Ret::lst({Ret::str(e.type), Ret::str(e.msg), e.has_lineno ? Ret::integer(e.lineno) : Ret::none(),
+                                e.has_offset ? Ret::integer(e.offset) : Ret::none(), Ret::lst(std::move(reps))}));
+    }
+    return Ret::lst(std::move(out));
+}
+struct Registrar {
+    Registrar() { nyconc::register_extension("_ny_syntax_repairs", ny_syntax_repairs); }
+};
+Registrar g_registrar;
+}  // namespace
+#endif

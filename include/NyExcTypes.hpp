@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -253,6 +254,73 @@ inline std::string ny_syntax_message(const std::string& msg, bool has_file, cons
     if (has_file && has_line) return msg + " (" + base + ", line " + std::to_string(line) + ")";
     if (has_file) return msg + " (" + base + ")";
     return msg + " (line " + std::to_string(line) + ")";
+}
+
+// round 88: a SyntaxError the front end raised (CPython 3.12's, NyPyFront.hpp)
+// travels as "__exc__:SyntaxError:<encoded>" - its fields encoded in the
+// message so both engines make the instance CPython makes: args (msg,
+// (filename, lineno, offset, text, end_lineno, end_offset)) - or (msg,) with
+// the fields as attributes only, as CPython's symbol table sets them
+// (short_args). `source` (with `mode`) is the program text, kept for the
+// lazily computed SyntaxError.ny_repairs.
+struct NySyntaxParts {
+    std::string type = "SyntaxError", msg{}, filename{}, text{}, source{}, mode = "exec";
+    bool has_filename = false, has_lineno = false, has_offset = false, has_text = false, has_end_lineno = false,
+         has_end_offset = false, short_args = false;
+    long long lineno = 0, offset = 0, end_lineno = 0, end_offset = 0;
+};
+inline const char* ny_syntax_mark() { return "\x02SE\x02"; }
+inline std::string ny_syntax_encode(const NySyntaxParts& p) {
+    auto num = [](bool h, long long v) { return h ? std::to_string(v) : std::string("\x03"); };
+    auto str = [](bool h, const std::string& s) { return h ? s : std::string("\x03"); };
+    std::string out = ny_syntax_mark();
+    const std::string sep = "\x02";
+    out += p.type + sep + p.msg + sep + str(p.has_filename, p.filename) + sep + num(p.has_lineno, p.lineno) + sep +
+           num(p.has_offset, p.offset) + sep + str(p.has_text, p.text) + sep + num(p.has_end_lineno, p.end_lineno) + sep +
+           num(p.has_end_offset, p.end_offset) + sep + (p.short_args ? "1" : "0") + sep + p.mode + sep + p.source;
+    return out;
+}
+inline bool ny_syntax_decode(const std::string& m, NySyntaxParts& p) {
+    const std::string mark = ny_syntax_mark();
+    if (m.compare(0, mark.size(), mark) != 0) return false;
+    std::vector<std::string> f;
+    size_t i = mark.size();
+    for (int k = 0; k < 10; k++) {
+        size_t j = m.find('\x02', i);
+        if (j == std::string::npos) return false;
+        f.push_back(m.substr(i, j - i));
+        i = j + 1;
+    }
+    f.push_back(m.substr(i));   // the source: last, it may hold anything
+    auto none = [](const std::string& s) { return s == "\x03"; };
+    auto num = [&](const std::string& s, bool& h, long long& v) {
+        h = !none(s);
+        v = h ? std::strtoll(s.c_str(), nullptr, 10) : 0;
+    };
+    p.type = f[0];
+    p.msg = f[1];
+    p.has_filename = !none(f[2]);
+    p.filename = p.has_filename ? f[2] : std::string();
+    num(f[3], p.has_lineno, p.lineno);
+    num(f[4], p.has_offset, p.offset);
+    p.has_text = !none(f[5]);
+    p.text = p.has_text ? f[5] : std::string();
+    num(f[6], p.has_end_lineno, p.end_lineno);
+    num(f[7], p.has_end_offset, p.end_offset);
+    p.short_args = f[8] == "1";
+    p.mode = f[9];
+    p.source = f[10];
+    return true;
+}
+// "Type: msg" of a tagged exception string, a front-end SyntaxError's
+// shown as str(e) is (the encoding decoded)
+inline std::string ny_syntax_display(const std::string& type_colon_msg) {
+    size_t c = type_colon_msg.find(ny_syntax_mark());
+    if (c == std::string::npos) return type_colon_msg;
+    NySyntaxParts p;
+    if (!ny_syntax_decode(type_colon_msg.substr(c), p)) return type_colon_msg;
+    std::string head = type_colon_msg.substr(0, c);
+    return head + ny_syntax_message(p.msg, p.has_filename, p.filename, p.has_lineno, p.lineno);
 }
 
 // The OSError subclass OSError(errno, ...) makes for an errno (CPython's

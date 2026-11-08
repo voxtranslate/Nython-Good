@@ -21,4 +21,26 @@
 
 namespace nypyfront {
 #include "pyfront/parser.inc"
+
+// The spelling of keyword token `type` (the grammar's keyword table), for
+// the repair engine's insertions; NULL when it is not a keyword.
+const char* pyf_keyword_text(int type) {
+    for (int n = 0; n < n_keyword_lists; n++)
+        for (KeywordToken* k = reserved_keywords[n]; k && k->str; k++)
+            if (k->type == type) return k->str;
+    return nullptr;
+}
+// The keyword token type of `text`, or -1
+int pyf_keyword_type(const char* text) {
+    for (int n = 0; n < n_keyword_lists; n++)
+        for (KeywordToken* k = reserved_keywords[n]; k && k->str; k++)
+            if (std::strcmp(k->str, text) == 0) return k->type;
+    return -1;
+}
+// The grammar's soft keyword number `k` ("_", "case", "match", "type"), or NULL
+const char* pyf_soft_keyword(int k) {
+    for (int n = 0; soft_keywords[n]; n++)
+        if (n == k) return soft_keywords[n];
+    return nullptr;
+}
 }

@@ -945,6 +945,10 @@ def _syntax_error(err, filename, source=""):
     # The native parser's error, as CPython reports it where the two can
     # agree: its bracket messages (they come from CPython's tokenizer, ahead
     # of the parser), and "invalid syntax" for an unexpected token
+    if len(err) == 7:
+        # round 88: CPython's own error (its front end ported, NyPyFront.hpp)
+        cls = {"IndentationError": IndentationError, "TabError": TabError}.get(err[6], SyntaxError)
+        raise cls(err[0], (filename, err[1], err[2], err[3], err[4], err[5]))
     msg, line, col, text = err[0], err[1], err[2], err[3]
     nlines = len(source.split("\n"))
     at_end = line > nlines or (line == nlines and not text) or "End" in msg

@@ -11,7 +11,8 @@
 //
 //   text_words(lines, min_len=3, limit=20000)        unique identifiers, first-seen order
 //   ny_symbols(lines)                                 outline: [name, kind, row, col, container, detail, depth]
-//   ny_check_syntax(source)                           [[row, col, message], ...] from the real lexer/parser
+//   ny_check_syntax(source[, path])                   [[row, col, message], ...] from the real lexer/parser
+//                                                     (CPython 3.12's, with repairs, for Python-language source)
 //   text_diff(a_lines, b_lines, max_d=4000)           hunks [a_start, a_len, b_start, b_len] (Myers)
 //   fs_list_files(root, max=20000, skip=[...])        relative paths of every file under root, sorted
 //   fs_search(root, needle, opts={})                  [[relpath, row, col, text, len], ...]
@@ -449,6 +450,24 @@ Value ny_check_syntax(NythonExecutor& E, std::vector<Value>& args) {
         auto lines = lines_of(E, args[0]);
         for (size_t i = 0; i < lines.size(); i++) { if (i) src += '\n'; src += lines[i]; }
     } else src = E.getStringValue(args[0]);
+    // round 88: ny_check_syntax(source, path) - Python-language source (a
+    // .py path, `# nython: python`) gets every error CPython 3.12 finds,
+    // each with its first-ranked least-cost repair (NyPyFront.hpp repair())
+    if (args.size() > 1 && E.isStringValue(args[1])) {
+        std::string path = E.getStringValue(args[1]);
+        if (!path.empty() && nython::scope::python_source(path, src)) {
+            for (const nypyfront::Error& e : nypyfront::repair(src, path, nypyfront::EXEC, 10)) {
+                ListBuilder d(E);
+                d.add_int(e.has_lineno && e.lineno > 0 ? (long long)e.lineno - 1 : 0);
+                d.add_int(e.has_offset && e.offset > 0 ? (long long)e.offset - 1 : 0);
+                std::string msg = e.type + ": " + e.msg;
+                if (!e.repairs.empty()) msg += " (repair: " + e.repairs[0].describe() + ")";
+                d.add_str(msg);
+                out.add(d.done());
+            }
+            return out.done();
+        }
+    }
     try {
         auto source = SourceCode::from_text(src, "stdin");
         auto reporter = std::make_shared<Reporter>(source);
@@ -492,7 +511,7 @@ Value ny_check_file(NythonExecutor& E, std::vector<Value>& args) {
         return out.done();
     }
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    std::vector<Value> a{E.makeStringValue(text.empty() ? std::string("\n") : text)};
+    std::vector<Value> a{E.makeStringValue(text.empty() ? std::string("\n") : text), E.makeStringValue(path)};
     return ny_check_syntax(E, a);
 }
 
@@ -3020,6 +3039,31 @@ Value ny_ast(NythonExecutor& E, std::vector<Value>& args) {
         (*m->container)["_error"] = e.done();
         return mv;
     };
+    // round 88: ast.parse is CPython's parser - its errors, its class and
+    // fields (NyPyFront.hpp; the parser only, as PyCF_ONLY_AST): `_error` is
+    // then [msg, lineno, offset, text, end_lineno, end_offset, class]
+    {
+        nypyfront::Mode pm = mode == "eval" ? nypyfront::EVAL : mode == "single" ? nypyfront::SINGLE
+                           : mode == "func_type" ? nypyfront::FUNC_TYPE : nypyfront::EXEC;
+        nypyfront::Error pe;
+        int flags = args.size() > 3 && args[3].type == ValueType::INTEGER ? (int)bigint_to_i64(args[3].value.i) : 0;
+        if (!nypyfront::check(src, fname, pm, flags, &pe, false)) {
+            auto* m = new Object((Runnable*)E.runner, "map", Type::MAP);
+            Value mv((Collectable*)m);
+            ListBuilder e(E);
+            e.add_str(pe.msg);
+            auto num = [&](bool h, long long v) { if (h) e.add_int(v); else e.add(NONE_VALUE); };
+            num(pe.has_lineno, pe.lineno);
+            num(pe.has_offset, pe.offset);
+            if (pe.has_text) e.add_str(pe.text); else e.add(NONE_VALUE);
+            num(pe.has_end_lineno, pe.end_lineno);
+            num(pe.has_end_offset, pe.end_offset);
+            e.add_str(pe.type);
+            (*m->container)["_error"] = e.done();
+            return mv;
+        }
+    }
+    nypyfront::Suppress no_check;   // (checked above)
     try {
         auto source = SourceCode::from_text(src + "\n", fname);
         auto reporter = std::make_shared<Reporter>(source);

@@ -53,6 +53,7 @@
 #include "NyStr.hpp"
 #include "NyBytes.hpp"
 #include "NyScope.hpp"
+#include "NyPySyntaxErr.hpp"   // round 88: CPython's SyntaxErrors
 #include "builtins/net.hpp"
 #include "builtins/sysmods.hpp"   // round 83: errno, fcntl, mmap, bz2, lzma, cmath, ...
 #include "builtins/nysqlite.hpp"   // (round 83) sqlite3
@@ -11825,6 +11826,29 @@ public:
         int fam = excKwFamily(cn, excKindOf(cn));
         for (auto& kv : kw) if (nython::ny_exc_kw_field(fam, kv.first)) pit->second->defineByName(kv.first, kv.second);
     }
+    // round 88: a front-end SyntaxError made from its message: the fields of
+    // one CPython's symbol table raised (its args are (msg,)), and the source
+    // and mode its ny_repairs are computed from (hidden "\x01" names)
+    void syntaxFields(const Value& obj, const std::string& msg) {
+        nython::NySyntaxParts sp;
+        if (msg.rfind(nython::ny_syntax_mark(), 0) != 0 || !nython::ny_syntax_decode(msg, sp)) return;
+        auto pit = instance_properties.find(obj.value.p);
+        if (pit == instance_properties.end() || !pit->second) return;
+        if (sp.short_args) {
+            std::vector<Value> info = syntaxInfo(sp);
+            pit->second->defineByName("msg", makeStringValue(sp.msg));
+            for (int i = 0; i < 6; i++) pit->second->defineByName(nython::ny_syntax_fields()[i], info[(size_t)i]);
+        }
+        pit->second->defineByName("\x01ny_source", makeStringValue(sp.source));
+        pit->second->defineByName("\x01ny_mode", makeStringValue(sp.mode));
+    }
+    // round 88: a front-end SyntaxError's details tuple's items
+    std::vector<Value> syntaxInfo(const nython::NySyntaxParts& sp) {
+        auto num = [&](bool h, long long v) { return h ? intValue((int64_t)v) : NONE_VALUE; };
+        return {sp.has_filename ? makeStringValue(sp.filename) : NONE_VALUE, num(sp.has_lineno, sp.lineno),
+                num(sp.has_offset, sp.offset), sp.has_text ? makeStringValue(sp.text) : NONE_VALUE,
+                num(sp.has_end_lineno, sp.end_lineno), num(sp.has_end_offset, sp.end_offset)};
+    }
     // The arguments of a builtin exception made from a runtime error's
     // message (round 77): an OSError's "[Errno N] text: 'name'" back into
     // (errno, strerror, filename, None, filename2), a codec error's fields
@@ -11835,6 +11859,16 @@ public:
         // (round 82: CancelledError() from cancel() had args ('',))
         if (msg.empty()) return {};
         int kind = excKindOf(t);
+        if (kind == nython::NYX_SYNTAX) {
+            // round 88: (msg, (filename, lineno, offset, text, end_lineno,
+            // end_offset)) as CPython's parser makes it - or (msg,) when the
+            // fields are attributes only (its symbol table's errors)
+            nython::NySyntaxParts sp;
+            if (nython::ny_syntax_decode(msg, sp)) {
+                if (sp.short_args) return {makeStringValue(sp.msg)};
+                return {makeStringValue(sp.msg), makeListValue(syntaxInfo(sp), true)};
+            }
+        }
         if (kind == nython::NYX_OS) {
             nython::NyErrnoParts ep;
             if (nython::ny_parse_errno_message(msg, ep)) {
@@ -12080,6 +12114,7 @@ public:
                 if ((t == "StopIteration" || t == "GeneratorExit") && excMessageOf(flow).empty()) a.clear();
                 static const nyrt::OrderedKw<Value> no_kw;
                 Value obj = instantiateClass(cv, a, no_kw, global_ctx);
+                syntaxFields(obj, excMessageOf(flow));   // round 88
                 // its name field, from the message (round 80: e.name of a
                 // ModuleNotFoundError, AttributeError, NameError)
                 std::string nm;
@@ -14182,9 +14217,16 @@ public:
         auto source = SourceCode(filepath);
         auto reporter = std::make_shared<Reporter>(source);
         auto lex = std::make_shared<Lexer>(source);
-        lex->tokenize();
-        auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)runner, lex.get());
-        auto ast = parser->parse();
+        node_ptr ast;
+        try {
+            lex->tokenize();
+            auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)runner, lex.get());
+            ast = parser->parse();
+        } catch (nython::exception::SyntaxError& e) {
+            throw ny_syntax_flow(e, source.sourceCode());   // round 88: a SyntaxError the importer can catch
+        } catch (nython::exception::UnexpectedCharError& e) {
+            throw ny_syntax_flow("", "", e.message(), e.location(), source.sourceCode());
+        }
         if (!ast) throw std::string("__exc__:ImportError:cannot import \"" + filepath + "\"");
         nython::scope::qualify_module_classes(ast, module_name);
         imported_asts.push_back(ast);
@@ -15123,9 +15165,16 @@ public:
             auto source = SourceCode(filepath);
             auto reporter = std::make_shared<Reporter>(source);
             auto lex = std::make_shared<Lexer>(source);
-            lex->tokenize();
-            auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)runner, lex.get());
-            auto ast = parser->parse();
+            node_ptr ast;
+            try {
+                lex->tokenize();
+                auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)runner, lex.get());
+                ast = parser->parse();
+            } catch (nython::exception::SyntaxError& e) {
+                throw ny_syntax_flow(e, source.sourceCode());   // round 88
+            } catch (nython::exception::UnexpectedCharError& e) {
+                throw ny_syntax_flow("", "", e.message(), e.location(), source.sourceCode());
+            }
             if (ast) {
                 imported_asts.push_back(ast); // keep AST alive
 
@@ -15957,9 +16006,9 @@ public:
             if (ast) imported_asts.push_back(ast);   // what it defines outlives the call
             return ast;
         } catch (nython::exception::SyntaxError& e) {
-            pyRaise("SyntaxError", e.message());
+            throw ny_syntax_flow(e, src);   // round 88: CPython's class and fields
         } catch (nython::exception::UnexpectedCharError& e) {
-            pyRaise("SyntaxError", e.message());
+            throw ny_syntax_flow("", "", e.message(), e.location(), src);
         }
         return nullptr;
     }
@@ -16098,6 +16147,8 @@ public:
         node_ptr ast;
         {
             nython::scope::RuleScope rule(crule >= 0 ? crule == 1 : nython::scope::code_rule(fname, src, caller_py), top_locals);
+            // round 88: CPython's checks in exec's / eval's mode
+            nypyfront::ModeScope pm(!is_exec ? nypyfront::EVAL : mode == "single" ? nypyfront::SINGLE : nypyfront::EXEC, 0);
             ast = parseSnippet(src, fname);
         }
         if (!ast) return NONE_VALUE;
@@ -16226,9 +16277,11 @@ public:
         // round 83: compile(tree, filename, mode) and compile(source, ...,
         // flags=ast.PyCF_ONLY_AST) are lib/ast.ny's (the prelude's
         // _ny_compile_ast); keyword arguments are taken (isKwmapBuiltin)
+        long long cflags_ = 0;   // round 88: (the front end's flags)
         {
             auto kw = takeKwMap(args);
-            long long flags = args.size() > 3 && args[3].type == ValueType::INTEGER ? (long long)bigint_to_i64(args[3].value.i) : 0;
+            long long &flags = cflags_;
+            flags = args.size() > 3 && args[3].type == ValueType::INTEGER ? (long long)bigint_to_i64(args[3].value.i) : 0;
             if (args.empty() && kw.count("source")) args.push_back(kw["source"]);
             if (args.size() == 1 && kw.count("filename")) args.push_back(kw["filename"]);
             if (args.size() == 2 && kw.count("mode")) args.push_back(kw["mode"]);
@@ -16255,6 +16308,10 @@ public:
         node_ptr ast;
         {
             nython::scope::RuleScope rule(py, false);
+            // round 88: CPython's checks of Python-language code with this
+            // mode and these flags (codeop's PyCF_ALLOW_INCOMPLETE_INPUT ...)
+            nypyfront::ModeScope pm(mode == "eval" ? nypyfront::EVAL : mode == "single" ? nypyfront::SINGLE : nypyfront::EXEC,
+                                    (int)cflags_);
             ast = parseSnippet(src, fname);   // a syntax error is raised now, as Python's
         }
         if (mode == "eval" && ast && !nython::node::is_expression_program(ast)) pyRaise("SyntaxError", "invalid syntax");

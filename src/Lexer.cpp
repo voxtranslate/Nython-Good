@@ -9,6 +9,7 @@
 #include "NyUniNames.hpp"
 #include "NyUniData.hpp"   // PEP 3131 identifiers (round 84)
 #include "NyScope.hpp"     // lexer_python (round 86)
+#include "NyPySyntaxErr.hpp"   // CPython 3.12's front end (round 88)
 #include <cstdio>
 #include <sstream>
 // ^ explicit: libstdc++ supplies these transitively, MinGW does not.
@@ -680,6 +681,45 @@ static bool python_string_mode(const std::string& file, const std::string& code)
     return false;
 }
 
+// round 88: a file's bytes as they are on disk
+static bool read_file_bytes(const std::string& path, std::string& out) {
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    out.clear();
+    char buf[65536];
+    size_t n;
+    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) out.append(buf, n);
+    std::fclose(f);
+    return true;
+}
+// round 88: a PEP 263 coding declaration, in the first two lines, naming
+// another encoding than UTF-8
+static bool foreign_coding(const std::string& src) {
+    size_t at = 0;
+    for (int ln = 0; ln < 2 && at < src.size(); ln++) {
+        size_t e = src.find('\n', at);
+        if (e == std::string::npos) e = src.size();
+        std::string l = src.substr(at, e - at);
+        size_t b = l.find_first_not_of(" \t\f");
+        if (b == std::string::npos || l[b] != '#') {
+            if (b != std::string::npos) return false;   // code: no declaration after it
+            at = e + 1;
+            continue;
+        }
+        size_t p = l.find("coding");
+        if (p != std::string::npos && p + 6 < l.size() && (l[p + 6] == ':' || l[p + 6] == '=')) {
+            size_t w = l.find_first_not_of(" \t", p + 7);
+            std::string enc;
+            while (w != std::string::npos && w < l.size() &&
+                   (std::isalnum((unsigned char)l[w]) || l[w] == '-' || l[w] == '_' || l[w] == '.'))
+                enc += (char)std::tolower((unsigned char)l[w++]);
+            return !(enc == "utf-8" || enc == "utf8" || enc.rfind("utf-8-", 0) == 0 || enc.rfind("utf_8", 0) == 0);
+        }
+        at = e + 1;
+    }
+    return false;
+}
+
 const std::vector<Token>& Lexer::tokenize() {   // round 82: the tokens in place (each call copied them)
     reset();
     if(source.line_number()<0) source.read();
@@ -691,8 +731,56 @@ const std::vector<Token>& Lexer::tokenize() {   // round 82: the tokens in place
         std::string fn = source.fileName();
         python_names = nython::scope::lexer_python(fn, fn == "stdin" ? std::string() : source.sourceCode());
     }
-    while (!source.isAtEnd()) { /// this->token.type() != TokenType::End
-        this->read_token();
+    // round 88 (part O): Python-language source is rejected exactly where
+    // CPython 3.12 rejects it - its own front end runs first (NyPyFront.hpp:
+    // the tokenizer, the PEG parser with its error rules, the symbol table's
+    // and the compiler's checks), with the mode and flags compile() / exec()
+    // / eval() / ast.parse set; Nython's parser then reads what it accepted
+    if (python_names && !no_pycheck && !nypyfront::suppressed()) {
+        // the text as CPython reads it: a file's own bytes (SourceCode trims
+        // a file's leading spaces), else the text without SourceCode's NUL
+        std::string src;
+        bool from_file = source.isFile() && read_file_bytes(source.fileName(), src);
+        if (!from_file) {
+            src = source.sourceCode();
+            if (!src.empty() && src.back() == '\0') src.pop_back();
+        }
+        bool skip = false;
+        if (from_file) {
+            // a file's UTF-8 byte order mark is no text (CPython's file reader)
+            if (src.size() >= 3 && (unsigned char)src[0] == 0xEF && (unsigned char)src[1] == 0xBB &&
+                (unsigned char)src[2] == 0xBF)
+                src.erase(0, 3);
+            // (a file CPython decodes by a coding declaration other than
+            // UTF-8's, or with NUL bytes, is left to Nython's parser)
+            skip = src.find('\0') != std::string::npos || foreign_coding(src);
+        }
+        nypyfront::Error err;
+        nypyfront::Mode mode = nypyfront::current_mode();
+        if (!skip && !nypyfront::check(src, source.fileName(), mode, nypyfront::current_flags(), &err,
+                                       nypyfront::current_compile_checks()))
+            throw ny_py_syntax_error(err, src, mode, true);
+    }
+    try {
+        while (!source.isAtEnd()) { /// this->token.type() != TokenType::End
+            this->read_token();
+        }
+    } catch (nython::exception::SyntaxError& e) {
+        // Nython-language source both languages reject at this place:
+        // CPython's message (round 88)
+        nypyfront::Error pe;
+        if (!python_names && e.py.empty() && !no_pycheck && !nypyfront::suppressed() && source.fileName() != "stdin"
+            && nypyfront::common_error(source.sourceCode(), source.fileName(), (int)e.location().row,
+                                       (int)e.location().column, &pe))
+            throw ny_py_syntax_error(pe, source.sourceCode(), nypyfront::EXEC);
+        throw;
+    } catch (nython::exception::UnexpectedCharError& e) {
+        nypyfront::Error pe;
+        if (!python_names && !no_pycheck && !nypyfront::suppressed() && source.fileName() != "stdin"
+            && nypyfront::common_error(source.sourceCode(), source.fileName(), (int)e.location().row,
+                                       (int)e.location().column, &pe))
+            throw ny_py_syntax_error(pe, source.sourceCode(), nypyfront::EXEC);
+        throw;
     }
     int col = 0;
     ///# Close all open blocks

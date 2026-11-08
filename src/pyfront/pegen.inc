@@ -325,6 +325,7 @@ _PyPegen_expect_token(Parser *p, int type)
         }
     }
     Token *t = p->tokens[p->mark];
+    if (p->probe) p->probe->note(p->mark, type);
     if (t->type != type) {
        return NULL;
     }
@@ -359,6 +360,7 @@ _PyPegen_expect_forced_token(Parser *p, int type, const char* expected) {
         }
     }
     Token *t = p->tokens[p->mark];
+    if (p->probe) p->probe->note(p->mark, type);
     if (t->type != type) {
         RAISE_SYNTAX_ERROR_KNOWN_LOCATION(t, "expected '%s'", expected);
         return NULL;
@@ -377,6 +379,10 @@ _PyPegen_expect_soft_keyword(Parser *p, const char *keyword)
         }
     }
     Token *t = p->tokens[p->mark];
+    if (p->probe) {
+        for (int k = 0; p->soft_keywords && p->soft_keywords[k]; k++)
+            if (strcmp(p->soft_keywords[k], keyword) == 0) p->probe->note(p->mark, 10000 + k);
+    }
     if (t->type != NAME) {
         return NULL;
     }
@@ -675,6 +681,14 @@ _PyPegen_run_parser(Parser *p)
 {
     void *res = _PyPegen_parse(p);
     assert(p->level == 0);
+    if (res == NULL && p->fill > 0) {
+        // Nython: how far the first pass read (Error::reach_*)
+        Token *lt = p->tokens[p->fill - 1];
+        p->furthest = p->fill - 1;
+        p->reach_lineno = lt->lineno;
+        p->reach_col = lt->col_offset;
+        p->reach_type = lt->type;
+    }
     if (res == NULL) {
         if ((p->flags & PyPARSE_ALLOW_INCOMPLETE_INPUT) &&  _is_end_of_source(p)) {
             PyErr_Clear();

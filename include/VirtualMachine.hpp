@@ -56,6 +56,7 @@
 #include "NyStr.hpp"
 #include "NyBytes.hpp"
 #include "NyScope.hpp"
+#include "NyPySyntaxErr.hpp"   // round 88: CPython's SyntaxErrors
 #include "NyFormat.hpp"
 #include "NyRuntime.hpp"
 #include "NyMembers.hpp"
@@ -4247,7 +4248,16 @@ public:
         }
         if(prompt_session_){
             // at the prompt: Python's last traceback line, as the interpreter
-            std::cerr<<(split ? (msg.empty() ? type : type+": "+msg) : m)<<"\n";
+            std::cerr<<nython::ny_syntax_display(split ? (msg.empty() ? type : type+": "+msg) : m)<<"\n";
+            return VMResult::RUNTIME_ERROR;
+        }
+        // round 88: a SyntaxError's fields travel in its message - shown as
+        // str(e) is, located where the error is (an imported file's line)
+        nython::NySyntaxParts sp;
+        size_t mk=m.find(nython::ny_syntax_mark());
+        if(mk!=std::string::npos&&nython::ny_syntax_decode(m.substr(mk),sp)){
+            std::cerr<<"\x1b[31m[VMError] "<<nython::ny_syntax_display(split?type+": "+msg:m)<<"\x1b[0m\n";
+            if(sp.has_lineno&&!sp.filename.empty()&&sp.filename[0]!='<') std::cerr<<"  at "<<sp.filename<<":"<<sp.lineno<<"\n";
             return VMResult::RUNTIME_ERROR;
         }
         if(split) std::cerr<<"\x1b[31m[VMError] "<<type<<": "<<msg<<"\x1b[0m\n";
@@ -4679,6 +4689,7 @@ public:
         std::string t=type.empty()?std::string("Exception"):type;
         set_exc_args(*attrs, t, exc_args_from_message(t, msg));
         exc_name_field(*attrs, t, msg);   // round 80
+        syntax_fields(*attrs, msg);       // round 88
         last_exception_obj_=VMVal::make_instance(type.empty()?std::string("Exception"):type, attrs);
         throw std::runtime_error((type.empty()?std::string("Exception"):type)+": "+msg);
     }
@@ -6772,11 +6783,17 @@ private:
             if(ast) prelude_asts_.push_back(ast);   // what it defines outlives the call
             return ast;
         } catch(nython::exception::SyntaxError& e){
-            raise_native_exception("SyntaxError",e.message());
+            raise_syntax_flow(ny_syntax_flow(e, src));   // round 88: CPython's class and fields
         } catch(nython::exception::UnexpectedCharError& e){
-            raise_native_exception("SyntaxError",e.message());
+            raise_syntax_flow(ny_syntax_flow("", "", e.message(), e.location(), src));
         }
         return nullptr;
+    }
+    // round 88: a "__exc__:Type:<fields>" syntax error (NyPySyntaxErr.hpp
+    // ny_syntax_flow) raised as the native exception it stands for
+    [[noreturn]] void raise_syntax_flow(const std::string& flow) {
+        size_t c = flow.find(':', 8);
+        raise_native_exception(flow.substr(8, c - 8), flow.substr(c + 1));
     }
     // Runs module-level code in a frame of its own whose variables start as
     // `locals` and are handed back in it.
@@ -6881,11 +6898,16 @@ private:
         nython::node::node_ptr ast;
         {
             nython::scope::RuleScope rule(crule>=0?crule==1:nython::scope::code_rule(fname,src,caller_py), top_locals);   // (the parses only)
-            ast=parse_snippet(src,fname);
+            {
+                // round 88: CPython's checks in exec's / eval's mode
+                nypyfront::ModeScope pm(!is_exec?nypyfront::EVAL:mode=="single"?nypyfront::SINGLE:nypyfront::EXEC,0);
+                ast=parse_snippet(src,fname);
+            }
             if(!ast) return VMVal::make_none();
             if(mode=="single") nython::node::single_display(ast);   // round 87: interactive code shows its values
             if(!is_exec){
                 if(!nython::node::is_expression_program(ast)) raise_native_exception("SyntaxError","invalid syntax");
+                nypyfront::Suppress checked;   // (the expression was checked above)
                 ast=parse_snippet("__ny_eval__ = (" + src + "\n)",fname);   // its value lands in a variable
             }
         }
@@ -7051,9 +7073,11 @@ private:
         // round 83: compile(tree, filename, mode) and compile(source, ...,
         // flags=ast.PyCF_ONLY_AST) are lib/ast.ny's (the prelude's
         // _ny_compile_ast); keyword arguments are taken
+        long long cflags_=0;   // round 88: (the front end's flags)
         {
             VMVal kw=take_kwargs(a);
-            long long flags=a.size()>3&&a[3].type==VMType::INT?a[3].i:0;
+            long long& flags=cflags_;
+            flags=a.size()>3&&a[3].type==VMType::INT?a[3].i:0;
             if(kw.type==VMType::MAP&&kw.map){
                 auto g=[&](const char* k)->const VMVal*{ auto it=kw.map->find(k); return it==kw.map->end()?nullptr:&it->second; };
                 if(a.empty()&&g("source")) a.push_back(*g("source"));
@@ -7082,6 +7106,9 @@ private:
         nython::node::node_ptr ast;
         {
             nython::scope::RuleScope rule(py,false);
+            // round 88: CPython's checks of Python-language code with this
+            // mode and these flags (codeop's PyCF_ALLOW_INCOMPLETE_INPUT ...)
+            nypyfront::ModeScope pm(mode=="eval"?nypyfront::EVAL:mode=="single"?nypyfront::SINGLE:nypyfront::EXEC,(int)cflags_);
             ast=parse_snippet(src,fname);
         }
         if(mode=="eval"&&ast&&!nython::node::is_expression_program(ast)) raise_native_exception("SyntaxError","invalid syntax");
@@ -11265,6 +11292,16 @@ private:
     std::vector<VMVal> exc_args_from_message(const std::string& type, const std::string& msg) {
         if(msg.empty()) return {};   // Type(): empty args, as CPython (round 82)
         int kind=nython::ny_exc_kind([&](const char* b){ return class_derives(type,b); });
+        if(kind==nython::NYX_SYNTAX){
+            // round 88: (msg, (filename, lineno, offset, text, end_lineno,
+            // end_offset)) as CPython's parser makes it - or (msg,), the
+            // fields attributes only (its symbol table's errors)
+            nython::NySyntaxParts sp;
+            if(nython::ny_syntax_decode(msg, sp)){
+                if(sp.short_args) return {VMVal::make_str(sp.msg)};
+                return {VMVal::make_str(sp.msg), VMVal::make_tuple(syntax_info(sp))};
+            }
+        }
         if(kind==nython::NYX_OS){
             nython::NyErrnoParts ep;
             if(nython::ny_parse_errno_message(msg, ep)){
@@ -11295,6 +11332,27 @@ private:
         return {VMVal::make_str(msg)};
     }
     // A new instance of builtin exception class `type` with the given args.
+    // round 88: a front-end SyntaxError's details tuple's items
+    std::vector<VMVal> syntax_info(const nython::NySyntaxParts& sp) {
+        auto num=[&](bool h, long long v){ return h?VMVal::make_int((int64_t)v):VMVal::make_none(); };
+        return {sp.has_filename?VMVal::make_str(sp.filename):VMVal::make_none(), num(sp.has_lineno,sp.lineno),
+                num(sp.has_offset,sp.offset), sp.has_text?VMVal::make_str(sp.text):VMVal::make_none(),
+                num(sp.has_end_lineno,sp.end_lineno), num(sp.has_end_offset,sp.end_offset)};
+    }
+    // round 88: the fields of a SyntaxError CPython's symbol table raised
+    // (its args are (msg,)) and the source and mode its ny_repairs are
+    // computed from (hidden "\x01" names)
+    void syntax_fields(VMMap& attrs, const std::string& msg) {
+        nython::NySyntaxParts sp;
+        if(msg.rfind(nython::ny_syntax_mark(),0)!=0||!nython::ny_syntax_decode(msg, sp)) return;
+        if(sp.short_args){
+            std::vector<VMVal> info=syntax_info(sp);
+            attrs["msg"]=VMVal::make_str(sp.msg);
+            for(int i=0;i<6;i++) attrs[nython::ny_syntax_fields()[i]]=info[(size_t)i];
+        }
+        attrs["\x01ny_source"]=VMVal::make_str(sp.source);
+        attrs["\x01ny_mode"]=VMVal::make_str(sp.mode);
+    }
     VMVal make_exception(const std::string& type, std::vector<VMVal> args) {
         if(!class_reg_.count(type)) vm_exc_classes().insert(type);
         auto attrs=std::make_shared<VMMap>(); vmgc::track_map(attrs);
@@ -11326,7 +11384,9 @@ private:
     VMVal exception_from_message(const std::string& m) {
         std::string type, msg;
         if(!nython::ny_split_exc_message(m, type, msg)){ type="Exception"; msg=m; }
-        return make_exception(type, exc_args_from_message(type, msg));   // round 77
+        VMVal ev=make_exception(type, exc_args_from_message(type, msg));   // round 77
+        if(ev.type==VMType::INSTANCE&&ev.map) syntax_fields(*ev.map, msg);   // round 88
+        return ev;
     }
     // `raise X`: a class is instantiated with no arguments; an instance is
     // raised as is; anything else (Nython lets a string be raised) as well.
@@ -14711,9 +14771,16 @@ private:
         auto source=nython::reader::SourceCode(filepath);
         auto reporter=std::make_shared<nython::exception::Reporter>(source);
         auto lx=std::make_shared<nython::lexer::Lexer>(source);
-        lx->tokenize();
-        auto pr=std::make_shared<nython::parser::Parser>(reporter.get(),(nython::Runnable*)this,lx.get());
-        auto ast=pr->parse();
+        nython::node::node_ptr ast;
+        try {
+            lx->tokenize();
+            auto pr=std::make_shared<nython::parser::Parser>(reporter.get(),(nython::Runnable*)this,lx.get());
+            ast=pr->parse();
+        } catch(nython::exception::SyntaxError& e){
+            raise_syntax_flow(ny_syntax_flow(e, source.sourceCode()));   // round 88: the importer can catch it
+        } catch(nython::exception::UnexpectedCharError& e){
+            raise_syntax_flow(ny_syntax_flow("", "", e.message(), e.location(), source.sourceCode()));
+        }
         if(!ast) throw_exception(make_exception("ImportError",{VMVal::make_str("cannot import \""+filepath+"\"")}));
         nython::scope::qualify_module_classes(ast, name);
         prelude_asts_.push_back(ast);    // kept alive with the code
@@ -15052,9 +15119,16 @@ private:
             auto source=nython::reader::SourceCode(filepath);
             auto reporter=std::make_shared<nython::exception::Reporter>(source);
             auto lx=std::make_shared<nython::lexer::Lexer>(source);
-            lx->tokenize();
-            auto pr=std::make_shared<nython::parser::Parser>(reporter.get(),(nython::Runnable*)this,lx.get());
-            auto ast=pr->parse();
+            nython::node::node_ptr ast;
+            try {
+                lx->tokenize();
+                auto pr=std::make_shared<nython::parser::Parser>(reporter.get(),(nython::Runnable*)this,lx.get());
+                ast=pr->parse();
+            } catch(nython::exception::SyntaxError& e){
+                raise_syntax_flow(ny_syntax_flow(e, source.sourceCode()));   // round 88
+            } catch(nython::exception::UnexpectedCharError& e){
+                raise_syntax_flow(ny_syntax_flow("", "", e.message(), e.location(), source.sourceCode()));
+            }
             if(!ast) return;
             Compiler c; auto code=c.compile(ast);
             bool old_exp=export_to_globals_; export_to_globals_=true;
@@ -15144,7 +15218,10 @@ private:
                 }
             }
 
-        } catch(std::exception& e){ std::cerr<<"[VM import parse error] "<<name<<": "<<e.what()<<"\n"; }
+        } catch(std::exception& e){
+            if(std::string(e.what()).find(nython::ny_syntax_mark())!=std::string::npos) throw;   // round 88: a SyntaxError reaches the importer
+            std::cerr<<"[VM import parse error] "<<name<<": "<<e.what()<<"\n";
+        }
     }
 
     // Safe list accessor for the tensor builtins.

@@ -457,6 +457,20 @@ int _PyTokenizer_Get(struct tok_state*, struct token*);
 #define CURRENT_POS (-5)
 
 typedef struct _memo { int type; void* node; int mark; struct _memo* next; } Memo;
+// Nython: the repair engine's record of the tokens a parse tried at each
+// index from lo to hi (token types; a soft keyword is 10000 + its index in
+// the grammar's table)
+struct PyfProbe {
+    int lo = 0, hi = -1;
+    std::vector<std::vector<int>> at{};
+    void note(int mark, int code) {
+        if (mark < lo || mark > hi) return;
+        std::vector<int>& v = at[(size_t)(mark - lo)];
+        for (int c : v)
+            if (c == code) return;
+        v.push_back(code);
+    }
+};
 typedef struct {
     int type;
     PyObject* bytes;
@@ -499,6 +513,8 @@ typedef struct {
     const std::vector<Token>* replay = nullptr;   // tokens to read instead of the tokenizer's
     int replay_pos = 0;
     int furthest = 0;                           // the furthest token index reached
+    int reach_lineno = 0, reach_col = -1, reach_type = -1;   // the first pass's last token
+    PyfProbe* probe = nullptr;                  // what the repair engine records
 } Parser;
 
 typedef struct { cmpop_ty cmpop; expr_ty expr; } CmpopExprPair;

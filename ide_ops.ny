@@ -1703,13 +1703,18 @@ class IDEOps(IDECore):
     # nothing. Run on open, on save and shortly after typing stops, so
     # Problems reflects the text as it is, not as it was at the last Run.
     def _check_file(self, d):
-        if d == none or d.buf == none or d.lang != "nython":
+        if d == none or d.buf == none:
+            return
+        # (round 88: a .py file is checked as CPython 3.12 reads it, every
+        # error with its first-ranked repair)
+        var is_py = d.path != "" and os_path_ext(d.path) == ".py"
+        if d.lang != "nython" and not is_py:
             return
         # In process, through the real lexer and parser (ny_check_syntax).
         # This used to write the buffer to a temp file and wait for a second
         # interpreter to parse it (--ast): a blocking process spawn on every
         # open, every save and every pause in typing.
-        var diags = ny_check_syntax(d.buf.lines)
+        var diags = ny_check_syntax(d.buf.lines, d.path)
         var key = d.path
         if key == "":
             key = "untitled:" + d.title

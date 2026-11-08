@@ -42,10 +42,11 @@ enum Mode { EXEC, EVAL, SINGLE, FUNC_TYPE };
 struct Edit {
     char kind = 'i';           // 'i' insert, 'd' delete
     int line = 0, col = 0;     // 1-based line, 0-based character column
-    std::string text;          // the token inserted (or deleted)
+    std::string text{};        // the token inserted (or deleted)
+    std::string what{};        // what it is: "':'", "a name", "indentation" ...
 };
 struct Repair {
-    std::vector<Edit> edits;
+    std::vector<Edit> edits{};
     int cost = 0;
     std::string describe() const;   // "insert ':'", "delete 'x'", "insert ')' then delete ','"
 };
@@ -56,17 +57,57 @@ struct Repair {
 // - a has_* false is None.
 struct Error {
     std::string type = "SyntaxError";
-    std::string msg;
-    std::string filename;
+    std::string msg{};
+    std::string filename{};
     bool has_lineno = false, has_offset = false, has_text = false, has_end_lineno = false, has_end_offset = false;
     int64_t lineno = 0, offset = 0, end_lineno = 0, end_offset = 0;
-    std::string text;
+    std::string text{};
     // args is (msg,) and the location attributes only, as CPython's symbol
     // table and future-statement pass set them; otherwise args is
     // (msg, (filename, lineno, offset, text, end_lineno, end_offset))
     bool short_args = false;
-    std::vector<Repair> repairs;   // Nython's: the least-cost repairs at this error
+    // how far the parser read before it failed: the last token of its first
+    // pass (1-based line, 0-based character column; is_eol: a NEWLINE,
+    // ENDMARKER or indentation token) - what Parser::parse compares with
+    // Nython's own error to tell whether the two languages fail at the same
+    // place
+    int reach_line = 0, reach_col = 0;
+    bool reach_eol = false, from_parser = false;
+    std::vector<Repair> repairs{};   // Nython's: the least-cost repairs at this error
 };
+
+// What the Lexer's check of Python-language source uses (Lexer::tokenize):
+// compile() / exec() / eval() / ast.parse set the mode, CPython's flags and
+// whether the compiler's checks run (not for ast.parse) for the source they
+// lex; the default is a file's: exec, no flags, every check.
+struct ModeScope {
+    ModeScope(Mode m, int cf_flags, bool compile_checks = true);
+    ~ModeScope();
+    Mode saved_mode;
+    int saved_flags;
+    bool saved_checks;
+};
+// While one lives on this thread, the Lexer checks nothing (nylsp's and the
+// editor services' own lenient parses: they report CPython's errors through
+// check() themselves).
+struct Suppress {
+    Suppress();
+    ~Suppress();
+};
+bool suppressed();
+Mode current_mode();
+int current_flags();
+bool current_compile_checks();
+const char* mode_name(Mode m);
+// An Error as the engines carry it (NyExcTypes.hpp ny_syntax_encode): the
+// fields, and the source and mode for SyntaxError.ny_repairs.
+std::string encode(const Error& e, const std::string& source, Mode m);
+
+// Nython-language source Nython's parser rejected at (line, col) (1-based,
+// characters): CPython's error for it when Python rejects the same place -
+// its parser read at least as far as Nython's did, so what came before is
+// Python too and the error is the two languages' common one.
+bool common_error(const std::string& source, const std::string& filename, int line, int col, Error* out);
 
 // Checks `source` as CPython 3.12's compile(source, filename, mode, flags)
 // would: true when it compiles (the parser, then what CPython's symtable and
@@ -80,6 +121,13 @@ bool check(const std::string& source, const std::string& filename, Mode mode, in
 // found after applying the first-ranked repair of the one before. The
 // first error is check()'s.
 std::vector<Error> repair(const std::string& source, const std::string& filename, Mode mode, int max_errors = 10);
+
+// The errors and their repairs as JSON: [{"type", "msg", "filename",
+// "lineno", "offset", "end_lineno", "end_offset", "repairs": [{"cost",
+// "describe", "edits": [{"kind": "insert"|"delete", "line", "col", "text",
+// "what"}]}]}] - lines 1-based, columns 0-based characters (nython
+// --explain-syntax --json; tools/syntax_repair_eval.py reads it).
+std::string to_json(const std::vector<Error>& errs);
 
 // The text CPython prints for an uncaught SyntaxError (pythonrun.c's
 // print_exception_file_and_line and print_error_text): the File line, the

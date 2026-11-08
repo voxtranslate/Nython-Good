@@ -112,6 +112,15 @@ public:
 
     virtual ~SyntaxError() {}
 
+    // round 88: CPython's error (include/NyPyFront.hpp) - its class
+    // (SyntaxError, IndentationError, TabError) and its fields encoded as
+    // NyExcTypes.hpp's ny_syntax_encode; empty for Nython's own errors
+    std::string py_type, py;
+    // the CPython-format report (pythonrun.c's) for a main program, and
+    // whether the source was Python-language (printed so, not located)
+    std::string py_report;
+    bool py_lang = false;
+
     inline virtual std::string type() override {
         return "SyntaxError";
     }
