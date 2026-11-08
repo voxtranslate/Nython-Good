@@ -5007,7 +5007,17 @@ class _NyB_dict:
     @classmethod
     def __class_getitem__(cls, item):
         return _ny_bgeneric(cls, item)
-_ny_bmethods(_NyB_dict, "clear copy get items keys pop popitem setdefault update values")
+    # (round 88) the reads a dict subclass's users make most, called on the
+    # payload directly (_ny_bdelegate's goes through getattr)
+    def get(self, *args):
+        return _ny_payload(self).get(*args)
+    def keys(self):
+        return _ny_payload(self).keys()
+    def values(self):
+        return _ny_payload(self).values()
+    def items(self):
+        return _ny_payload(self).items()
+_ny_bmethods(_NyB_dict, "clear copy pop popitem setdefault update")
 
 #@ set
 class _NyB_set:

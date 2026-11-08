@@ -145,6 +145,7 @@ class repeat:
         obj = None
         times = None
         has_obj = False
+        has_times = False   # (round 88: times=None given is CPython's TypeError, not endless)
         if n > 2:
             raise TypeError("repeat expected at most 2 arguments, got " + str(n))
         if n >= 1:
@@ -152,19 +153,21 @@ class repeat:
             has_obj = True
         if n == 2:
             times = args[1]
+            has_times = True
         for k in kwargs:
             if k == "object" and not has_obj:
                 obj = kwargs[k]
                 has_obj = True
             elif k == "times" and n < 2:
                 times = kwargs[k]
+                has_times = True
             else:
                 raise TypeError("'" + k + "' is an invalid keyword argument for repeat()")
         if not has_obj:
             raise TypeError("repeat() missing required argument 'object' (pos 1)")
         self._obj = obj
         self._left = -1
-        if times is not None:
+        if has_times:
             self._left = _as_index(times, "times")
             if self._left < 0:
                 self._left = 0

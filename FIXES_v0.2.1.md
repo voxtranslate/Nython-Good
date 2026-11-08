@@ -5830,7 +5830,7 @@ both engines and under python3).
 
 ### Round 88, part N — dict keys are objects, stateful differential testing of mappings (`HANDOFF.md` §0z10)
 
-New test: `vm_audit129` (147 checks; both engines, all of them under python3.11/3.12/3.13). New tool mode: `tools/difftest.py --stateful` (state-machine differential testing of dicts, sets and views over a key universe of ==/hash equivalence classes, shrinking operations then keys).
+New test: `vm_audit129` (170 checks; both engines, all of them under python3.11/3.12/3.13). New tool mode: `tools/difftest.py --stateful` (state-machine differential testing of dicts, sets and views over a key universe of ==/hash equivalence classes, shrinking operations then keys).
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -5857,6 +5857,11 @@ New test: `vm_audit129` (147 checks; both engines, all of them under python3.11/
 | collections: OrderedDict iterated a copy (no "OrderedDict mutated during iteration"), its views were dict_keys, it and defaultdict pickled with NEWOBJ; `reversed(Counter())` walked `c[0]`, `c[1]`...; `Counter | OrderedDict` used the other's values; `del c[missing]` raised | Nython's wrappers | CPython's odict iterator rules, odict_keys/values/items, `__reduce__`s, `__reversed__`, Counter's operators declining non-Counters, its `__delitem__` |
 | `{1: []}.items() ^ {1: []}.items()` raised "unhashable type: 'list'" (CPython: `set()`; both engines) | the views were made sets before the symmetric difference | CPython's dictitems_xor: a pair whose key the other dict maps to an equal value cancels without being hashed |
 | (cost) VM deltablue +2% instructions after the key objects: a map's copy/move/clear/destructor stopped being inlined (a call frame's locals are maps), and `L()` of a list subclass called `_ny_py_iterable` | `unique_ptr`'s inline delete path; a prelude call per construction | the key-object table made/copied/freed out of line (`okeys_copy`/`okeys_free`/`kill_slot_keyed`, and the keyed stores `dictSetKeyed`/`dict_put_keyed`); the mirrors test `isinstance(x, (int, float))` first, and `L()`/`S()` skip it (a sentinel default) |
+| `isinstance(Counter(), dict)` / `issubclass(OrderedDict, dict)` False; `dict.keys(od)`, `dict.__getitem__(c, k)`, `json.dumps(Counter())` refused them; ChainMap's `keys()`/`items()`/`values()` were lists | lib/collections' three dict types wrapped a dict in `self.data` | real dict subclasses over the round-77 mirrors: Counter and ChainMap CPython 3.12's code (ChainMap a MutableMapping: KeysView/ItemsView/ValuesView), OrderedDict and defaultdict as the C types (odict iterator state in a hidden field, `move_to_end` keeping the key object through the new `_ny_dict_key`, reprs by class name, `__reduce__`, `|`) |
+| (cost) a dict subclass's `d[k]`, `d[k] = v`, `k in d` ran the mirror's Python dunder and a `_ny_payload` call each (on the interpreter a builtin found through the whole dispatch chain) | no native path for dict subclasses | done on the payload natively by both engines while the class keeps dict's dunders, `__missing__` called on a miss; `_ny_payload` first in `callBuiltin`; the mirror's get/keys/values/items without getattr |
+| Interpreter: `super().m()` in a method fetched from its class and called with the instance (`getattr(C, 'm')(obj)`, `types.MethodType(C.m, obj)()`, the dict mirror's `__missing__` call) gave None (base too) | zero-argument super() used the caller's `owner_stack_` entry | the class whose body defines the running method, in self's MRO (`runningMethodClass`) |
+| `copy.deepcopy` of a builtin subclass's instance with its own reduce (a dict subclass) gave a plain dict | deepcopy's `isinstance(x, dict)` branch came first | its reduce, as copy() did |
+| `list(Counter({'a': None}).elements())` / `itertools.repeat(x, None)` repeated forever (CPython: TypeError) | lib/itertools' repeat took times=None as no count | a count given is a count: CPython's "'NoneType' object cannot be interpreted as an integer" |
 
 ### Round 88, part O — Python's syntax errors as CPython 3.12 raises them, and a least-cost repair engine (`HANDOFF.md` §0z11)
 

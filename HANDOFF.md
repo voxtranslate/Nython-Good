@@ -1178,11 +1178,14 @@ units), ny_classcheck, api_diff (524 modules, 10,679 names),
 
 ## 0z10. Round 88, part N — dict keys are objects, and stateful model-based differential testing of mappings (vm_audit129, `tools/difftest.py --stateful`)
 
-`examples/vm_audit129.ny` (147 checks; a `# nython: python` file) passes on
+`examples/vm_audit129.ny` (170 checks; a `# nython: python` file) passes on
 both engines and under python3.11, 3.12 and 3.13 with the same results. Sweep
 against e1a8f8d (`/tmp/t88/nython_base`, inside a checkout of its commit):
-486 runs, 0 not ok; no regressions; vm_audit129 fixed on both engines. Tool
-checks: cbp (83 units), class check, API baseline (10679 names) clean.
+486 runs, 0 not ok; no regressions; vm_audit129 fixed on both engines (after
+the collections follow-up too; vm_audit72 then also shows as fixed only
+because the base binary imports this tree's lib/collections, which calls the
+new `_ny_dict_key`). Tool checks: cbp (83 units), class check, API baseline
+(10679 names) clean.
 
 **The defect.** A dict stores each key as its canonical text (NyStr.hpp's
 `key_of_*`: `"\x01i1"` for 1, True and 1.0 alike), which is what makes `d[1]`
@@ -1479,6 +1482,94 @@ Memory (`mem_rss_kb` around building a dict of 1M keys): str keys 508,440 KB ->
 a key object has a null pointer where the table would be, in the 88 bytes the
 map already had.
 
+### Follow-up: collections' Counter, OrderedDict and defaultdict are dict subclasses
+
+`isinstance(Counter(), dict)` was False: lib/collections' three dict types
+wrapped a dict in `self.data` (round 77), so `dict.keys(od)`, `json.dumps`,
+`{**od}`, `issubclass(OrderedDict, dict)` and anything testing for a dict saw
+something else. They are real subclasses of dict now, over round 77's
+builtin-subclass machinery (the instance's dict is its payload,
+`_ny_payload(self)`; the mirror `_NyB_dict` stands for dict in the MRO):
+
+- **Counter** and **ChainMap** are CPython 3.12's code (Lib/collections),
+  ChainMap a `MutableMapping` whose `keys()`/`items()`/`values()` are the
+  KeysView/ItemsView/ValuesView over it (they were lists); Counter's
+  `_count_elements` counts on the payload when the class is Counter itself.
+- **OrderedDict** and **defaultdict** behave as CPython's C types: an
+  OrderedDict keeps a mutation count in a hidden field (`__ny_odstate__`:
+  `nyrt::hidden_field` keeps it out of `__dict__`, so `__reduce__`'s state is
+  None and pickles stay byte-identical) for the odict iterator's
+  "mutated during iteration"; `move_to_end` is O(1) for `last=True` and keeps
+  the key object (`_ny_dict_key(d, k)`, a new native on both engines: the key
+  object a dict holds for k); `==` is order-sensitive between two
+  OrderedDicts only; reprs use the class's name (a subclass's too);
+  `__reduce__`, `copy`, `fromkeys`, `|` / `|=` as odictobject.c and
+  _collectionsmodule.c (defaultdict's `__copy__` too, OrderedDict has none:
+  copy.copy keeps its attributes through the reduce); a defaultdict's
+  `__missing__` stores through `self[key] = value` (3.12's).
+- **What the engines do for a dict subclass** (both, new): an instance whose
+  class takes dict's `__getitem__` / `__setitem__` / `__delitem__` /
+  `__contains__` from the mirror - no class before it in the MRO defining one
+  - has `d[k]`, `d[k] = v`, `del d[k]` and `k in d` done on its payload as on
+  a dict, a miss calling the class's `__missing__` (CPython's dict_subscript;
+  `get()` and `in` do not call it). Per class, cached for a spec/type epoch
+  (`dictPayloadFlags` / `dict_payload_flags`; DP_GET/SET/DEL/HAS/MISSING), so a
+  dunder assigned to the class later is asked. Through the mirror each was a
+  Python call plus a `_ny_payload` call - on the interpreter a builtin
+  dispatched by name through the whole chain (thousands of instructions):
+  `_ny_payload` is answered first in `callBuiltin` now. The mirror's
+  `get`/`keys`/`values`/`items` call the payload directly (no getattr).
+- **Interpreter: zero-argument `super()` in a method fetched from its class
+  and called with the instance** (`getattr(type(self), "__missing__")(self,
+  k)`, `types.MethodType(C.m, obj)(...)`) used the caller's entry of
+  `owner_stack_` - the class whose method was running - so `super().m()`
+  looked in the wrong MRO position and gave None (on the base too; it broke
+  importlib.metadata's FreezableDefaultDict under the mirror). super() now
+  takes the class whose body defines the running method, found in self's MRO
+  by the class statement's body (`method_body_`, `runningMethodClass`: a
+  re-run class statement's classes share their body), CPython's `__class__`
+  cell; the owner stack is the fallback.
+- lib/copy.ny: `deepcopy` of a builtin subclass's instance with a reduce of
+  its own used the plain-container branch (`isinstance(x, dict)`): it goes to
+  the reduce now, as copy() did.
+- **Not CPython's mechanism, CPython's results**: after a dict subclass's
+  `__eq__` / `__or__` returns NotImplemented, the engines do not ask a plain
+  dict operand for the reflected operation (CPython's `dict.__eq__` /
+  `dict_or`), so Counter's `==`, `!=` and `|` answer for a plain dict
+  themselves, as CPython's reflected dict operation would (marked "Nython:").
+- **Speed** (a 200,000-word loop, `3` interleaved runs, min, against the base):
+
+  | loop | interpreter base -> now | VM base -> now |
+  |---|---|---|
+  | `Counter(words)` | 0.125 -> 0.122 s | 0.100 -> 0.100 |
+  | `c[w] += 1` | 0.804 -> 0.075 (10.7x) | 0.434 -> 0.075 (5.8x) |
+  | `defaultdict(list)`: `d[w].append(i)` | 0.574 -> 0.168 (3.4x) | 0.303 -> 0.124 (2.4x) |
+  | `defaultdict(int)`: `d[w] += 1` | 0.825 -> 0.082 (10.1x) | 0.433 -> 0.077 (5.6x) |
+  | OrderedDict `d[w] = n; d[w]` | 0.931 -> 0.448 (2.1x) | 0.483 -> 0.311 (1.6x) |
+  | `most_common()` | 0.127 -> 0.120 | 0.102 -> 0.102 |
+  | a plain dict's get/set (untouched) | 0.113 -> 0.115 | 0.075 -> 0.075 |
+  | `c.get(w, 0)` / `w in od` / `len(c)` (100,000) | 0.43/0.22/0.31 -> 0.24/0.05/0.26 | 0.26/0.11/0.13 -> 0.17/0.03/0.13 |
+
+  Instruction counts of the plain-dict benchmarks against the base:
+  `-c pass` +0.52% on both engines (the mirror's four new methods are in the
+  startup prelude: +0.09% over part N), bm_dict_str +0.16% / +0.26%,
+  bm_deltablue -5.66% on the interpreter (its list subclass's methods call
+  `_ny_payload`, now answered before the builtin chain) and +0.23% on the VM.
+
+- The stateful tester (`--stateful`) makes OrderedDict / Counter /
+  defaultdict containers from the others and, a third of the time on one,
+  applies their own operations (`move_to_end`, `popitem(last=)`, odict views,
+  `most_common`, `elements`, `subtract`, `total`, the Counter operators and
+  comparisons, `__missing__` through `d[k]` only, `|` both ways, `copy`):
+  seeds 3000-3099 and 4000-4149 found no new defect of the classes but
+  one of lib/itertools - `Counter({'a': None}).elements()` /
+  `itertools.repeat(x, None)` repeated forever where CPython raises TypeError
+  (fixed, §11.23) - besides the known pickle memo of equal strs and
+  iterations that delete one key and add another, whose CPython answer is
+  its table layout's (the generator now does that only to an OrderedDict,
+  whose answer is defined); seeds 5000-5119 after the fixes: only the
+  odict views' message prefix (below).
+
 ### Not done
 
 - **NaN keys**: a float is a value without an identity on both engines, so two
@@ -1486,14 +1577,15 @@ map already had.
   `x = float('nan'); {x: 1}[x]` works, `len({x: 1, x: 2})` is 1 as in CPython,
   and `x is x` is now True. `x in [x]` / `[x] == [x]` stay False (CPython True:
   its containers compare by identity first).
-- lib/collections' OrderedDict, defaultdict and Counter wrap a dict instead of
-  deriving from it (`isinstance(Counter(), dict)` is False, CPython True);
-  ChainMap's `keys()`/`items()` are lists (CPython's KeysView/ItemsView); an
-  odict view iterates as a dict view (CPython's odict iterator rules apply to
-  the OrderedDict itself only). Their key objects are right (they come from
-  the wrapped dict). Messages name them `collections.Counter`,
-  `collections.odict_keys` (round 87's rule for the library's classes, which
-  CPython's C types follow - not its pure-Python ones).
+- An odict view iterates as a dict view (CPython's odict iterator rules apply
+  to the OrderedDict itself only). Messages name Counter and the odict views
+  `collections.Counter`, `collections.odict_keys` (round 87's rule for the
+  library's classes, which CPython's C types follow - OrderedDict and
+  defaultdict are C types there, Counter and ChainMap are not). After a dict
+  subclass's `__eq__` / `__or__` returns NotImplemented the engines do not try
+  a plain dict operand's reflected operation (Counter answers for it itself,
+  see the follow-up above). Python 3.13's defaultdict stores a missing key
+  without calling a subclass's `__setitem__`; Nython is 3.12's (it calls it).
 - Iteration that deletes a key and adds another (undefined behaviour in the
   language) raises "keys changed" where CPython's own answer depends on its
   table layout: a non-str key added to a str-only dict converts CPython's

@@ -328,6 +328,11 @@ def deepcopy(x, memo=None, _nil=[]):
     if (_is_instance(x) and not _has_class_attr(x.__class__, "__deepcopy__") and _builtin_value(x) is not None
             and not _user_reduce(x.__class__)):
         y = _copy_valued(x, _builtin_value(x), memo)
+    elif _is_instance(x) and _builtin_value(x) is not None:
+        # (round 88) a builtin subclass with a __deepcopy__ or reduce of its
+        # own (collections' Counter, OrderedDict, defaultdict are dict
+        # subclasses): that, not a copy of its value as a plain dict
+        y = _deepcopy_instance(x, memo)
     elif isinstance(x, list):
         y = []
         memo[d] = y
