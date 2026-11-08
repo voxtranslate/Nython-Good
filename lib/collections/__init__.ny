@@ -477,6 +477,10 @@ class OrderedDict(_DictWrapper):
     def __reversed__(self):
         return _NyODictIter(self, True)   # round 88
 
+    def __reduce__(self):
+        # (round 88) CPython's: the class, no arguments, the items set again
+        return self.__class__, (), None, None, iter(self.data.items())
+
     def __repr__(self):
         if len(self.data) == 0:
             return "OrderedDict()"
@@ -501,6 +505,12 @@ class defaultdict(_DictWrapper):
 
     def copy(self):
         return defaultdict(self.default_factory, dict(self.data))
+
+    def __reduce__(self):
+        # (round 88) CPython's defdict_reduce: the factory as the argument
+        # (none without one), the items set again
+        var args = () if self.default_factory is None else (self.default_factory,)
+        return type(self), args, None, None, iter(self.data.items())
 
     def __repr__(self):
         var fname = "None"
@@ -604,6 +614,8 @@ class Counter(_DictWrapper):
         return c
 
     def __add__(self, other):
+        if not isinstance(other, Counter):
+            return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
         var d = {}
         for k in self.data:
             d[k] = self.data[k]
@@ -612,12 +624,16 @@ class Counter(_DictWrapper):
         return self._positive(d)
 
     def __sub__(self, other):
+        if not isinstance(other, Counter):
+            return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
         var d = {}
         for k in self.data:
             d[k] = self.data[k] - other.data.get(k, 0)
         return self._positive(d)
 
     def __or__(self, other):
+        if not isinstance(other, Counter):
+            return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
         var d = {}
         for k in self.data:
             d[k] = self.data[k]
@@ -626,6 +642,8 @@ class Counter(_DictWrapper):
         return self._positive(d)
 
     def __and__(self, other):
+        if not isinstance(other, Counter):
+            return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
         var d = {}
         for k in self.data:
             if k in other.data:
@@ -633,6 +651,12 @@ class Counter(_DictWrapper):
         return self._positive(d)
 
     def __ror__(self, other):
+        # (round 88) a Counter is a dict in CPython: dict | Counter is the
+        # dict's union, a plain dict
+        if isinstance(other, dict):
+            var d = dict(other)
+            d.update(self.data)
+            return d
         return NotImplemented
 
     # (round 88) in place, as CPython's Counter's: over the other mapping's

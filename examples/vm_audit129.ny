@@ -407,6 +407,24 @@ def grow_counter():
     for k in c:
         c['new'] = 1
 check("10.28 a Counter changed in a loop", raises(grow_counter), "RuntimeError: dictionary changed size during iteration")
+def od_mutated():
+    o = collections.OrderedDict.fromkeys('ab')
+    for k in o:
+        o['z'] = 1
+def od_last_popped():
+    o = collections.OrderedDict.fromkeys('b')
+    seen = []
+    for k in o:
+        seen.append(k)
+        o.pop(k)
+    return seen
+check("10.29 OrderedDict iterates as CPython's odict iterator", [raises(od_mutated), od_last_popped(), list(reversed(collections.OrderedDict.fromkeys('xyz')))],
+      ["RuntimeError: OrderedDict mutated during iteration", ['b'], ['z', 'y', 'x']])
+check("10.30 defaultdict / OrderedDict pickle byte for byte", [pickle.dumps(collections.defaultdict(int, {True: 2}), 2), pickle.dumps(collections.OrderedDict([(2.0, 1)]), 2)],
+      [b'\x80\x02ccollections\ndefaultdict\nq\x00c__builtin__\nlong\nq\x01\x85q\x02Rq\x03\x88K\x02s.', b'\x80\x02ccollections\nOrderedDict\nq\x00)Rq\x01G@\x00\x00\x00\x00\x00\x00\x00K\x01s.'])
+r = collections.Counter([1, 1]) | collections.OrderedDict.fromkeys([1])
+check("10.31 Counter | OrderedDict is OrderedDict's (Counter declines)", [type(r).__name__, list(r.items())], ['OrderedDict', [(1, None)]])
+check("10.32 dict | Counter is a dict", [type({'x': 1} | collections.Counter('a')).__name__, ({'x': 1} | collections.Counter('a'))], ['dict', {'x': 1, 'a': 1}])
 
 pass_n = 0
 fail_n = 0
