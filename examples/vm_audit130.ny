@@ -1018,6 +1018,46 @@ if NYTHON:
         got = [e.msg, e.lineno, e.offset]
     check("compile() from a Python-language file is Python-language", got, ["'(' was never closed", 1, 5])
 
+    # ── the editor services: the IDE's Problems view, nylsp's quick fixes ──
+    check("ny_check_syntax of a .py buffer: CPython's errors, each with its repair",
+          ny_check_syntax(["x = 1", "if x == 1", "    print(x)", "y = [1, 2 3]"], "t.py"),
+          [[1, 9, "SyntaxError: expected ':' (repair: insert ':')"],
+           [3, 8, "SyntaxError: invalid syntax. Perhaps you forgot a comma? (repair: insert ',')"]])
+    def lsp_actions(text):
+        p = subprocess.Popen([sys.executable] + VMFLAG + ["-m", "nylsp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=T)
+        def send(m):
+            b = json.dumps(m).encode()
+            p.stdin.write(b"Content-Length: %d\r\n\r\n" % len(b) + b)
+            p.stdin.flush()
+        def recv():
+            h = b""
+            while not h.endswith(b"\r\n\r\n"):
+                h += p.stdout.read(1)
+            n = int(h.split(b"Content-Length:")[1].split(b"\r\n")[0])
+            return json.loads(p.stdout.read(n))
+        def call(i, method, params):
+            send({"jsonrpc": "2.0", "id": i, "method": method, "params": params})
+            while True:
+                m = recv()
+                if m.get("id") == i:
+                    return m
+        call(1, "initialize", {"capabilities": {}, "rootUri": None})
+        send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
+        send({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {
+            "uri": "file:///w/t.py", "languageId": "python", "version": 1, "text": text}}})
+        r = call(2, "textDocument/codeAction", {"textDocument": {"uri": "file:///w/t.py"}, "range": {
+            "start": {"line": 0, "character": 0}, "end": {"line": 9, "character": 0}}, "context": {"diagnostics": []}})
+        call(3, "shutdown", None)
+        send({"jsonrpc": "2.0", "method": "exit"})
+        p.wait(timeout=60)
+        return [[a["title"], a.get("isPreferred", False), json.dumps(a["edit"]["changes"]["file:///w/t.py"], sort_keys=True)]
+                for a in r["result"]][:3]
+    def edit(line, c0, c1, new):
+        return json.dumps([{"range": {"start": {"line": line, "character": c0}, "end": {"line": line, "character": c1}},
+                            "newText": new}], sort_keys=True)
+    check("nylsp: syntax repairs as quick fixes, the first-ranked preferred", lsp_actions("x = 1\nif x == 1\n    print(x)\ny = [1, 2 3]\n"),
+          [["Insert ':'", True, edit(1, 9, 9, ":")], ["Insert ','", True, edit(3, 9, 9, ",")], ["Delete '3'", False, edit(3, 10, 11, "")]])
+
 import shutil
 shutil.rmtree(T, ignore_errors=True)
 if skipped:
