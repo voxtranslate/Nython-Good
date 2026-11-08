@@ -4284,9 +4284,20 @@ def _ny_bdelegate(name):
     # a method of the type, called on the payload
     def method(self, *args, **kw):
         return getattr(_ny_payload(self), name)(*args, **kw)
-    method.__name__ = name
-    method.__qualname__ = name
-    return method
+    # (round 88) the methods that iterate their arguments: an int is no
+    # iterable for a Python-language caller
+    def imethod(self, *args, **kw):
+        for a in args:
+            _ny_py_iterable(a)
+        return getattr(_ny_payload(self), name)(*args, **kw)
+    var f = imethod if name in _NY_ITER_METHODS else method
+    f.__name__ = name
+    f.__qualname__ = name
+    return f
+
+_NY_ITER_METHODS = ("extend", "update", "union", "intersection", "difference", "symmetric_difference",
+                    "intersection_update", "difference_update", "symmetric_difference_update",
+                    "issubset", "issuperset", "isdisjoint")
 
 def _ny_bmethods(cls, names):
     for n in names.split():
@@ -4364,13 +4375,25 @@ class _NyB_int:
         return _ny_payload(self) == o
     def __ne__(self, o):
         return _ny_payload(self) != o
+    # (round 88) as int's and float's: NotImplemented for what is no number
+    # here, so the other operand's reflected method answers, or the error
+    # names the subclass ("'<' not supported between instances of 'C0' and
+    # 'frozenset'")
     def __lt__(self, o):
+        if not (isinstance(o, int) or isinstance(o, float)):
+            return NotImplemented
         return _ny_payload(self) < o
     def __le__(self, o):
+        if not (isinstance(o, int) or isinstance(o, float)):
+            return NotImplemented
         return _ny_payload(self) <= o
     def __gt__(self, o):
+        if not (isinstance(o, int) or isinstance(o, float)):
+            return NotImplemented
         return _ny_payload(self) > o
     def __ge__(self, o):
+        if not (isinstance(o, int) or isinstance(o, float)):
+            return NotImplemented
         return _ny_payload(self) >= o
     def __add__(self, o):
         return _ny_payload(self) + o
@@ -4490,13 +4513,25 @@ class _NyB_float:
         return _ny_payload(self) == o
     def __ne__(self, o):
         return _ny_payload(self) != o
+    # (round 88) as int's and float's: NotImplemented for what is no number
+    # here, so the other operand's reflected method answers, or the error
+    # names the subclass ("'<' not supported between instances of 'C0' and
+    # 'frozenset'")
     def __lt__(self, o):
+        if not (isinstance(o, int) or isinstance(o, float)):
+            return NotImplemented
         return _ny_payload(self) < o
     def __le__(self, o):
+        if not (isinstance(o, int) or isinstance(o, float)):
+            return NotImplemented
         return _ny_payload(self) <= o
     def __gt__(self, o):
+        if not (isinstance(o, int) or isinstance(o, float)):
+            return NotImplemented
         return _ny_payload(self) > o
     def __ge__(self, o):
+        if not (isinstance(o, int) or isinstance(o, float)):
+            return NotImplemented
         return _ny_payload(self) >= o
     def __add__(self, o):
         return _ny_payload(self) + o
@@ -4853,7 +4888,7 @@ class _NyB_list:
             return NotImplemented
         return _ny_payload(o) + _ny_payload(self)
     def __iadd__(self, o):
-        _ny_payload(self).extend(o)
+        _ny_payload(self).extend(_ny_py_iterable(o))   # round 88
         return self
     def __mul__(self, n):
         return _ny_payload(self) * n

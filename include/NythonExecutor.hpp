@@ -2371,6 +2371,13 @@ public:   // NythonExecutor is a struct: members default to public
     // type name, then text, so [1, "a"] sorted); a NaN compares false. A
     // template, as the VM's sort_order: sorted's `<` tests no direction.
     template <bool GT> bool sortOrder(const Value& a, const Value& b, Context* ctx) {
+        if (GT && ctx && (isInstanceVal(a) || isInstanceVal(b))) {
+            // round 88: max asks item > best (CPython's min_max): __gt__, or
+            // the other side's __lt__ - it asked __lt__ first, as the VM never did
+            Value gt;
+            if (binaryDunder(">", a, b, ctx, gt)) return isTruthy(gt);
+            pyRaise("TypeError", "'>' not supported between instances of '" + typeNameOf(a) + "' and '" + typeNameOf(b) + "'");
+        }
         int c = 3;
         if (orderValues(a, b, c, ctx)) return GT ? c > 0 : c < 0;
         if (c == 2) return false;
