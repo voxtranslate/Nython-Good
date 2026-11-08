@@ -890,7 +890,7 @@ inline int vm_exc_kind_of(const std::string& cn) {
 inline void*& vm_inst_repr_vm() { static void* p = nullptr; return p; }
 inline std::string (*&vm_inst_repr_fn())(void*, const VMVal&) { static std::string (*f)(void*, const VMVal&) = nullptr; return f; }
 inline std::string vm_arg_repr(const VMVal& v) {
-    if(v.type==VMType::INSTANCE&&vm_inst_repr_vm()&&vm_inst_repr_fn()) return vm_inst_repr_fn()(vm_inst_repr_vm(),v);
+    if((v.type==VMType::INSTANCE||v.type==VMType::LIST||v.type==VMType::MAP)&&vm_inst_repr_vm()&&vm_inst_repr_fn()) return vm_inst_repr_fn()(vm_inst_repr_vm(),v);
     return v.repr();
 }
 // Python's BaseException.__str__: no args -> "", one -> str(arg) (a
@@ -6696,8 +6696,9 @@ private:
         // to a list subclass came back a plain str: email's TokenList)
         size_t keep_from=args.size();
         if(n.rfind("__bmethod__:",0)==0){
-            static const std::unordered_set<std::string> stores={"__bmethod__:list.append","__bmethod__:set.add"};
-            static const std::unordered_set<std::string> second={"__bmethod__:list.insert","__bmethod__:dict.setdefault",
+            // (round 88: setdefault stores its key too)
+            static const std::unordered_set<std::string> stores={"__bmethod__:list.append","__bmethod__:set.add","__bmethod__:dict.setdefault"};
+            static const std::unordered_set<std::string> second={"__bmethod__:list.insert",
                                                                   "__bmethod__:dict.get","__bmethod__:dict.pop"};
             if(stores.count(n)) return;
             if(second.count(n)) keep_from=1;

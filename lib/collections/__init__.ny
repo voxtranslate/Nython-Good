@@ -317,7 +317,7 @@ class _DictWrapper:
         return None
 
     def clear(self):
-        self.data = {}
+        self.data.clear()   # (round 88: the dict itself - a live iterator sees it)
         return None
 
     def to_dict(self):
@@ -368,14 +368,80 @@ class UserDict(_DictWrapper):
         return repr(self.data)
 
 
+class _NyODictIter:
+    # (round 88) CPython's odict iterator (Objects/odictobject.c): the keys in
+    # order; while a next key remains, a key added or removed since it began
+    # is "OrderedDict mutated during iteration" (and the end), a size change
+    # "OrderedDict changed size during iteration" (it keeps raising). The
+    # keys are listed once: any change to them is an error before they are read.
+    def __init__(self, od, rev):
+        self.od = od
+        self.state = getattr(od, "_ny_state", 0)
+        self.size = len(od.data)
+        self.keys = list(od.data)
+        if rev:
+            self.keys.reverse()
+        self.i = 0
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.i >= len(self.keys):
+            raise StopIteration
+        if getattr(self.od, "_ny_state", 0) != self.state:
+            self.i = len(self.keys)
+            raise RuntimeError("OrderedDict mutated during iteration")
+        if self.size != len(self.od.data):
+            self.size = -1
+            raise RuntimeError("OrderedDict changed size during iteration")
+        k = self.keys[self.i]
+        self.i = self.i + 1
+        return k
+
+
 class OrderedDict(_DictWrapper):
     def __init__(self, data=None, **kw):
         self.data = {}
+        self._ny_state = 0      # bumped when a key is added or removed (_NyODictIter)
         self.update(data, **kw)
+
+    def __iter__(self):
+        return _NyODictIter(self, False)
+
+    def _ny_bump(self):
+        self._ny_state = getattr(self, "_ny_state", 0) + 1
+
+    def __setitem__(self, k, v):
+        if not (k in self.data):
+            self._ny_bump()
+        self.data[k] = v
+
+    def __delitem__(self, k):
+        if not (k in self.data):
+            raise KeyError(k)
+        self._ny_bump()
+        del self.data[k]
+
+    def pop(self, k, *default):
+        if k in self.data:
+            self._ny_bump()
+        return _DictWrapper.pop(self, k, *default)
+
+    def setdefault(self, k, default=None):
+        if not (k in self.data):
+            self._ny_bump()
+        return _DictWrapper.setdefault(self, k, default)
+
+    def clear(self):
+        self._ny_bump()
+        self.data.clear()
+        return None
 
     def move_to_end(self, key, last=True):
         if not (key in self.data):
             raise KeyError(key)
+        self._ny_bump()
         var v = self.data[key]
         del self.data[key]
         if last:
@@ -391,6 +457,7 @@ class OrderedDict(_DictWrapper):
     def popitem(self, last=True):
         if len(self.data) == 0:
             raise KeyError("dictionary is empty")
+        self._ny_bump()
         var ks = list(self.data.keys())
         var k = ks[len(ks) - 1] if last else ks[0]
         var v = self.data[k]
@@ -408,9 +475,7 @@ class OrderedDict(_DictWrapper):
         return self.data == other
 
     def __reversed__(self):
-        var ks = list(self.data.keys())
-        ks.reverse()
-        return iter(ks)
+        return _NyODictIter(self, True)   # round 88
 
     def __repr__(self):
         if len(self.data) == 0:
@@ -480,12 +545,12 @@ class Counter(_DictWrapper):
                     self.data[k] = iterable[k]
             elif hasattr(iterable, "keys"):
                 for k in iterable.keys():
-                    self.data[k] = self.data.get(k, 0) + iterable[k]
+                    self.data[k] = iterable[k] + self.data.get(k, 0)   # (CPython's order: count + old)
             else:
                 for x in iterable:
                     self.data[x] = self.data.get(x, 0) + 1
         for k in kw:
-            self.data[k] = self.data.get(k, 0) + kw[k]
+            self.data[k] = kw[k] + self.data.get(k, 0)
         return None
 
     def subtract(self, iterable=None, **kw):
