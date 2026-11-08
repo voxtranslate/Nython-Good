@@ -64,7 +64,7 @@ def normcase(s):
 def isabs(s):
     """Test whether a path is absolute"""
     s = os.fspath(s)
-    var sp = _get_sep(s)
+    sp = _get_sep(s)
     return s.startswith(sp)
 
 
@@ -74,8 +74,8 @@ def join(a, *p):
     will be discarded.  An empty last part will result in a path that
     ends with a separator."""
     a = os.fspath(a)
-    var sp = _get_sep(a)
-    var path = a
+    sp = _get_sep(a)
+    path = a
     try:
         if not p:
             path[:0] + sp  #23780: Ensure compatible data type even if p is null.
@@ -96,10 +96,10 @@ def split(p):
     """Split a pathname.  Returns tuple "(head, tail)" where "tail" is
     everything after the final slash.  Either part may be empty."""
     p = os.fspath(p)
-    var sp = _get_sep(p)
-    var i = p.rfind(sp) + 1
-    var head = p[:i]
-    var tail = p[i:]
+    sp = _get_sep(p)
+    i = p.rfind(sp) + 1
+    head = p[:i]
+    tail = p[i:]
     if head and head != sp * len(head):
         head = head.rstrip(sp)
     return head, tail
@@ -124,8 +124,8 @@ def splitroot(p):
     drive is always empty; the root may be empty, a single slash, or two
     slashes. The tail contains anything after the root."""
     p = os.fspath(p)
-    var sp = _get_sep(p)
-    var empty = p[:0]
+    sp = _get_sep(p)
+    empty = p[:0]
     if p[:1] != sp:
         # Relative path, e.g.: 'foo'
         return empty, empty, p
@@ -140,17 +140,17 @@ def splitroot(p):
 def basename(p):
     """Returns the final component of a pathname"""
     p = os.fspath(p)
-    var sp = _get_sep(p)
-    var i = p.rfind(sp) + 1
+    sp = _get_sep(p)
+    i = p.rfind(sp) + 1
     return p[i:]
 
 
 def dirname(p):
     """Returns the directory component of a pathname"""
     p = os.fspath(p)
-    var sp = _get_sep(p)
-    var i = p.rfind(sp) + 1
-    var head = p[:i]
+    sp = _get_sep(p)
+    i = p.rfind(sp) + 1
+    head = p[:i]
     if head and head != sp * len(head):
         head = head.rstrip(sp)
     return head
@@ -165,7 +165,7 @@ def isjunction(path):
 
 def islink(path):
     """Test whether a path is a symbolic link"""
-    var st = None
+    st = None
     try:
         st = os.lstat(path)
     except (OSError, ValueError, AttributeError):
@@ -184,7 +184,7 @@ def lexists(path):
 
 def ismount(path):
     """Test whether a path is a mount point"""
-    var s1 = None
+    s1 = None
     try:
         s1 = os.lstat(path)
     except (OSError, ValueError):
@@ -195,13 +195,13 @@ def ismount(path):
         return False
 
     path = os.fspath(path)
-    var parent = None
+    parent = None
     if isinstance(path, bytes):
         parent = join(path, b'..')
     else:
         parent = join(path, '..')
     parent = realpath(parent)
-    var s2 = None
+    s2 = None
     try:
         s2 = os.lstat(parent)
     except (OSError, ValueError):
@@ -218,14 +218,14 @@ def expanduser(path):
     """Expand ~ and ~user constructions.  If user or $HOME is unknown,
     do nothing."""
     path = os.fspath(path)
-    var tilde = b'~' if isinstance(path, bytes) else '~'
+    tilde = b'~' if isinstance(path, bytes) else '~'
     if not path.startswith(tilde):
         return path
-    var sp = _get_sep(path)
-    var i = path.find(sp, 1)
+    sp = _get_sep(path)
+    i = path.find(sp, 1)
     if i < 0:
         i = len(path)
-    var userhome = None
+    userhome = None
     if i == 1:
         if 'HOME' not in os.environ:
             try:
@@ -244,16 +244,16 @@ def expanduser(path):
             import pwd
         except ImportError:
             return path
-        var name = path[1:i]
+        name = path[1:i]
         if isinstance(name, bytes):
             name = str(name, 'ASCII')
-        var pwent = None
+        pwent = None
         try:
             pwent = pwd.getpwnam(name)
         except KeyError:
             return path
         userhome = pwent.pw_dir
-    var root = '/'
+    root = '/'
     if isinstance(path, bytes):
         userhome = os.fsencode(userhome)
         root = b'/'
@@ -267,10 +267,10 @@ _varsub = [None, None]
 
 def expandvars(path):
     path = os.fspath(path)
-    var subf = None
-    var start = None
-    var end = None
-    var environ = None
+    subf = None
+    start = None
+    end = None
+    environ = None
     if isinstance(path, bytes):
         if b'$' not in path:
             return path
@@ -293,7 +293,7 @@ def expandvars(path):
         environ = os.environ
 
     def repl(m):
-        var name = m[1]
+        name = m[1]
         if name.startswith(start):
             if not name.endswith(end):
                 return m[0]
@@ -315,10 +315,10 @@ expandvars.__doc__ = "Expand shell variables of form $var and $" + "{var}.  Unkn
 def normpath(path):
     """Normalize path, eliminating double slashes, etc."""
     path = os.fspath(path)
-    var sp = '/'
-    var empty = ''
-    var dot = '.'
-    var dotdot = '..'
+    sp = '/'
+    empty = ''
+    dot = '.'
+    dotdot = '..'
     if isinstance(path, bytes):
         sp = b'/'
         empty = b''
@@ -326,13 +326,13 @@ def normpath(path):
         dotdot = b'..'
     if path == empty:
         return dot
-    var initial_slashes = 1 if path.startswith(sp) else 0
+    initial_slashes = 1 if path.startswith(sp) else 0
     # POSIX allows one or two initial slashes, but treats three or more
     # as single slash.
     if initial_slashes and path.startswith(sp * 2) and not path.startswith(sp * 3):
         initial_slashes = 2
-    var comps = path.split(sp)
-    var new_comps = []
+    comps = path.split(sp)
+    new_comps = []
     for comp in comps:
         if comp == empty or comp == dot:
             continue
@@ -351,7 +351,7 @@ def abspath(path):
     """Return an absolute path."""
     path = os.fspath(path)
     if not isabs(path):
-        var cwd = os.getcwdb() if isinstance(path, bytes) else os.getcwd()
+        cwd = os.getcwdb() if isinstance(path, bytes) else os.getcwd()
         path = join(cwd, path)
     return normpath(path)
 
@@ -360,21 +360,21 @@ def realpath(filename, *, strict=False):
     """Return the canonical path of the specified filename, eliminating any
 symbolic links encountered in the path."""
     filename = os.fspath(filename)
-    var r = _joinrealpath(filename[:0], filename, strict, {})
+    r = _joinrealpath(filename[:0], filename, strict, {})
     return abspath(r[0])
 
 
 # Join two paths, normalizing and eliminating any symbolic links
 # encountered in the second path.
 def _joinrealpath(path, rest, strict, seen):
-    var sp = '/'
-    var cur = '.'
-    var par = '..'
+    sp = '/'
+    cur = '.'
+    par = '..'
     if isinstance(path, bytes):
         sp = b'/'
         cur = b'.'
         par = b'..'
-    var ignored_error = OSError
+    ignored_error = OSError
     if strict is ALLOW_MISSING:
         ignored_error = FileNotFoundError
     elif strict:
@@ -385,8 +385,8 @@ def _joinrealpath(path, rest, strict, seen):
         path = sp
 
     while rest:
-        var parts = rest.partition(sp)
-        var name = parts[0]
+        parts = rest.partition(sp)
+        name = parts[0]
         rest = parts[2]
         if not name or name == cur:
             # current dir
@@ -394,7 +394,7 @@ def _joinrealpath(path, rest, strict, seen):
         if name == par:
             # parent dir
             if path:
-                var hd = split(path)
+                hd = split(path)
                 path = hd[0]
                 name = hd[1]
                 if name == par:
@@ -402,10 +402,10 @@ def _joinrealpath(path, rest, strict, seen):
             else:
                 path = par
             continue
-        var newpath = join(path, name)
-        var is_link = False
+        newpath = join(path, name)
+        is_link = False
         try:
-            var st = os.lstat(newpath)
+            st = os.lstat(newpath)
             is_link = stat.S_ISLNK(st.st_mode)
         except ignored_error:
             is_link = False
@@ -427,7 +427,7 @@ def _joinrealpath(path, rest, strict, seen):
                 # Return already resolved part + rest of the path unchanged.
                 return join(newpath, rest), False
         seen[newpath] = None  # not resolved symlink
-        var r = _joinrealpath(path, os.readlink(newpath), strict, seen)
+        r = _joinrealpath(path, os.readlink(newpath), strict, seen)
         path = r[0]
         if not r[1]:
             return join(path, rest), False
@@ -445,9 +445,9 @@ def relpath(path, start=None):
         raise ValueError("no path specified")
 
     path = os.fspath(path)
-    var cur = '.'
-    var sp = '/'
-    var par = '..'
+    cur = '.'
+    sp = '/'
+    par = '..'
     if isinstance(path, bytes):
         cur = b'.'
         sp = b'/'
@@ -459,12 +459,12 @@ def relpath(path, start=None):
         start = os.fspath(start)
 
     try:
-        var start_list = [x for x in abspath(start).split(sp) if x]
-        var path_list = [x for x in abspath(path).split(sp) if x]
+        start_list = [x for x in abspath(start).split(sp) if x]
+        path_list = [x for x in abspath(path).split(sp) if x]
         # Work out how much of the filepath is shared by start and path.
-        var i = len(commonprefix([start_list, path_list]))
+        i = len(commonprefix([start_list, path_list]))
 
-        var rel_list = [par] * (len(start_list) - i) + path_list[i:]
+        rel_list = [par] * (len(start_list) - i) + path_list[i:]
         if not rel_list:
             return cur
         return join(*rel_list)
@@ -478,31 +478,31 @@ def commonpath(paths):
     paths = tuple(map(os.fspath, paths))
     if not paths:
         raise ValueError('commonpath() arg is an empty sequence')
-    var sp = '/'
-    var cur = '.'
+    sp = '/'
+    cur = '.'
     if isinstance(paths[0], bytes):
         sp = b'/'
         cur = b'.'
 
     try:
-        var split_paths = [path.split(sp) for path in paths]
-        var abss = set(p[:1] == sp for p in paths)
+        split_paths = [path.split(sp) for path in paths]
+        abss = set(p[:1] == sp for p in paths)
         if len(abss) != 1:
             raise ValueError("Can't mix absolute and relative paths") from None
-        var is_abs = list(abss)[0]
+        is_abs = list(abss)[0]
 
         split_paths = [[c for c in s if c and c != cur] for s in split_paths]
-        var s1 = min(split_paths)
-        var s2 = max(split_paths)
-        var common = s1
-        var i = 0
+        s1 = min(split_paths)
+        s2 = max(split_paths)
+        common = s1
+        i = 0
         for c in s1:
             if c != s2[i]:
                 common = s1[:i]
                 break
             i += 1
 
-        var prefix = sp if is_abs else sp[:0]
+        prefix = sp if is_abs else sp[:0]
         return prefix + sp.join(common)
     except (TypeError, AttributeError):
         genericpath._check_arg_types('commonpath', *paths)

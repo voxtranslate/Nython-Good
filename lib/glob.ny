@@ -57,7 +57,7 @@ def _join(dirname, basename):
 
 
 def _split(p):
-    var hs = os_path_split(p)
+    hs = os_path_split(p)
     return [hs[0], hs[1]]
 
 
@@ -77,13 +77,13 @@ def _isrecursive(pattern):
 
 
 def _iterdir(dirname, dironly):
-    var arg = dirname if dirname else "."
+    arg = dirname if dirname else "."
     if not os_isdir(arg):
         return []
-    var names = os_listdir(arg)
+    names = os_listdir(arg)
     if not dironly:
         return names
-    var out = []
+    out = []
     for n in names:
         if os_isdir(os_path_join(arg, n)):
             out.append(n)
@@ -91,9 +91,9 @@ def _iterdir(dirname, dironly):
 
 
 def _glob1(dirname, pattern, dir_fd, dironly, include_hidden=False):
-    var names = _iterdir(dirname, dironly)
+    names = _iterdir(dirname, dironly)
     if include_hidden or not _ishidden(pattern):
-        var keep = []
+        keep = []
         for x in names:
             if include_hidden or not _ishidden(x):
                 keep.append(x)
@@ -122,11 +122,11 @@ def glob1(dirname, pattern):
 
 
 def _rlistdir(dirname, dir_fd, dironly, include_hidden=False):
-    var names = _iterdir(dirname, dironly)
+    names = _iterdir(dirname, dironly)
     for x in names:
         if include_hidden or not _ishidden(x):
             yield x
-            var path = _join(dirname, x) if dirname else x
+            path = _join(dirname, x) if dirname else x
             for y in _rlistdir(path, dir_fd, dironly, include_hidden):
                 yield _join(x, y)
 
@@ -138,9 +138,9 @@ def _glob2(dirname, pattern, dir_fd, dironly, include_hidden=False):
 
 
 def _iglob(pathname, root_dir, dir_fd, recursive, dironly, include_hidden=False):
-    var hs = _split(pathname)
-    var dirname = hs[0]
-    var basename = hs[1]
+    hs = _split(pathname)
+    dirname = hs[0]
+    basename = hs[1]
     if not has_magic(pathname):
         if basename:
             if _lexists(_join(root_dir, pathname)):
@@ -158,17 +158,17 @@ def _iglob(pathname, root_dir, dir_fd, recursive, dironly, include_hidden=False)
         return
     # os.path.split() returns the argument itself as a dirname if it is a
     # drive or UNC path: no infinite recursion on magic in r'\\?\C:'.
-    var dirs = [dirname]
+    dirs = [dirname]
     if dirname != pathname and has_magic(dirname):
         dirs = _iglob(dirname, root_dir, dir_fd, recursive, True, include_hidden)
-    var mode = 0
+    mode = 0
     if has_magic(basename):
         if recursive and _isrecursive(basename):
             mode = 2
         else:
             mode = 1
     for d in dirs:
-        var names = None
+        names = None
         if mode == 2:
             names = _glob2(_join(root_dir, d), basename, dir_fd, dironly, include_hidden)
         elif mode == 1:
@@ -190,14 +190,14 @@ def iglob(pathname, root_dir=None, dir_fd=None, recursive=False, include_hidden=
         root_dir = _fspath(root_dir)
     else:
         root_dir = ""
-    var it = _iglob(pathname, root_dir, dir_fd, recursive, False, include_hidden)
+    it = _iglob(pathname, root_dir, dir_fd, recursive, False, include_hidden)
     if not pathname or (recursive and _isrecursive(pathname[:2])):
         return _skip_empty_first(it)
     return it
 
 
 def _skip_empty_first(it):
-    var first = True
+    first = True
     for s in it:
         if first:
             first = False
@@ -215,12 +215,12 @@ def _splitdrive(p):
     if _WINDOWS and len(p) >= 2:
         if p[1] == ":":
             return [p[:2], p[2:]]
-        var norm = p.replace("/", "\\")
+        norm = p.replace("/", "\\")
         if norm[:2] == "\\\\" and norm[2:3] != "\\":
-            var index = norm.find("\\", 2)
+            index = norm.find("\\", 2)
             if index == -1:
                 return [p, ""]
-            var index2 = norm.find("\\", index + 1)
+            index2 = norm.find("\\", index + 1)
             if index2 == -1:
                 index2 = len(p)
             return [p[:index2], p[index2:]]
@@ -230,8 +230,8 @@ def _splitdrive(p):
 def escape(pathname):
     """Escape all special characters."""
     pathname = _fspath(pathname)
-    var dp = _splitdrive(pathname)
-    var out = []
+    dp = _splitdrive(pathname)
+    out = []
     for ch in dp[1]:
         if ch == "*" or ch == "?" or ch == "[":
             out.append("[" + ch + "]")

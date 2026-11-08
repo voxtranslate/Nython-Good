@@ -109,7 +109,7 @@ def index(a):
     if isinstance(a, int):
         return a
     if hasattr(a, "__index__"):
-        var r = a.__index__()
+        r = a.__index__()
         if isinstance(r, bool) or not isinstance(r, int):
             raise TypeError("__index__ returned non-int (type " + _tname(r) + ")")
         return r
@@ -186,7 +186,7 @@ def contains(a, b):
 
 def countOf(a, b):
     "Return the number of items in a which are, or which equal, b."
-    var n = 0
+    n = 0
     for i in a:
         if id(i) == id(b) or i == b:
             n += 1
@@ -202,7 +202,7 @@ def getitem(a, b):
 
 def indexOf(a, b):
     "Return the first index of b in a."
-    var i = 0
+    i = 0
     for j in a:
         if id(j) == id(b) or j == b:
             return i
@@ -230,7 +230,7 @@ def length_hint(obj, default=0):
         pass
     if not hasattr(obj, "__length_hint__"):
         return default
-    var val = None
+    val = None
     try:
         val = obj.__length_hint__()
     except TypeError:
@@ -266,7 +266,7 @@ class attrgetter:
         self._paths = [a.split(".") for a in attrs]
 
     def _get(self, obj, path):
-        var o = obj
+        o = obj
         for name in path:
             o = getattr(o, name)
         return o
@@ -327,7 +327,7 @@ class methodcaller:
         return getattr(obj, self._name)(*self._args, **self._kwargs)
 
     def __repr__(self):
-        var parts = [repr(self._name)]
+        parts = [repr(self._name)]
         for a in self._args:
             parts.append(repr(a))
         for k in self._kwargs:

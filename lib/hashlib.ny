@@ -22,7 +22,7 @@ algorithms_available = set(_hash_algorithms())
 class _Hash:
     def __init__(self, handle):
         self._h = handle
-        var info = _hash_info(handle)
+        info = _hash_info(handle)
         self.name = info[0]
         self.digest_size = info[1]
         self.block_size = info[2]
@@ -48,7 +48,7 @@ class _Hash:
         return "<" + self.name + " _hashlib.HASH object>"
 
 def _new(name, data=b"", digest_size=0, key=b""):
-    var h = _hash_new(name, _hd(data), digest_size, _hd(key))
+    h = _hash_new(name, _hd(data), digest_size, _hd(key))
     if h == None:
         raise ValueError("unsupported hash type " + str(name))
     return _Hash(h)
@@ -94,18 +94,18 @@ def shake_256(data=b"", **kwargs):
     return _new("shake_256", data)
 
 def blake2b(data=b"", digest_size=64, key=b"", **kwargs):
-    var h = _hash_new("blake2b", _hd(data), digest_size, _hd(key))
+    h = _hash_new("blake2b", _hd(data), digest_size, _hd(key))
     return _Hash(h)
 
 def blake2s(data=b"", digest_size=32, key=b"", **kwargs):
-    var h = _hash_new("blake2s", _hd(data), digest_size, _hd(key))
+    h = _hash_new("blake2s", _hd(data), digest_size, _hd(key))
     return _Hash(h)
 
 def pbkdf2_hmac(hash_name, password, salt, iterations, dklen=None):
     return _hash_pbkdf2(hash_name, _hd(password), _hd(salt), iterations, dklen)
 
 def _scrypt_bytes(v):
-    var b = _hd(v)
+    b = _hd(v)
     if not isinstance(b, (bytes, bytearray)):
         raise TypeError("a bytes-like object is required, not '" + type(v).__name__ + "'")
     return bytes(b)
@@ -119,22 +119,22 @@ def scrypt(password, *, salt=None, n=None, r=None, p=None, maxmem=0, dklen=64):
     """scrypt password-based key derivation function (round 85: RFC 7914,
     native - builtins/hashing.cpp - with OpenSSL's limits and CPython's
     messages)."""
-    var pw = _scrypt_bytes(password)
+    pw = _scrypt_bytes(password)
     if salt is None:
         raise TypeError("salt is required")
-    var s = _scrypt_bytes(salt)
-    var nn = _scrypt_uint(n, "n")
-    var rr = _scrypt_uint(r, "r")
-    var pp = _scrypt_uint(p, "p")
+    s = _scrypt_bytes(salt)
+    nn = _scrypt_uint(n, "n")
+    rr = _scrypt_uint(r, "r")
+    pp = _scrypt_uint(p, "p")
     return _hash_scrypt(pw, s, nn, rr, pp, maxmem, dklen)
 
 def file_digest(fileobj, digest):
-    var h = digest
+    h = digest
     if isinstance(digest, "str"):
         h = _new(digest)
     elif callable(digest):
         h = digest()
-    var chunk = fileobj.read(65536)
+    chunk = fileobj.read(65536)
     while len(chunk) > 0:
         if isinstance(chunk, "str"):
             chunk = chunk.encode()

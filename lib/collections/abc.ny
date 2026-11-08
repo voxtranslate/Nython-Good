@@ -63,15 +63,15 @@ __all__ = ["Awaitable", "Coroutine",
 ### ONE-TRICK PONIES ###
 
 def _check_methods(C, *methods):
-    var mro = _ny_mro(C)
-    var nss = []     # the namespaces along the MRO, read as far as needed
+    mro = _ny_mro(C)
+    nss = []     # the namespaces along the MRO, read as far as needed
     for method in methods:
-        var found = False
-        var i = 0
+        found = False
+        i = 0
         while i < len(mro):
             if i == len(nss):
                 nss.append(_ny_namespace(mro[i]))
-            var ns = nss[i]
+            ns = nss[i]
             i = i + 1
             if method in ns:
                 if ns[method] is None:
@@ -429,8 +429,8 @@ class _CallableGenericAlias(GenericAlias):
         if not (isinstance(args, tuple) and len(args) == 2):
             raise TypeError(
                 "Callable must be used as Callable[[arg, ...], result].")
-        var t_args = args[0]
-        var t_result = args[1]
+        t_args = args[0]
+        t_result = args[1]
         if isinstance(t_args, (tuple, list)):
             args = tuple(list(t_args) + [t_result])
         elif not _is_param_expr(t_args):
@@ -454,8 +454,8 @@ def _is_param_expr(obj):
         return True
     if isinstance(obj, list):
         return True
-    var t = type(obj)
-    var names = ("ParamSpec", "_ConcatenateGenericAlias")
+    t = type(obj)
+    names = ("ParamSpec", "_ConcatenateGenericAlias")
     return getattr(t, "__module__", "") == "typing" and getattr(t, "__name__", "") in names
 
 
@@ -575,7 +575,7 @@ class Set(Collection):
     def __or__(self, other):
         if not isinstance(other, Iterable):
             return NotImplemented
-        var chain = (e for s in (self, other) for e in s)
+        chain = (e for s in (self, other) for e in s)
         return self._from_iterable(chain)
 
     def __ror__(self, other):
@@ -622,13 +622,13 @@ class Set(Collection):
         freedom for __eq__ or __hash__.  We match the algorithm used
         by the built-in frozenset type.
         """
-        var MAX = sys.maxsize
-        var MASK = 2 * MAX + 1
-        var n = len(self)
-        var h = 1927868237 * (n + 1)
+        MAX = sys.maxsize
+        MASK = 2 * MAX + 1
+        n = len(self)
+        h = 1927868237 * (n + 1)
         h = h & MASK
         for x in self:
-            var hx = hash(x)
+            hx = hash(x)
             h = h ^ ((hx ^ (hx << 16) ^ 89869747) * 3644798167)
             h = h & MASK
         h = h ^ ((h >> 11) ^ (h >> 25))
@@ -676,8 +676,8 @@ class MutableSet(Set):
 
     def pop(self):
         """Return the popped value.  Raise KeyError if empty."""
-        var it = iter(self)
-        var value = None
+        it = iter(self)
+        value = None
         try:
             value = next(it)
         except StopIteration:
@@ -824,9 +824,9 @@ class ItemsView(MappingView, Set):
         return set(it)
 
     def __contains__(self, item):
-        var key = item[0]
-        var value = item[1]
-        var v = None
+        key = item[0]
+        value = item[1]
+        v = None
         try:
             v = self._mapping[key]
         except KeyError:
@@ -845,7 +845,7 @@ class ValuesView(MappingView, Collection):
 
     def __contains__(self, value):
         for key in self._mapping:
-            var v = self._mapping[key]
+            v = self._mapping[key]
             if v is value or v == value:
                 return True
         return False
@@ -894,7 +894,7 @@ class MutableMapping(Mapping):
         '''D.pop(k[,d]) -> v, remove specified key and return the corresponding value.
           If key is not found, d is returned if given, otherwise KeyError is raised.
         '''
-        var value = None
+        value = None
         try:
             value = self[key]
         except KeyError:
@@ -909,12 +909,12 @@ class MutableMapping(Mapping):
         '''D.popitem() -> (k, v), remove and return some (key, value) pair
            as a 2-tuple; but raise KeyError if D is empty.
         '''
-        var key = None
+        key = None
         try:
             key = next(iter(self))
         except StopIteration:
             raise KeyError()
-        var value = self[key]
+        value = self[key]
         del self[key]
         return (key, value)
 
@@ -976,10 +976,10 @@ class Sequence(Reversible, Collection):
         raise IndexError
 
     def __iter__(self):
-        var i = 0
+        i = 0
         try:
             while True:
-                var v = self[i]
+                v = self[i]
                 yield v
                 i = i + 1
         except IndexError:
@@ -1007,9 +1007,9 @@ class Sequence(Reversible, Collection):
         if stop is not None and stop < 0:
             stop = stop + len(self)
 
-        var i = start
+        i = start
         while stop is None or i < stop:
-            var v = None
+            v = None
             try:
                 v = self[i]
             except IndexError:
@@ -1078,10 +1078,10 @@ class MutableSequence(Sequence):
 
     def reverse(self):
         "S.reverse() -- reverse *IN PLACE*"
-        var n = len(self)
+        n = len(self)
         for i in range(n // 2):
-            var a = self[i]
-            var b = self[n - i - 1]
+            a = self[i]
+            b = self[n - i - 1]
             self[i] = b
             self[n - i - 1] = a
 
@@ -1096,7 +1096,7 @@ class MutableSequence(Sequence):
         '''S.pop([index]) -> item -- remove and return item at index (default last).
            Raise IndexError if list is empty or index is out of range.
         '''
-        var v = self[index]
+        v = self[index]
         del self[index]
         return v
 

@@ -89,7 +89,7 @@ Error.__module__ = "locale"
 
 
 def _load():
-    var g = globals()
+    g = globals()
     for pair in _sys_consts("locale"):
         g[pair[0]] = pair[1]
 
@@ -105,7 +105,7 @@ def setlocale(category, locale=None):
     try:
         return _sys_setlocale(category, locale)
     except ValueError as e:
-        var msg = _builtin_str(e)
+        msg = _builtin_str(e)
         if msg.startswith("\x01locale "):
             raise Error(msg[8:]) from None
         raise
@@ -137,7 +137,7 @@ if _sys_platform_posix():
 
     def getencoding():
         """Get the current locale encoding."""
-        var cs = _sys_nl_langinfo(CODESET)
+        cs = _sys_nl_langinfo(CODESET)
         return cs if cs else "utf-8"
 
     # (round 85) the C library's message catalogs, as _locale's: glibc's

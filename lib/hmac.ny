@@ -19,16 +19,16 @@ def _algo(digestmod):
 class HMAC:
     def __init__(self, key, msg=None, digestmod=None):
         self._algo = _algo(digestmod)
-        var probe = hashlib._new(self._algo)
+        probe = hashlib._new(self._algo)
         self.digest_size = probe.digest_size
         self.block_size = probe.block_size
         self.name = "hmac-" + probe.name
-        var k = bytes(key)
+        k = bytes(key)
         if len(k) > self.block_size:
             k = hashlib._new(self._algo, k).digest()
         k = k + bytes(self.block_size - len(k))
-        var ipad = bytearray(self.block_size)
-        var opad = bytearray(self.block_size)
+        ipad = bytearray(self.block_size)
+        opad = bytearray(self.block_size)
         for i in range(self.block_size):
             ipad[i] = k[i] ^ 0x36
             opad[i] = k[i] ^ 0x5C
@@ -41,13 +41,13 @@ class HMAC:
         self._inner.update(msg)
 
     def copy(self):
-        var c = HMAC(b"", None, self._algo)
+        c = HMAC(b"", None, self._algo)
         c._inner = self._inner.copy()
         c._outer = self._outer.copy()
         return c
 
     def digest(self):
-        var o = self._outer.copy()
+        o = self._outer.copy()
         o.update(self._inner.digest())
         return o.digest()
 

@@ -193,12 +193,12 @@ _filemode_table = (
 def filemode(mode):
     """Convert a file's mode to a string of the form '-rwxrwxrwx'."""
     mode = _mode_int(mode)
-    var perm = []
-    var first = True
+    perm = []
+    first = True
     for table in _filemode_table:
-        var found = False
+        found = False
         for entry in table:
-            var bit = entry[0]
+            bit = entry[0]
             if mode & bit == bit:
                 perm.append(entry[1])
                 found = True

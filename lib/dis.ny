@@ -236,10 +236,10 @@ class _NyVMCode:
         self.co_qualname = info["qualname"]
         self.co_filename = info["filename"]
         self.co_firstlineno = info["firstlineno"]
-        var fl = info["flags"]
-        var selfname = info.get("self")
+        fl = info["flags"]
+        selfname = info.get("self")
         pos, kwonly, star, pflags = _split_params(info["params"], selfname)
-        var posonly = info["posonly"]
+        posonly = info["posonly"]
         if posonly and selfname:
             posonly = posonly + 1
         self.co_argcount = len(pos)
@@ -248,10 +248,10 @@ class _NyVMCode:
         self.co_varnames = tuple(pos + kwonly + star)
         self.co_nlocals = len(self.co_varnames)
         self.co_names = tuple(info["names"])
-        var subs = [_NyVMCode(s) for s in info["subs"] if s is not None]
+        subs = [_NyVMCode(s) for s in info["subs"] if s is not None]
         self._ny_subs = subs
         self.co_consts = tuple([_const_value(c) for c in info["consts"]] + subs)
-        var cf = 0
+        cf = 0
         if not fl["module"] and not fl["class"] and self.co_name != "<module>":
             cf = 3 | pflags
             if "<locals>" in self.co_qualname:
@@ -266,11 +266,11 @@ class _NyVMCode:
         if cf:
             # a function's locals: its parameters, then the names its code
             # binds (CPython's co_varnames), not the compiler's own temporaries
-            var seen = set(self.co_varnames)
-            var extra = []
+            seen = set(self.co_varnames)
+            extra = []
             for ins in self._ny_code:
                 if ins[5] in ("STORE_NAME", "DEFINE_NAME") and 0 <= ins[2] < len(self.co_names):
-                    var nm = self.co_names[ins[2]]
+                    nm = self.co_names[ins[2]]
                     if nm not in seen and not _internal_name(nm):
                         seen.add(nm)
                         extra.append(nm)
@@ -295,10 +295,10 @@ class _NyVMCode:
 
     def co_lines(self):
         # (start, end, line) for each run of instructions on one line
-        var out = []
-        var start = 0
-        var cur = None
-        var i = 0
+        out = []
+        start = 0
+        cur = None
+        i = 0
         for ins in self._ny_code:
             ln = ins[3] if ins[3] > 0 else None
             if i == 0:
@@ -318,7 +318,7 @@ class _NyVMCode:
         return bytes.fromhex(self._ny_info.get("linetable", ""))
 
     def _ny_positions(self):
-        var ps = getattr(self, "_ny_pos_cache", None)
+        ps = getattr(self, "_ny_pos_cache", None)
         if ps is None:
             ps = [tuple(p) for p in _ny_lt_decode(self.co_linetable, self._ny_info.get("lt_first", self.co_firstlineno), 0)]
             if len(ps) != len(self._ny_code):
@@ -681,8 +681,8 @@ def _get_instructions_code(co, adaptive=False, line_offset=0):
         labels.add(t)
     out = []
     lastline = None
-    var offset = 0
-    var spans = co._ny_positions()   # round 88
+    offset = 0
+    spans = co._ny_positions()   # round 88
     for ins in co._ny_code:
         g = ins[5]
         if adaptive:

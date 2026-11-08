@@ -198,13 +198,13 @@ def stn(s, length, encoding, errors):
     """Convert a string to a null-terminated bytes object."""
     if s is None:
         raise ValueError("metadata cannot contain None")
-    var b = s.encode(encoding, errors if errors != "surrogateescape" else "strict")
+    b = s.encode(encoding, errors if errors != "surrogateescape" else "strict")
     return b[:length] + (length - len(b)) * NUL
 
 
 def nts(s, encoding, errors):
     """Convert a null-terminated bytes object to a string."""
-    var p = s.find(b"\x00")
+    p = s.find(b"\x00")
     if p != -1:
         s = s[:p]
     return bytes(s).decode(encoding, errors if errors != "surrogateescape" else "replace")
@@ -213,14 +213,14 @@ def nts(s, encoding, errors):
 def nti(s):
     """Convert a number field to a python number."""
     if s[0] in (0o200, 0o377):
-        var n = 0
+        n = 0
         for i in range(len(s) - 1):
             n = n << 8
             n = n + s[i + 1]
         if s[0] == 0o377:
             n = -(256 ** (len(s) - 1) - n)
         return n
-    var t = ""
+    t = ""
     try:
         t = nts(s, "ascii", "strict")
     except UnicodeDecodeError:
@@ -236,18 +236,18 @@ def nti(s):
 
 def itn(n, digits=8, format=DEFAULT_FORMAT):
     """Convert a python number to a number field."""
-    var original_n = n
+    original_n = n
     n = int(n)
     if 0 <= n < 8 ** (digits - 1):
         return ("%0*o" % (digits - 1, n)).encode("ascii") + NUL
     elif format == GNU_FORMAT and -256 ** (digits - 1) <= n < 256 ** (digits - 1):
-        var s = bytearray()
+        s = bytearray()
         if n >= 0:
             s.append(0o200)
         else:
             s.append(0o377)
             n = 256 ** digits + n
-        var tail = []
+        tail = []
         for i in range(digits - 1):
             tail.append(n & 0o377)
             n = n >> 8
@@ -261,14 +261,14 @@ def calc_chksums(buf):
     """Calculate the checksum for a member's header by summing up all
     characters except for the chksum field which is treated as if it was
     filled with spaces."""
-    var unsigned_chksum = 256
-    var signed_chksum = 256
+    unsigned_chksum = 256
+    signed_chksum = 256
     for i in range(148):
-        var c = buf[i]
+        c = buf[i]
         unsigned_chksum = unsigned_chksum + c
         signed_chksum = signed_chksum + (c - 256 if c > 127 else c)
     for i in range(156, 512):
-        var c = buf[i]
+        c = buf[i]
         unsigned_chksum = unsigned_chksum + c
         signed_chksum = signed_chksum + (c - 256 if c > 127 else c)
     return unsigned_chksum, signed_chksum
@@ -282,14 +282,14 @@ def copyfileobj(src, dst, length=None, exception=OSError, bufsize=None):
         return
     if length is None:
         while True:
-            var buf = src.read(bufsize)
+            buf = src.read(bufsize)
             if not buf:
                 break
             dst.write(buf)
         return
-    var left = length
+    left = length
     while left > 0:
-        var buf = src.read(min(bufsize, left))
+        buf = src.read(min(bufsize, left))
         if len(buf) == 0:
             raise exception("unexpected end of data")
         dst.write(buf)
@@ -297,22 +297,22 @@ def copyfileobj(src, dst, length=None, exception=OSError, bufsize=None):
 
 
 def _filemode(mode):
-    var kinds = [(0o140000, "s"), (0o120000, "l"), (0o100000, "-"), (0o060000, "b"), (0o040000, "d"),
+    kinds = [(0o140000, "s"), (0o120000, "l"), (0o100000, "-"), (0o060000, "b"), (0o040000, "d"),
                  (0o020000, "c"), (0o010000, "p")]
-    var k = "?"
+    k = "?"
     for pair in kinds:
         if (mode & 0o170000) == pair[0]:
             k = pair[1]
             break
-    var out = k
-    var triples = [(0o400, "r"), (0o200, "w"), (0o100, "x", 0o4000, "s", "S"), (0o40, "r"), (0o20, "w"),
+    out = k
+    triples = [(0o400, "r"), (0o200, "w"), (0o100, "x", 0o4000, "s", "S"), (0o40, "r"), (0o20, "w"),
                    (0o10, "x", 0o2000, "s", "S"), (0o4, "r"), (0o2, "w"), (0o1, "x", 0o1000, "t", "T")]
     for t in triples:
         if len(t) == 2:
             out = out + (t[1] if mode & t[0] else "-")
         else:
-            var x = mode & t[0]
-            var special = mode & t[2]
+            x = mode & t[0]
+            special = mode & t[2]
             if special:
                 out = out + (t[3] if x else t[4])
             else:
@@ -377,7 +377,7 @@ class ExFileObject(io.BufferedIOBase):
         if size <= 0:
             return b""
         self.fileobj.seek(self.offset + self.position)
-        var b = self.fileobj.read(size)
+        b = self.fileobj.read(size)
         if len(b) != size:
             raise ReadError("unexpected end of data")
         self.position = self.position + len(b)
@@ -387,25 +387,25 @@ class ExFileObject(io.BufferedIOBase):
         return self.read(size)
 
     def peek(self, size=1):
-        var pos = self.position
-        var b = self.read(max(size, 1))
+        pos = self.position
+        b = self.read(max(size, 1))
         self.position = pos
         return b
 
     def readinto(self, b):
-        var d = self.read(len(b))
+        d = self.read(len(b))
         b[0:len(d)] = d
         return len(d)
 
     def readline(self, size=-1):
-        var out = b""
+        out = b""
         while size is None or size < 0 or len(out) < size:
-            var want = 512 if (size is None or size < 0) else min(512, size - len(out))
-            var pos = self.position
-            var chunk = self.read(want)
+            want = 512 if (size is None or size < 0) else min(512, size - len(out))
+            pos = self.position
+            chunk = self.read(want)
             if not chunk:
                 break
-            var nl = chunk.find(b"\n")
+            nl = chunk.find(b"\n")
             if nl >= 0:
                 out = out + chunk[:nl + 1]
                 self.position = pos + nl + 1
@@ -414,9 +414,9 @@ class ExFileObject(io.BufferedIOBase):
         return out
 
     def readlines(self, hint=-1):
-        var lines = []
+        lines = []
         while True:
-            var l = self.readline()
+            l = self.readline()
             if not l:
                 break
             lines.append(l)
@@ -426,7 +426,7 @@ class ExFileObject(io.BufferedIOBase):
         return self
 
     def __next__(self):
-        var l = self.readline()
+        l = self.readline()
         if not l:
             raise StopIteration
         return l
@@ -491,8 +491,8 @@ class TarInfo:
     def replace(self, name=None, mtime=None, mode=None, linkname=None, uid=None, gid=None, uname=None,
                 gname=None, deep=True, **kw):
         """Return a deep copy of self with the given attributes replaced."""
-        var result = copy.deepcopy(self) if deep else copy.copy(self)
-        var given = {"name": name, "mtime": mtime, "mode": mode, "linkname": linkname, "uid": uid, "gid": gid,
+        result = copy.deepcopy(self) if deep else copy.copy(self)
+        given = {"name": name, "mtime": mtime, "mode": mode, "linkname": linkname, "uid": uid, "gid": gid,
                      "uname": uname, "gname": gname}
         for k in given:
             if given[k] is not None:
@@ -503,15 +503,15 @@ class TarInfo:
 
     def _replace_none(self, attrs):
         # (the filters set fields to None: _KEEP above stands for "unchanged")
-        var result = copy.copy(self)
+        result = copy.copy(self)
         for k in attrs:
             setattr(result, k, attrs[k])
         return result
 
     def get_info(self):
         """Return the TarInfo's attributes as a dictionary."""
-        var mode = None if self.mode is None else self.mode & 0o7777
-        var info = {"name": self.name, "mode": mode, "uid": self.uid, "gid": self.gid, "size": self.size,
+        mode = None if self.mode is None else self.mode & 0o7777
+        info = {"name": self.name, "mode": mode, "uid": self.uid, "gid": self.gid, "size": self.size,
                     "mtime": self.mtime, "chksum": self.chksum, "type": self.type, "linkname": self.linkname,
                     "uname": self.uname, "gname": self.gname, "devmajor": self.devmajor, "devminor": self.devminor}
         if info["type"] == DIRTYPE and not info["name"].endswith("/"):
@@ -520,7 +520,7 @@ class TarInfo:
 
     def tobuf(self, format=DEFAULT_FORMAT, encoding=ENCODING, errors="surrogateescape"):
         """Return a tar header as a string of 512 byte blocks."""
-        var info = self.get_info()
+        info = self.get_info()
         for name in info:
             if info[name] is None:
                 raise ValueError(name + " may not be None")
@@ -537,14 +537,14 @@ class TarInfo:
         if len(info["linkname"].encode(encoding)) > LENGTH_LINK:
             raise ValueError("linkname is too long")
         if len(info["name"].encode(encoding)) > LENGTH_NAME:
-            var pn = self._posix_split_name(info["name"], encoding, errors)
+            pn = self._posix_split_name(info["name"], encoding, errors)
             info["prefix"] = pn[0]
             info["name"] = pn[1]
         return TarInfo._create_header(info, USTAR_FORMAT, encoding, errors)
 
     def create_gnu_header(self, info, encoding, errors):
         info["magic"] = GNU_MAGIC
-        var buf = b""
+        buf = b""
         if len(info["linkname"].encode(encoding)) > LENGTH_LINK:
             buf = buf + TarInfo._create_gnu_long_header(info["linkname"], GNUTYPE_LONGLINK, encoding, errors)
         if len(info["name"].encode(encoding)) > LENGTH_NAME:
@@ -553,12 +553,12 @@ class TarInfo:
 
     def create_pax_header(self, info, encoding):
         info["magic"] = POSIX_MAGIC
-        var pax_headers = dict(self.pax_headers)
+        pax_headers = dict(self.pax_headers)
         for spec in (("name", "path", LENGTH_NAME), ("linkname", "linkpath", LENGTH_LINK),
                      ("uname", "uname", 32), ("gname", "gname", 32)):
-            var name = spec[0]
-            var hname = spec[1]
-            var length = spec[2]
+            name = spec[0]
+            hname = spec[1]
+            length = spec[2]
             if hname in pax_headers:
                 continue
             try:
@@ -569,12 +569,12 @@ class TarInfo:
             if len(info[name]) > length:
                 pax_headers[hname] = info[name]
         for spec in (("uid", 8), ("gid", 8), ("size", 12), ("mtime", 12)):
-            var name = spec[0]
-            var digits = spec[1]
-            var needs_pax = False
-            var val = info[name]
-            var val_is_float = isinstance(val, float)
-            var val_int = round(val) if val_is_float else val
+            name = spec[0]
+            digits = spec[1]
+            needs_pax = False
+            val = info[name]
+            val_is_float = isinstance(val, float)
+            val_int = round(val) if val_is_float else val
             if not 0 <= val_int < 8 ** (digits - 1):
                 info[name] = 0
                 needs_pax = True
@@ -583,7 +583,7 @@ class TarInfo:
                 needs_pax = True
             if needs_pax and name not in pax_headers:
                 pax_headers[name] = str(val)
-        var buf = b""
+        buf = b""
         if pax_headers:
             buf = TarInfo._create_pax_generic_header(pax_headers, XHDTYPE, encoding)
         return buf + TarInfo._create_header(info, USTAR_FORMAT, "ascii", "replace")
@@ -594,68 +594,68 @@ class TarInfo:
         return cls._create_pax_generic_header(pax_headers, XGLTYPE, "utf-8")
 
     def _posix_split_name(self, name, encoding, errors):
-        var components = name.split("/")
+        components = name.split("/")
         for i in range(1, len(components)):
-            var prefix = "/".join(components[:i])
-            var rest = "/".join(components[i:])
+            prefix = "/".join(components[:i])
+            rest = "/".join(components[i:])
             if len(prefix.encode(encoding)) <= LENGTH_PREFIX and len(rest.encode(encoding)) <= LENGTH_NAME:
                 return prefix, rest
         raise ValueError("name is too long")
 
     @staticmethod
     def _create_header(info, format, encoding, errors):
-        var filetype = info.get("type", REGTYPE)
+        filetype = info.get("type", REGTYPE)
         if filetype is None:
             raise ValueError("TarInfo.type must not be None")
-        var has_device_fields = info.get("type") in (CHRTYPE, BLKTYPE)
-        var devmajor = None
-        var devminor = None
+        has_device_fields = info.get("type") in (CHRTYPE, BLKTYPE)
+        devmajor = None
+        devminor = None
         if has_device_fields:
             devmajor = itn(info.get("devmajor", 0), 8, format)
             devminor = itn(info.get("devminor", 0), 8, format)
         else:
             devmajor = stn("", 8, encoding, errors)
             devminor = stn("", 8, encoding, errors)
-        var parts = [stn(info.get("name", ""), 100, encoding, errors), itn(info.get("mode", 0) & 0o7777, 8, format),
+        parts = [stn(info.get("name", ""), 100, encoding, errors), itn(info.get("mode", 0) & 0o7777, 8, format),
                      itn(info.get("uid", 0), 8, format), itn(info.get("gid", 0), 8, format),
                      itn(info.get("size", 0), 12, format), itn(info.get("mtime", 0), 12, format), b"        ",
                      filetype, stn(info.get("linkname", ""), 100, encoding, errors), info.get("magic", POSIX_MAGIC),
                      stn(info.get("uname", ""), 32, encoding, errors), stn(info.get("gname", ""), 32, encoding, errors),
                      devmajor, devminor, stn(info.get("prefix", ""), 155, encoding, errors)]
-        var buf = b"".join(parts)
+        buf = b"".join(parts)
         buf = buf + NUL * (BLOCKSIZE - len(buf))
-        var chksum = calc_chksums(buf)[0]
+        chksum = calc_chksums(buf)[0]
         return buf[:-364] + ("%06o" % chksum).encode("ascii") + NUL + buf[-357:]
 
     @staticmethod
     def _create_payload(payload):
-        var remainder = len(payload) % BLOCKSIZE
+        remainder = len(payload) % BLOCKSIZE
         if remainder > 0:
             payload = payload + (BLOCKSIZE - remainder) * NUL
         return payload
 
     @classmethod
     def _create_gnu_long_header(cls, name, type, encoding, errors):
-        var bname = name.encode(encoding) + NUL
-        var info = {"name": "././@LongLink", "type": type, "size": len(bname), "magic": GNU_MAGIC}
+        bname = name.encode(encoding) + NUL
+        info = {"name": "././@LongLink", "type": type, "size": len(bname), "magic": GNU_MAGIC}
         return cls._create_header(info, USTAR_FORMAT, encoding, errors) + cls._create_payload(bname)
 
     @classmethod
     def _create_pax_generic_header(cls, pax_headers, type, encoding):
-        var records = b""
+        records = b""
         for keyword in pax_headers:
-            var kb = keyword.encode("utf-8")
-            var vb = pax_headers[keyword].encode("utf-8")
-            var l = len(kb) + len(vb) + 3
-            var n = 0
-            var p = 0
+            kb = keyword.encode("utf-8")
+            vb = pax_headers[keyword].encode("utf-8")
+            l = len(kb) + len(vb) + 3
+            n = 0
+            p = 0
             while True:
                 n = l + len(str(p))
                 if n == p:
                     break
                 p = n
             records = records + str(p).encode("ascii") + b" " + kb + b"=" + vb + b"\n"
-        var info = {"name": "././@PaxHeader", "type": type, "size": len(records), "magic": POSIX_MAGIC}
+        info = {"name": "././@PaxHeader", "type": type, "size": len(records), "magic": POSIX_MAGIC}
         return cls._create_header(info, USTAR_FORMAT, "ascii", "replace") + cls._create_payload(records)
 
     @classmethod
@@ -667,10 +667,10 @@ class TarInfo:
             raise TruncatedHeaderError("truncated header")
         if buf.count(NUL) == BLOCKSIZE:
             raise EOFHeaderError("end of file header")
-        var chksum = nti(buf[148:156])
+        chksum = nti(buf[148:156])
         if chksum not in calc_chksums(buf):
             raise InvalidHeaderError("bad checksum")
-        var obj = cls()
+        obj = cls()
         obj.name = nts(buf[0:100], encoding, errors)
         obj.mode = nti(buf[100:108])
         obj.uid = nti(buf[108:116])
@@ -684,7 +684,7 @@ class TarInfo:
         obj.gname = nts(buf[297:329], encoding, errors)
         obj.devmajor = nti(buf[329:337])
         obj.devminor = nti(buf[337:345])
-        var prefix = nts(buf[345:500], encoding, errors)
+        prefix = nts(buf[345:500], encoding, errors)
         if obj.type == AREGTYPE and obj.name.endswith("/"):
             obj.type = DIRTYPE
         if obj.isdir():
@@ -696,8 +696,8 @@ class TarInfo:
     @classmethod
     def fromtarfile(cls, tarfile):
         """Return the next TarInfo object from TarFile object tarfile."""
-        var buf = tarfile.fileobj.read(BLOCKSIZE)
-        var obj = cls.frombuf(buf, tarfile.encoding, tarfile.errors)
+        buf = tarfile.fileobj.read(BLOCKSIZE)
+        obj = cls.frombuf(buf, tarfile.encoding, tarfile.errors)
         obj.offset = tarfile.fileobj.tell() - BLOCKSIZE
         return obj._proc_member(tarfile)
 
@@ -710,7 +710,7 @@ class TarInfo:
 
     def _proc_builtin(self, tarfile):
         self.offset_data = tarfile.fileobj.tell()
-        var offset = self.offset_data
+        offset = self.offset_data
         if self.isreg() or self.type not in SUPPORTED_TYPES:
             offset = offset + self._block(self.size)
         tarfile.offset = offset
@@ -720,8 +720,8 @@ class TarInfo:
         return self
 
     def _proc_gnulong(self, tarfile):
-        var buf = tarfile.fileobj.read(self._block(self.size))
-        var nxt = None
+        buf = tarfile.fileobj.read(self._block(self.size))
+        nxt = None
         try:
             nxt = self.fromtarfile(tarfile)
         except HeaderError as e:
@@ -736,32 +736,32 @@ class TarInfo:
         return nxt
 
     def _proc_pax(self, tarfile):
-        var buf = tarfile.fileobj.read(self._block(self.size))
-        var pax_headers = tarfile.pax_headers if self.type == XGLTYPE else dict(tarfile.pax_headers)
-        var pos = 0
-        var raw_headers = []
+        buf = tarfile.fileobj.read(self._block(self.size))
+        pax_headers = tarfile.pax_headers if self.type == XGLTYPE else dict(tarfile.pax_headers)
+        pos = 0
+        raw_headers = []
         while len(buf) > pos and buf[pos] != 0:
-            var match = _header_length_prefix_re.match(buf, pos)
+            match = _header_length_prefix_re.match(buf, pos)
             if not match:
                 raise InvalidHeaderError("invalid header")
-            var length = 0
+            length = 0
             try:
                 length = int(match.group(1))
             except ValueError:
                 raise InvalidHeaderError("invalid header") from None
             if length < 5 or pos + length > len(buf):
                 raise InvalidHeaderError("invalid header")
-            var end_off = match.start(1) + length - 1
-            var kv = buf[match.end(1) + 1:end_off]
-            var eq = kv.find(b"=")
+            end_off = match.start(1) + length - 1
+            kv = buf[match.end(1) + 1:end_off]
+            eq = kv.find(b"=")
             if eq <= 0 or buf[end_off] != 0x0A:
                 raise InvalidHeaderError("invalid header")
             raw_headers.append((kv[:eq], kv[eq + 1:]))
             pos = pos + length
         for kvp in raw_headers:
-            var keyword = bytes(kvp[0]).decode("utf-8", "replace")
+            keyword = bytes(kvp[0]).decode("utf-8", "replace")
             pax_headers[keyword] = bytes(kvp[1]).decode("utf-8", "replace")
-        var nxt = None
+        nxt = None
         try:
             nxt = self.fromtarfile(tarfile)
         except HeaderError as e:
@@ -770,7 +770,7 @@ class TarInfo:
             nxt._apply_pax_info(pax_headers, tarfile.encoding, tarfile.errors)
             nxt.offset = self.offset
             if "size" in pax_headers:
-                var offset = nxt.offset_data
+                offset = nxt.offset_data
                 if nxt.isreg() or nxt.type not in SUPPORTED_TYPES:
                     offset = offset + nxt._block(nxt.size)
                 tarfile.offset = offset
@@ -778,7 +778,7 @@ class TarInfo:
 
     def _apply_pax_info(self, pax_headers, encoding, errors):
         for keyword in pax_headers:
-            var value = pax_headers[keyword]
+            value = pax_headers[keyword]
             if keyword == "GNU.sparse.name":
                 self.path = value
             elif keyword == "GNU.sparse.size" or keyword == "GNU.sparse.realsize":
@@ -796,8 +796,8 @@ class TarInfo:
 
     def _block(self, count):
         """Round up a byte count by BLOCKSIZE and return it."""
-        var blocks = count // BLOCKSIZE
-        var remainder = count % BLOCKSIZE
+        blocks = count // BLOCKSIZE
+        remainder = count % BLOCKSIZE
         if remainder:
             blocks = blocks + 1
         return blocks * BLOCKSIZE
@@ -845,18 +845,18 @@ def _commonpath(a, b):
 
 
 def _get_filtered_attrs(member, dest_path, for_data=True):
-    var new_attrs = {}
-    var name = member.name
+    new_attrs = {}
+    name = member.name
     dest_path = _realpath(dest_path)
     if name.startswith("/") or name.startswith(os.sep):
         name = member.path.lstrip("/" + os.sep)
         new_attrs["name"] = name
     if os.path.isabs(name):
         raise AbsolutePathError(member)
-    var target_path = _realpath(os.path.join(dest_path, name))
+    target_path = _realpath(os.path.join(dest_path, name))
     if _commonpath(target_path, dest_path) != dest_path:
         raise OutsideDestinationError(member, target_path)
-    var mode = member.mode
+    mode = member.mode
     if mode is not None:
         mode = mode & 0o755
         if for_data:
@@ -897,14 +897,14 @@ def fully_trusted_filter(member, dest_path):
 
 
 def tar_filter(member, dest_path):
-    var new_attrs = _get_filtered_attrs(member, dest_path, False)
+    new_attrs = _get_filtered_attrs(member, dest_path, False)
     if new_attrs:
         return member._replace_none(new_attrs)
     return member
 
 
 def data_filter(member, dest_path):
-    var new_attrs = _get_filtered_attrs(member, dest_path, True)
+    new_attrs = _get_filtered_attrs(member, dest_path, True)
     if new_attrs:
         return member._replace_none(new_attrs)
     return member
@@ -925,7 +925,7 @@ class _Stream:
             self._extfileobj = False
         if comptype == "*":
             # detect: the first bytes tell
-            var head = fileobj.read(2) if hasattr(fileobj, "read") else b""
+            head = fileobj.read(2) if hasattr(fileobj, "read") else b""
             self._pending = head
             comptype = "gz" if head == b"\x1f\x8b" else "tar"
         else:
@@ -954,7 +954,7 @@ class _Stream:
 
     def _raw_read(self, n):
         if self._pending:
-            var take = self._pending[:n]
+            take = self._pending[:n]
             self._pending = self._pending[n:]
             if len(take) < n:
                 take = take + self.fileobj.read(n - len(take))
@@ -962,9 +962,9 @@ class _Stream:
         return self.fileobj.read(n)
 
     def _init_write_gz(self):
-        var ts = int(time.time())
-        var header = b"\x1f\x8b\x08\x08" + bytes([ts & 255, (ts >> 8) & 255, (ts >> 16) & 255, (ts >> 24) & 255]) + b"\x02\xff"
-        var nm = os.path.basename(self.name)
+        ts = int(time.time())
+        header = b"\x1f\x8b\x08\x08" + bytes([ts & 255, (ts >> 8) & 255, (ts >> 16) & 255, (ts >> 24) & 255]) + b"\x02\xff"
+        nm = os.path.basename(self.name)
         if nm.endswith(".gz"):
             nm = nm[:-3]
         self.fileobj.write(header + nm.encode("iso-8859-1", "replace") + NUL)
@@ -984,8 +984,8 @@ class _Stream:
         try:
             if self.mode == "w" and self.comptype != "tar":
                 self.fileobj.write(self.cmp.flush())
-                var c = self.crc & 0xffffffff
-                var p = self.pos & 0xffffffff
+                c = self.crc & 0xffffffff
+                p = self.pos & 0xffffffff
                 self.fileobj.write(bytes([c & 255, (c >> 8) & 255, (c >> 16) & 255, (c >> 24) & 255,
                                           p & 255, (p >> 8) & 255, (p >> 16) & 255, (p >> 24) & 255]))
         finally:
@@ -998,19 +998,19 @@ class _Stream:
             raise ReadError("not a gzip file")
         if self._raw_read(1) != b"\x08":
             raise CompressionError("unsupported compression method")
-        var flag = self._raw_read(1)[0]
+        flag = self._raw_read(1)[0]
         self._raw_read(6)
         if flag & 4:
-            var xl = self._raw_read(2)
+            xl = self._raw_read(2)
             self._raw_read(xl[0] + 256 * xl[1])
         if flag & 8:
             while True:
-                var s = self._raw_read(1)
+                s = self._raw_read(1)
                 if not s or s == NUL:
                     break
         if flag & 16:
             while True:
-                var s = self._raw_read(1)
+                s = self._raw_read(1)
                 if not s or s == NUL:
                     break
         if flag & 2:
@@ -1024,7 +1024,7 @@ class _Stream:
 
     def seek(self, pos=0):
         if pos - self.pos >= 0:
-            var blocks = (pos - self.pos) // self.bufsize
+            blocks = (pos - self.pos) // self.bufsize
             for i in range(blocks):
                 self.read(self.bufsize)
             self.read((pos - self.pos) % self.bufsize)
@@ -1033,7 +1033,7 @@ class _Stream:
         return self.pos
 
     def _read_some(self):
-        var raw = self._raw_read(self.bufsize)
+        raw = self._raw_read(self.bufsize)
         if self.comptype == "tar":
             return raw
         if not raw:
@@ -1044,16 +1044,16 @@ class _Stream:
             raise ReadError("invalid compressed data") from e
 
     def read(self, size):
-        var out = self.buf
+        out = self.buf
         while len(out) < size:
-            var more = self._read_some()
+            more = self._read_some()
             if not more:
                 if self.comptype == "gz" and self._dec is not None and not self._dec.eof:
                     pass
                 break
             out = out + more
         self.buf = out[size:]
-        var t = out[:size]
+        t = out[:size]
         self.pos = self.pos + len(t)
         return t
 
@@ -1076,7 +1076,7 @@ class TarFile:
     def __init__(self, name=None, mode="r", fileobj=None, format=None, tarinfo=None, dereference=None,
                  ignore_zeros=None, encoding=None, errors="surrogateescape", pax_headers=None, debug=None,
                  errorlevel=None, copybufsize=None, stream=False):
-        var modes = {"r": "rb", "a": "r+b", "w": "wb", "x": "xb"}
+        modes = {"r": "rb", "a": "r+b", "w": "wb", "x": "xb"}
         if mode not in modes:
             raise ValueError("mode must be 'r', 'a', 'w' or 'x'")
         self.mode = mode
@@ -1128,7 +1128,7 @@ class TarFile:
                 while True:
                     self.fileobj.seek(self.offset)
                     try:
-                        var ti = self.tarinfo.fromtarfile(self)
+                        ti = self.tarinfo.fromtarfile(self)
                         self.members.append(ti)
                     except EOFHeaderError:
                         self.fileobj.seek(self.offset)
@@ -1138,7 +1138,7 @@ class TarFile:
             if self.mode in ("a", "w", "x"):
                 self._loaded = True
                 if self.pax_headers:
-                    var buf = self.tarinfo.create_pax_global_header(dict(self.pax_headers))
+                    buf = self.tarinfo.create_pax_global_header(dict(self.pax_headers))
                     self.fileobj.write(buf)
                     self.offset = self.offset + len(buf)
         except Exception:
@@ -1156,9 +1156,9 @@ class TarFile:
         if not name and not fileobj:
             raise ValueError("nothing to open")
         if mode in ("r", "r:*"):
-            var error_msgs = []
+            error_msgs = []
             for comptype in ["gz", "bz2", "xz", "tar"]:
-                var saved_pos = None
+                saved_pos = None
                 if fileobj is not None:
                     saved_pos = fileobj.tell()
                 try:
@@ -1170,21 +1170,21 @@ class TarFile:
                     continue
             raise ReadError("file could not be opened successfully:\n" + "\n".join(error_msgs))
         elif ":" in mode:
-            var parts = mode.split(":", 1)
-            var filemode = parts[0] or "r"
-            var comptype = parts[1] or "tar"
+            parts = mode.split(":", 1)
+            filemode = parts[0] or "r"
+            comptype = parts[1] or "tar"
             if comptype not in cls.OPEN_METH:
                 raise CompressionError("unknown compression type " + repr(comptype))
             return cls._open_meth(comptype, name, filemode, fileobj, kwargs)
         elif "|" in mode:
-            var parts = mode.split("|", 1)
-            var filemode = parts[0] or "r"
-            var comptype = parts[1] or "tar"
+            parts = mode.split("|", 1)
+            filemode = parts[0] or "r"
+            comptype = parts[1] or "tar"
             if filemode not in ("r", "w"):
                 raise ValueError("mode must be 'r' or 'w'")
-            var compresslevel = kwargs.pop("compresslevel", 9)
-            var stream = _Stream(name, filemode, comptype, fileobj, bufsize, compresslevel)
-            var t = None
+            compresslevel = kwargs.pop("compresslevel", 9)
+            stream = _Stream(name, filemode, comptype, fileobj, bufsize, compresslevel)
+            t = None
             try:
                 t = cls(name, filemode, stream, **kwargs)
             except Exception:
@@ -1219,18 +1219,18 @@ class TarFile:
         if mode not in ("r", "w", "x"):
             raise ValueError("mode must be 'r', 'w' or 'x'")
         import gzip
-        var gz = None
+        gz = None
         try:
             gz = gzip.GzipFile(name, mode + "b", compresslevel, fileobj)
         except OSError as e:
             if fileobj is not None and mode == "r":
                 raise ReadError("not a gzip file") from e
             raise
-        var t = None
+        t = None
         try:
             if mode == "r":
                 # a gzip member must start here
-                var head = gz.peek(1)
+                head = gz.peek(1)
             t = cls.taropen(name, mode, gz, **kwargs)
         except (OSError, EOFError, zlib.error) as e:
             gz.close()
@@ -1262,7 +1262,7 @@ class TarFile:
             if self.mode in ("a", "w", "x"):
                 self.fileobj.write(NUL * (BLOCKSIZE * 2))
                 self.offset = self.offset + BLOCKSIZE * 2
-                var remainder = self.offset % RECORDSIZE
+                remainder = self.offset % RECORDSIZE
                 if remainder > 0:
                     self.fileobj.write(NUL * (RECORDSIZE - remainder))
         finally:
@@ -1271,7 +1271,7 @@ class TarFile:
 
     def getmember(self, name):
         """Return a TarInfo object for member 'name'."""
-        var tarinfo = self._getmember(name.rstrip("/"))
+        tarinfo = self._getmember(name.rstrip("/"))
         if tarinfo is None:
             raise KeyError("filename " + repr(name) + " not found")
         return tarinfo
@@ -1297,19 +1297,19 @@ class TarFile:
             arcname = name
         arcname = arcname.replace(os.sep, "/")
         arcname = arcname.lstrip("/")
-        var tarinfo = self.tarinfo()
+        tarinfo = self.tarinfo()
         tarinfo.tarfile = self
-        var statres = None
+        statres = None
         if fileobj is None:
             statres = os.stat(name) if self.dereference else os.lstat(name)
         else:
             statres = os.stat(name)
-        var linkname = ""
-        var stmd = statres.st_mode
-        var kind = stmd & 0o170000
-        var type = None
+        linkname = ""
+        stmd = statres.st_mode
+        kind = stmd & 0o170000
+        type = None
         if kind == 0o100000:
-            var inode = (statres.st_ino, statres.st_dev)
+            inode = (statres.st_ino, statres.st_dev)
             if not self.dereference and statres.st_nlink > 1 and inode in self.inodes and arcname != self.inodes[inode]:
                 type = LNKTYPE
                 linkname = self.inodes[inode]
@@ -1389,7 +1389,7 @@ class TarFile:
             arcname = name
         if self.name is not None and os.path.abspath(name) == self.name:
             return
-        var tarinfo = self.gettarinfo(name, arcname)
+        tarinfo = self.gettarinfo(name, arcname)
         if tarinfo is None:
             return
         if filter is not None:
@@ -1412,13 +1412,13 @@ class TarFile:
         given, tarinfo.size bytes are read from it and added."""
         self._check("awx")
         tarinfo = copy.copy(tarinfo)
-        var buf = tarinfo.tobuf(self.format, self.encoding, self.errors)
+        buf = tarinfo.tobuf(self.format, self.encoding, self.errors)
         self.fileobj.write(buf)
         self.offset = self.offset + len(buf)
         if fileobj is not None:
             copyfileobj(fileobj, self.fileobj, tarinfo.size, OSError, self.copybufsize)
-            var blocks = tarinfo.size // BLOCKSIZE
-            var remainder = tarinfo.size % BLOCKSIZE
+            blocks = tarinfo.size // BLOCKSIZE
+            remainder = tarinfo.size % BLOCKSIZE
             if remainder > 0:
                 self.fileobj.write(NUL * (BLOCKSIZE - remainder))
                 blocks = blocks + 1
@@ -1445,12 +1445,12 @@ class TarFile:
         """Extract all members from the archive to the current working
         directory and set owner, modification time and permissions on
         directories afterwards."""
-        var directories = []
-        var filter_function = self._get_filter_function(filter)
+        directories = []
+        filter_function = self._get_filter_function(filter)
         if members is None:
             members = self
         for member in members:
-            var tarinfo = self._get_extract_tarinfo(member, filter_function, path)
+            tarinfo = self._get_extract_tarinfo(member, filter_function, path)
             if tarinfo is None:
                 continue
             if tarinfo.isdir():
@@ -1458,7 +1458,7 @@ class TarFile:
             self._extract_one(tarinfo, path, not tarinfo.isdir(), numeric_owner)
         directories.sort(key=lambda a: a.name, reverse=True)
         for tarinfo in directories:
-            var dirpath = os.path.join(path, tarinfo.name)
+            dirpath = os.path.join(path, tarinfo.name)
             try:
                 self.utime(tarinfo, dirpath)
                 self.chmod(tarinfo, dirpath)
@@ -1468,14 +1468,14 @@ class TarFile:
     def extract(self, member, path="", set_attrs=True, numeric_owner=False, filter=None):
         """Extract a member from the archive to the current working
         directory, using its full name."""
-        var filter_function = self._get_filter_function(filter)
-        var tarinfo = self._get_extract_tarinfo(member, filter_function, path)
+        filter_function = self._get_filter_function(filter)
+        tarinfo = self._get_extract_tarinfo(member, filter_function, path)
         if tarinfo is not None:
             self._extract_one(tarinfo, path, set_attrs, numeric_owner)
 
     def _get_extract_tarinfo(self, member, filter_function, path):
-        var unfiltered = self.getmember(member) if isinstance(member, str) else member
-        var filtered = None
+        unfiltered = self.getmember(member) if isinstance(member, str) else member
+        filtered = None
         try:
             filtered = filter_function(unfiltered, path)
         except (OSError, FilterError) as e:
@@ -1511,7 +1511,7 @@ class TarFile:
     def extractfile(self, member):
         """Extract a member from the archive as a file object."""
         self._check("r")
-        var tarinfo = self.getmember(member) if isinstance(member, str) else member
+        tarinfo = self.getmember(member) if isinstance(member, str) else member
         if tarinfo.isreg() or tarinfo.type not in SUPPORTED_TYPES:
             return self.fileobject(self, tarinfo)
         elif tarinfo.islnk() or tarinfo.issym():
@@ -1523,7 +1523,7 @@ class TarFile:
     def _extract_member(self, tarinfo, targetpath, set_attrs=True, numeric_owner=False):
         targetpath = targetpath.rstrip("/")
         targetpath = targetpath.replace("/", os.sep)
-        var upperdirs = os.path.dirname(targetpath)
+        upperdirs = os.path.dirname(targetpath)
         if upperdirs and not os.path.exists(upperdirs):
             os.makedirs(upperdirs)
         if tarinfo.islnk() or tarinfo.issym():
@@ -1561,7 +1561,7 @@ class TarFile:
                 raise
 
     def makefile(self, tarinfo, targetpath):
-        var source = self.fileobj
+        source = self.fileobj
         source.seek(tarinfo.offset_data)
         with _builtin_open(targetpath, "wb") as target:
             copyfileobj(source, target, tarinfo.size, ReadError, self.copybufsize)
@@ -1579,7 +1579,7 @@ class TarFile:
     def makedev(self, tarinfo, targetpath):
         if not hasattr(os, "mknod") or not hasattr(os, "makedev"):
             raise ExtractError("special devices not supported by system")
-        var mode = tarinfo.mode
+        mode = tarinfo.mode
         if mode is None:
             mode = 0o600
         if tarinfo.isblk():
@@ -1613,8 +1613,8 @@ class TarFile:
         """
         if hasattr(os, "geteuid") and os.geteuid() == 0:
             # We have to be root to do so.
-            var g = tarinfo.gid
-            var u = tarinfo.uid
+            g = tarinfo.gid
+            u = tarinfo.uid
             if not numeric_owner:
                 try:
                     if grp and tarinfo.gname:
@@ -1649,7 +1649,7 @@ class TarFile:
             raise ExtractError("could not change mode") from e
 
     def utime(self, tarinfo, targetpath):
-        var mtime = tarinfo.mtime
+        mtime = tarinfo.mtime
         if mtime is None:
             return
         try:
@@ -1664,7 +1664,7 @@ class TarFile:
         available."""
         self._check("ra")
         if self.firstmember is not None:
-            var m = self.firstmember
+            m = self.firstmember
             self.firstmember = None
             return m
         if self.offset != self.fileobj.tell():
@@ -1673,7 +1673,7 @@ class TarFile:
             self.fileobj.seek(self.offset - 1)
             if not self.fileobj.read(1):
                 raise ReadError("unexpected end of data")
-        var tarinfo = None
+        tarinfo = None
         while True:
             try:
                 tarinfo = self.tarinfo.fromtarfile(self)
@@ -1705,11 +1705,11 @@ class TarFile:
         return tarinfo
 
     def _getmember(self, name, tarinfo=None, normalize=False):
-        var members = self.getmembers()
-        var skipping = False
+        members = self.getmembers()
+        skipping = False
         if tarinfo is not None:
             try:
-                var index = members.index(tarinfo)
+                index = members.index(tarinfo)
             except ValueError:
                 skipping = False
             else:
@@ -1717,10 +1717,10 @@ class TarFile:
                 members = members[:index]
         if normalize:
             name = os.path.normpath(name)
-        var i = len(members) - 1
+        i = len(members) - 1
         while i >= 0:
-            var member = members[i]
-            var member_name = os.path.normpath(member.name) if normalize else member.name
+            member = members[i]
+            member_name = os.path.normpath(member.name) if normalize else member.name
             if name == member_name:
                 return member
             i = i - 1
@@ -1741,15 +1741,15 @@ class TarFile:
             raise OSError("bad operation for mode " + repr(self.mode))
 
     def _find_link_target(self, tarinfo):
-        var linkname = None
-        var limit = None
+        linkname = None
+        limit = None
         if tarinfo.issym():
             linkname = "/".join([p for p in [os.path.dirname(tarinfo.name), tarinfo.linkname] if p])
             limit = None
         else:
             linkname = tarinfo.linkname
             limit = tarinfo
-        var member = self._getmember(linkname, limit, True)
+        member = self._getmember(linkname, limit, True)
         if member is None:
             raise KeyError("linkname " + repr(linkname) + " not found")
         return member
@@ -1787,8 +1787,8 @@ class _TarIter:
         return self
 
     def __next__(self):
-        var tf = self._tf
-        var tarinfo = None
+        tf = self._tf
+        tarinfo = None
         if self._i == 0 and tf.firstmember is not None:
             tarinfo = tf.next()
         elif self._i < len(tf.members):
@@ -1808,9 +1808,9 @@ def is_tarfile(name):
     """Return True if name points to a tar archive that we are able to
     handle, else return False."""
     try:
-        var t = None
+        t = None
         if hasattr(name, "read"):
-            var pos = name.tell()
+            pos = name.tell()
             t = open(fileobj=name)
             name.seek(pos)
         else:
@@ -1828,23 +1828,23 @@ open = TarFile.open
 def main(args=None):
     import sys
     import argparse
-    var description = "A simple command-line interface for tarfile module."
-    var parser = argparse.ArgumentParser(description=description)
+    description = "A simple command-line interface for tarfile module."
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("-v", "--verbose", action="store_true", default=False, help="Verbose output")
     parser.add_argument("--filter", metavar="<filtername>", choices=["fully_trusted", "tar", "data"],
                         help="Filter for extraction")
-    var group = parser.add_mutually_exclusive_group(required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("-l", "--list", metavar="<tarfile>", help="Show listing of a tarfile")
     group.add_argument("-e", "--extract", nargs="+", metavar=("<tarfile>", "<output_dir>"),
                        help="Extract tarfile into target dir")
     group.add_argument("-c", "--create", nargs="+", metavar=("<name>", "<file>"),
                        help="Create tarfile from sources")
     group.add_argument("-t", "--test", metavar="<tarfile>", help="Test if a tarfile is valid")
-    var a = parser.parse_args(args)
+    a = parser.parse_args(args)
     if a.filter and a.extract is None:
         parser.exit(1, "--filter is only valid for extraction\n")
     if a.test is not None:
-        var src = a.test
+        src = a.test
         if is_tarfile(src):
             with open(src, "r") as tar:
                 tar.getmembers()
@@ -1854,15 +1854,15 @@ def main(args=None):
         else:
             parser.exit(1, repr(src) + " is not a tar archive.\n")
     elif a.list is not None:
-        var src = a.list
+        src = a.list
         if is_tarfile(src):
             with TarFile.open(src, "r:*") as tf:
                 tf.list(verbose=a.verbose)
         else:
             parser.exit(1, repr(src) + " is not a tar archive.\n")
     elif a.extract is not None:
-        var src = a.extract[0]
-        var curdir = "."
+        src = a.extract[0]
+        curdir = "."
         if len(a.extract) == 2:
             curdir = a.extract[1]
         elif len(a.extract) != 1:
@@ -1871,16 +1871,16 @@ def main(args=None):
             with TarFile.open(src, "r:*") as tf:
                 tf.extractall(path=curdir, filter=a.filter)
             if a.verbose:
-                var msg = repr(src) + " file is extracted" if curdir == "." else repr(src) + " file is extracted into " + repr(curdir) + " directory."
+                msg = repr(src) + " file is extracted" if curdir == "." else repr(src) + " file is extracted into " + repr(curdir) + " directory."
                 print(msg)
         else:
             parser.exit(1, repr(src) + " is not a tar archive.\n")
     elif a.create is not None:
-        var tar_name = a.create.pop(0)
-        var ext = os.path.splitext(tar_name)[1]
-        var compressions = {".gz": "gz", ".tgz": "gz"}
-        var tar_mode = "w:" + compressions[ext] if ext in compressions else "w"
-        var tar_files = a.create
+        tar_name = a.create.pop(0)
+        ext = os.path.splitext(tar_name)[1]
+        compressions = {".gz": "gz", ".tgz": "gz"}
+        tar_mode = "w:" + compressions[ext] if ext in compressions else "w"
+        tar_files = a.create
         with TarFile.open(tar_name, tar_mode) as tf:
             for file_name in tar_files:
                 tf.add(file_name)

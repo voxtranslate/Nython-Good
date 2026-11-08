@@ -34,14 +34,14 @@ def bisect_right(a, x, lo=0, hi=None, key=None):
         hi = len(a)
     if key is None:
         while lo < hi:
-            var mid = (lo + hi) // 2
+            mid = (lo + hi) // 2
             if x < a[mid]:
                 hi = mid
             else:
                 lo = mid + 1
     else:
         while lo < hi:
-            var mid2 = (lo + hi) // 2
+            mid2 = (lo + hi) // 2
             if x < key(a[mid2]):
                 hi = mid2
             else:
@@ -67,14 +67,14 @@ def bisect_left(a, x, lo=0, hi=None, key=None):
         hi = len(a)
     if key is None:
         while lo < hi:
-            var mid = (lo + hi) // 2
+            mid = (lo + hi) // 2
             if a[mid] < x:
                 lo = mid + 1
             else:
                 hi = mid
     else:
         while lo < hi:
-            var mid2 = (lo + hi) // 2
+            mid2 = (lo + hi) // 2
             if key(a[mid2]) < x:
                 lo = mid2 + 1
             else:

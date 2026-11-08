@@ -76,14 +76,14 @@ _WORKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_procworker.
 
 # ── the transport ────────────────────────────────────────────────────────────
 def _qualname(obj):
-    var q = getattr(obj, "__qualname__", None)
+    q = getattr(obj, "__qualname__", None)
     if q is None:
         q = getattr(obj, "__name__", None)
     return q
 
 
 def _module_of(obj):
-    var m = getattr(obj, "__module__", None)
+    m = getattr(obj, "__module__", None)
     if m is None:
         m = "builtins"
     return m
@@ -115,7 +115,7 @@ atexit.register(_python_exit)
 
 
 def _main_path():
-    var argv = getattr(sys, "argv", None)
+    argv = getattr(sys, "argv", None)
     if argv and argv[0] and argv[0] not in ("-c", "-m", "-") and os.path.isfile(argv[0]):
         return os.path.abspath(argv[0])
     return ""
@@ -129,13 +129,13 @@ class _Worker:
         self.calls = 0
 
     def start_process(self):
-        var ex = self.executor
+        ex = self.executor
         self.proc = subprocess.Popen([sys.executable, _WORKER, _main_path()],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.calls = 0
         if ex._initializer is not None:
             self.send(("init", ex._initializer, tuple(ex._initargs)))
-            var r = self.receive()
+            r = self.receive()
             if r is None or r[0] == "initerr":
                 raise BrokenProcessPool("A child process terminated abruptly, the process pool is not usable anymore")
 
@@ -146,7 +146,7 @@ class _Worker:
     def receive(self):
         # the next reply; other lines the worker printed go to our stdout
         while True:
-            var line = self.proc.stdout.readline()
+            line = self.proc.stdout.readline()
             if not line:
                 return None
             if line.startswith(_MARK):
@@ -167,7 +167,7 @@ class _Worker:
             self.proc = None
 
     def run(self):
-        var ex = self.executor
+        ex = self.executor
         try:
             self.start_process()
         except BaseException as e:
@@ -176,20 +176,20 @@ class _Worker:
             self.stop()
             return
         while True:
-            var item = ex._queue.get(block=True)
+            item = ex._queue.get(block=True)
             if item is None:
                 ex._queue.put(None)
                 break
-            var f = item[0]
+            f = item[0]
             if not f.set_running_or_notify_cancel():
                 continue
-            var msg = None
+            msg = None
             try:
                 msg = _pack(("call", item[1], tuple(item[2]), dict(item[3]), item[4]))
             except BaseException as e:
                 f.set_exception(e)
                 continue
-            var r = None
+            r = None
             try:
                 self.proc.stdin.write(msg + "\n")
                 self.proc.stdin.flush()
@@ -197,7 +197,7 @@ class _Worker:
             except OSError:
                 r = None
             if r is None:
-                var err = BrokenProcessPool("A process in the process pool was terminated abruptly "
+                err = BrokenProcessPool("A process in the process pool was terminated abruptly "
                                             "while the future was running or pending.")
                 f.set_exception(err)
                 ex._set_broken("A child process terminated abruptly, the process pool is not usable anymore")
@@ -207,7 +207,7 @@ class _Worker:
                 if r[0] == "ok":
                     f.set_result(r[1])
                 else:
-                    var exc = r[1]
+                    exc = r[1]
                     exc.__cause__ = _RemoteTraceback('\n"""\n' + r[2] + '"""')
                     f.set_exception(exc)
             except BaseException as e:
@@ -259,7 +259,7 @@ class ProcessPoolExecutor(_base.Executor):
         # every future still waiting fails
         while True:
             try:
-                var item = self._queue.get_nowait()
+                item = self._queue.get_nowait()
             except queue.Empty:
                 break
             if item is None:
@@ -272,8 +272,8 @@ class ProcessPoolExecutor(_base.Executor):
         if self._idle.acquire(timeout=0):
             return
         if len(self._threads) < self._max_workers:
-            var w = _Worker(self)
-            var t = threading.Thread(target=w.run, name="ProcessPoolExecutor-worker-" + str(len(self._threads)),
+            w = _Worker(self)
+            t = threading.Thread(target=w.run, name="ProcessPoolExecutor-worker-" + str(len(self._threads)),
                                      daemon=True)
             t.start()
             self._threads.append(t)
@@ -289,7 +289,7 @@ class ProcessPoolExecutor(_base.Executor):
                 raise RuntimeError('cannot schedule new futures after shutdown')
             if _global_shutdown:
                 raise RuntimeError('cannot schedule new futures after interpreter shutdown')
-            var f = _base.Future()
+            f = _base.Future()
             self._queue.put((f, fn, args, kwargs, chunk))
             self._adjust_process_count()
             return f
@@ -300,10 +300,10 @@ class ProcessPoolExecutor(_base.Executor):
         if chunksize == 1:
             return super().map(fn, *iterables, timeout=timeout)
         # chunks of argument tuples, each run by one worker in one call
-        var it = zip(*iterables)
-        var fs = []
+        it = zip(*iterables)
+        fs = []
         while True:
-            var chunk = []
+            chunk = []
             for args in it:
                 chunk.append(args)
                 if len(chunk) == chunksize:
@@ -313,7 +313,7 @@ class ProcessPoolExecutor(_base.Executor):
             fs.append(self._submit(fn, (chunk,), {}, True))
             if len(chunk) < chunksize:
                 break
-        var end_time = None
+        end_time = None
         if timeout is not None:
             end_time = timeout + _base.time.monotonic()
 
@@ -321,7 +321,7 @@ class ProcessPoolExecutor(_base.Executor):
             try:
                 fs.reverse()
                 while fs:
-                    var part = None
+                    part = None
                     if end_time is None:
                         part = _base._result_or_cancel(fs.pop())
                     else:
@@ -339,7 +339,7 @@ class ProcessPoolExecutor(_base.Executor):
         if cancel_futures:
             while True:
                 try:
-                    var item = self._queue.get_nowait()
+                    item = self._queue.get_nowait()
                 except queue.Empty:
                     break
                 if item is not None:

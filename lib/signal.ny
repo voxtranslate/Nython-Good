@@ -112,7 +112,7 @@ def pause():
     _sig_pause()
 
 def setitimer(which, seconds, interval=0.0):
-    var r = None
+    r = None
     try:
         r = _sig_setitimer(which, seconds, interval)
     except OSError as e:
@@ -120,7 +120,7 @@ def setitimer(which, seconds, interval=0.0):
     return (r[0], r[1])
 
 def getitimer(which):
-    var r = None
+    r = None
     try:
         r = _sig_getitimer(which)
     except OSError as e:
@@ -177,7 +177,7 @@ def _sigint(v):
 
 if _sys_platform_posix():
     def _load_more():
-        var g = globals()
+        g = globals()
         for pair in _ny_os_call("signal_constants"):
             g[pair[0]] = pair[1]
     _load_more()
@@ -196,7 +196,7 @@ if _sys_platform_posix():
         # (Nython iterates an int as a range: not here)
         if isinstance(s, (int, float)) or not hasattr(type(s), "__iter__"):
             raise TypeError("'" + type(s).__name__ + "' object is not iterable")
-        var out = []
+        out = []
         try:
             for x in s:
                 out.append(_sigint(x))
@@ -206,8 +206,8 @@ if _sys_platform_posix():
 
     def _to_signals(nums):
         # CPython's _int_to_enum: Signals members where there is one
-        var sig_enum = _make_enums()["Signals"]
-        var out = set()
+        sig_enum = _make_enums()["Signals"]
+        out = set()
         for n in nums:
             try:
                 out.add(sig_enum(n))
@@ -240,7 +240,7 @@ if _sys_platform_posix():
                 raise TypeError("an integer or float is required, not " + type(timeout).__name__)
             if timeout < 0:
                 raise ValueError("timeout must be non-negative")
-            var r = _ny_os_call("sigtimedwait", _sigset(sigset, "sigset"), float(timeout))
+            r = _ny_os_call("sigtimedwait", _sigset(sigset, "sigset"), float(timeout))
             if r is None:
                 return None
             return struct_siginfo(tuple(r))
@@ -258,12 +258,12 @@ def _make_enums():
     if _enums:
         return _enums
     import enum
-    var g = globals()
-    var sigs = {}
-    var hand = {}
-    var masks = {}
+    g = globals()
+    sigs = {}
+    hand = {}
+    masks = {}
     for n in list(g):
-        var v = g[n]
+        v = g[n]
         if not isinstance(v, int) or isinstance(v, bool):
             continue
         if n.isupper() and ((n.startswith("SIG") and not n.startswith("SIG_")) or n.startswith("CTRL_")):
@@ -286,7 +286,7 @@ def __getattr__(name):
     raise AttributeError("module 'signal' has no attribute '" + name + "'")
 
 def __dir__():
-    var names = list(globals())
+    names = list(globals())
     names.extend(["Signals", "Handlers"])
     if _sys_platform_posix():
         names.append("Sigmasks")

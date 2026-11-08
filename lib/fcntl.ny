@@ -35,7 +35,7 @@ if not _sys_platform_posix():
 
 
 def _load():
-    var g = globals()
+    g = globals()
     for pair in _sys_consts("fcntl"):
         g[pair[0]] = pair[1]
 
@@ -47,7 +47,7 @@ del _load
 def _fd(fd):
     # PyObject_AsFileDescriptor
     if not isinstance(fd, int):
-        var meth = getattr(fd, "fileno", None)
+        meth = getattr(fd, "fileno", None)
         if meth is None:
             raise TypeError("argument must be an int, or have a fileno() method.")
         fd = meth()
@@ -97,7 +97,7 @@ def ioctl(fd, request, arg=_NOARG, mutate_flag=True, /):
     if isinstance(arg, str):
         arg = arg.encode()
     if isinstance(arg, bytearray) and mutate_flag:
-        var r = _sys_ioctl(fd, _int_arg(request), bytes(arg))
+        r = _sys_ioctl(fd, _int_arg(request), bytes(arg))
         arg[:] = r[1]
         return r[0]
     if isinstance(arg, (bytes, bytearray)):

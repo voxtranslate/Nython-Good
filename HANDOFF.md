@@ -5,6 +5,7 @@ this file describes it **as it actually is**, including the traps.
 
 Last updated: round 86, part G — **§0z** (CPython's audit events (PEP 578) raised where CPython raises them, with its names and arguments, on both engines and in the library - a table generated from CPython's docs and probes (tools/audit_events.json), the prelude-caller rule for engine audit points, events from natives behind the VM's bridge; lib/nyaudit.ny audit policies, `--audit-policy` / `--audit-log`; vm_audit121)
 Round 88, part P — **§0z12** (fine-grained error locations (PEP 657) and code positions (PEP 626) on both engines: spans in the nodes at no size, CPython 3.12's co_linetable per VM code object, the interpreter's failing node noted by an unwinding-only guard; CPython's marker lines from the engines' printer, lib/traceback, unittest, logging, doctest; co_positions/co_lines/f_lasti/tb_lasti, dis and inspect positions, -X no_debug_ranges; absolute `__file__`; the footer at the program's frame; Nython's operand-annotated tracebacks (-X ny_tb_values); vm_audit131)
+Round 88, part O — **§0z11** (Python's syntax errors exactly as CPython 3.12 raises them: its front end ported to C++ - tokenizer, the PEG parser pegen generates with its invalid_* rules, symtable.c, compile.c's checks - checked first for Python-language source on both engines, CPython's class, message, positions and printed form, Nython-language errors common to both languages with CPython's message; codeop as CPython's; a least-cost repair engine after Diekmann & Tratt 2020 (CPCT+) over the PEG parser, ranked by a token-kind bigram model and CPython's own diagnosis, several errors without cascades: SyntaxError.ny_repairs, nython --explain-syntax, nylsp quick fixes, the IDE's Problems view; vm_audit130)
 Round 88, part N — **§0z10** (dict keys are objects on both engines: a dict keeps the key object first stored for an entry where its canonical text loses it - True, 2.0, -0.0, builtin subclasses' instances, objects another stands for, tuples/frozensets holding one - at no cost to str/int keys; CPython's choice of object in set and dict-view intersections; s |= t & co. and d |= x in place; "dictionary keys changed during iteration"; builtin subclasses in Python-language source (L(2), 1 + S(), abs/ord/comparison messages, "s" % [1], max/list of an int subclass with __getitem__); `tools/difftest.py --stateful` - state-machine differential testing of mappings over ==/hash equivalence classes, after Claessen & Hughes 2000 and Hughes 2016; vm_audit129)
 Round 87 (main session) — **§0z9** (the merge of parts K, L and M and its verification on Linux and under Wine; errno's socket names take the Windows Sockets codes on Windows, as CPython's, so a socket error's errno equals errno.EADDRINUSE & co there and asyncore imports; vm_audit127 run under Wine)
 Round 87, part M — **§0z8** (Windows' own modules - msvcrt, winreg, winsound, _winapi over src/builtins/nywin.cpp; virtual environments: `nython -m venv`, pyvenv.cfg found at startup (src/NySite.cpp), site-packages on the search path, site for .pth files; ensurepip; nypip, an installer (`nython -m pip`): wheels, PEP 517 sdists, --find-links, PEP 503/691 indexes over HTTPS, requirement files, PEP 440/508 by a vendored packaging, importlib.metadata; a PubGrub resolver that explains unsatisfiable requirements in pub's words; `nython.lock` for several platforms and `sync`; VM tuple ordering, bound-method members, `-m pkg`'s __package__; vm_audit128)
@@ -951,6 +952,197 @@ VM - so the program runs unchanged and at full speed with the option off.
   `f_globals` views on either engine (`isInternalKey`; as at e1a8f8d):
   unittest's `'__unittest' in f_globals` is backed by its `__name__`.
 - pdb's `where` prints no marker lines (CPython 3.12's does not either).
+
+## 0z11. Round 88, part O — Python's syntax errors exactly as CPython 3.12 raises them, and a least-cost repair engine (vm_audit130)
+
+**What there is now.** Python-language source (.py, `# nython: python`,
+what compile()/exec()/eval() compile from such a file, ast.parse,
+compile(..., "single"), codeop/code) is checked first by **CPython 3.12.3's
+own front end ported to C++**, so a program is rejected exactly where
+CPython rejects it, with CPython's class (SyntaxError / IndentationError /
+TabError), msg, filename, lineno, offset, end_lineno, end_offset, text and
+args, and printed as CPython prints an uncaught one. Every program CPython
+accepts is accepted (Nython's own parser then reads it, as before).
+
+- `tools/gen_pyfront.py /path/to/Python-3.12.x` writes `src/pyfront/ast.h`,
+  `ast_ctors.inc`, `token.inc` and `parser.inc` - Parser/parser.c, what
+  pegen generates from Grammar/python.gram (first pass, then the second
+  pass with the invalid_* rules), made C++ mechanically (PegAny stands for
+  C's implicit `void*` conversions). The rest is ported by hand:
+  `tokenizer.inc` (string mode, PEP 701 f-string modes), `pegen.inc`,
+  `pegen_errors.inc`, `action_helpers.inc`, `string_parser.inc`,
+  `symtable.inc` (all of symtable.c), `future.inc`, and `checks.inc` (what
+  compile.c itself rejects: return/yield/await outside a function, break/
+  continue outside a loop, the fblock stack's 20 blocks, `except*` flow,
+  patterns, starred targets, `__debug__`, f-string errors, CPython's byte
+  offsets and file-read text for those). `src/pyfront/shim.h` is the C API
+  the files use (objects pooled per parse, the current exception per
+  thread); `src/NyPyFront.cpp` holds it and the driver; the 40,000-line
+  parser is `src/NyPyParser.cpp`, a unit of its own.
+- **Licence**: the CPython-derived code (src/pyfront/, src/NyPyFront.cpp,
+  src/NyPyParser.cpp, include/NyPyFront.hpp - and lib/'s modules ported
+  from CPython in earlier rounds) carries CPython's licence:
+  `thirdparty/cpython/LICENSE` is CPython 3.12.3's LICENSE verbatim (from
+  the release tarball), retained as the PSF License Agreement asks; each
+  file's header points to it.
+- **The installation's library is trusted** (src/Lexer.cpp `pyfront_mode`,
+  `nyrt::installation_library_file` in src/NySite.cpp): a Python-language
+  file under `nyrt::stdlib_dirs()` without NYTHONPATH's directories, and
+  never in a site-packages directory, skips the front-end pass, because
+  `tools/pyfront_libcheck.py` - a sweep row, with `tools/py_drop_var.py
+  --check` - proves all 624 of them pass it (each through `nython
+  --explain-syntax --json`, which always runs the front end).
+  `NY_PYFRONT=all` checks them too, `NY_PYFRONT=0` turns the pass off (to
+  measure it). User files, site-packages, NYTHONPATH and compile()/exec()/
+  eval()/ast.parse of text keep the full check. Measured against the base
+  (round 87) in instructions (callgrind): `-c pass` +0.4% / +0.5%
+  (interpreter / VM), `import json, argparse, asyncio` +1.0% / +1.0%,
+  asyncio + decimal + email.message + typing + dataclasses + inspect +
+  argparse + json + re +1.4% / +0.7%; with `NY_PYFRONT=all` that batch
+  takes 0.50 s instead of 0.31 s. The SyntaxError helpers (CPython's
+  File/text/caret lines, `ny_repairs`) are the lazily loaded prelude chunk
+  "syntax" (src/NyPreludeSyntax.cpp; stubs in NyPrelude.hpp load it the
+  first time a program meets a SyntaxError): parsed at every start they
+  cost 1.6%. (Including NyRuntime.hpp in src/Lexer.cpp made GCC stop inlining
+  string compares in `Lexer::read_token`, +3.5% at startup: keep it out.)
+- **Verified identical to python3.12's compile()** (type, msg, every
+  position field, text) on: every string constant and doctest example of
+  CPython's syntax-related tests (8,123 sources; 24,369 with the three
+  modes), 18,000 token-level mutants of them in the three modes, 27,000
+  through codeop's flags, every file of CPython's Lib (1,771), and a
+  compile-check corpus (312): 0 differences.
+- **Engines** (both): the Lexer runs the check for Python-language source
+  (`Lexer::tokenize`, with the mode/flags compile()/exec()/eval()/ast.parse
+  set through `nypyfront::ModeScope`; a file's own bytes - SourceCode
+  trims a file's leading spaces and ends the text with a NUL); the error is
+  `nython::exception::SyntaxError` carrying CPython's fields (`py`, encoded
+  by NyExcTypes.hpp `ny_syntax_encode`) and printed form (`py_report`);
+  both engines make the exception object from them (`syntaxFields` /
+  `syntax_fields`: the location attributes as CPython's symbol table sets
+  them, the hidden `\x01ny_source` / `\x01ny_mode`), the top-level printer
+  prints CPython's form (main.cpp `report_syntax_error`), and
+  lib/traceback.ny and the prelude's `_ny_format_exc` print the
+  `File/line/carets` block (`_ny_syntax_block`, pythonrun.c's
+  print_error_text). `ast.parse` (text.cpp `_ny_ast`) checks with the
+  parser only (PyCF_ONLY_AST: no symbol table), as CPython's.
+- **Nython-language source** keeps every Nython construct: Nython's parser
+  reads it, and only when it rejects a program does CPython's front end
+  look - its first pass got at least as far as Nython's error
+  (`nypyfront::common_error`: what came before is Python too), so the error
+  is the two languages' common one and gets CPython's message, class and
+  positions; Nython's own messages stay for what Python has not (`const`,
+  ...). (The compiler's checks are not applied to Nython-language source:
+  a module-level `return` is a Nython feature.)
+- `tools/py_drop_var.py` (`--write` ran here; `--check` for a sweep row):
+  the 129 Python-language lib files that used Nython's `var x = ...` (6,879
+  declarations - CPython rejects them) now use the plain assignment, which
+  Python's binding rule (round 85) makes the same; all 629 Python-language
+  files of the repository compile under python3.12. **Merge note**: part P
+  may touch lib/traceback.ny, lib/dis.ny, lib/inspect.ny - re-run
+  `tools/py_drop_var.py --write` after a merge rather than resolving
+  `var` lines by hand.
+
+**The least-cost repair engine (Nython's addition)**: `nypyfront::repair()`,
+`src/pyfront/repair.inc`, after Diekmann & Tratt, "Don't Panic! Better,
+Fewer, Syntax Errors for LR Parsers" (ECOOP 2020, CPCT+), whose ancestors
+are Aho & Peterson's minimum-distance error correction (1972) and Burke &
+Fisher's repairs that let parsing go on (1987) - adapted to a PEG parser,
+which has no parse table:
+
+- The error point is the first pass's furthest token. A configuration is
+  the token list with edits at or after it and a cursor; from it: insert a
+  token the parser tried at the cursor, delete the token there (cost 1
+  each), shift over one it read past (cost 0). What the parser tried, and
+  how far it gets, comes from replaying the edited list through the same
+  parser (`Parser::replay`) with the tokens tried at each index recorded
+  (`Parser::probe`, set in `_PyPegen_expect_token` and the soft-keyword and
+  forced-token variants: the counterpart of an LR state's actions). A
+  configuration succeeds when 3 tokens parse past its last edit (or all of
+  its input); CPCT+'s breadth-first search by cost finds every repair of
+  the least cost (at most 3, 2,500 probes, 3M tokens parsed), merged when
+  they make the same token list.
+- Each probe parses a window, not the file: the innermost statement around
+  the error to a statement boundary a few tokens past it, closed by the
+  DEDENTs it opened; widened until it fails where the file does.
+- **Ranking**: CPCT+'s - by how far the rest of the input then parses -
+  then by how ordinary the repaired code is under a **bigram model of
+  token kinds** counted over CPython's standard library
+  (`tools/gen_pyfront_bigrams.py` -> `src/pyfront/bigrams.inc`; a deletion
+  costs 80/16 bits, about a token's information), so `x == 'a'` ranks
+  before `x in 'a'`, a name before `True`.
+- **Tokenizer errors** are repaired in the text: the candidates each
+  message allows (a quote at the line's end or before its closing
+  brackets; the closer at the end of each line from the opener's; deleting
+  an unmatched closer; the matching closer for a mismatched one; smart
+  quotes and other look-alikes replaced, all of a line's together; the
+  indentation levels of the lines before), kept when the tokenizer gets
+  past the error, ranked by how far the parser then reads.
+- **Several errors without cascades**: the first-ranked repair is applied
+  to the text and the text checked again - CPython's next error, with its
+  own message - positions mapped back to the original.
+- Exposed as `SyntaxError.ny_repairs` (a prelude property over the hidden
+  source: a list of repairs, each a tuple of `(kind, lineno, offset,
+  text)`), `nython --explain-syntax [--json] FILE...` (every error printed
+  as CPython prints it, with its repairs), nylsp's quick fixes for a
+  Python-language document ("Insert ':'", the first-ranked preferred), the
+  IDE's Problems view for a `.py` file (`ny_check_syntax(lines, path)`:
+  every error with its first repair), via the native `_ny_syntax_repairs`.
+- **Measured** (`tools/syntax_repair_eval.py`: one-token deletion and
+  insertion mutants of CPython's Lib that python3.12 rejects; a repair is
+  right when the repaired token list is the original's, names/numbers/
+  strings by kind): of 1,000 (seed 88), the first-ranked repair restores
+  the program for 59.6% (57.6% of deletions, 61.3% of insertions), one of
+  the reported repairs for 69.8%, none is found for 2.7%. CPCT+'s ranking
+  alone gave 50.0% on a 300-mutant sample; the bigram model brought it to
+  55%, CPython's own diagnosis ("expected ':'", "Perhaps you forgot a
+  comma?") put first among equals to 57.5-59.6%. The ceiling is set by
+  where the error is detected: an inserted token the parser accepts is
+  behind the error point, where no repair can reach (CPCT+ shares this).
+  Time per file: median 2.8 ms, 95th percentile 27 ms, largest 176 ms
+  (several errors each).
+- **What is new** over CPCT+: the search over a PEG parser through replayed
+  token lists and recorded expectations instead of LR tables; windows that
+  make each probe a statement's parse; lexical repairs for tokenizer
+  errors scored by tokenizer and parser progress; ranking by a token-kind
+  bigram model with a deletion cost and by the host parser's own error
+  rules; continuation by re-checking the repaired *text*, so each next
+  error is the real compiler's, with its message, not a cascade.
+
+**Verification**: vm_audit130 1344 checks on both engines (27 ast.parse
+checks skipped on Nython, listed in the test) and under python3.12;
+vm_audit122 169, 51 52, 108 224, 84 212, 119 85, 124 219, 63 65, 127 159,
+91 104, 71 97 on both engines; sweep `--base /tmp/t88/nython_base` 486
+runs, 0 not ok, 0 regressions, 2 fixed (vm_audit130 on both engines);
+ide_e2e 463 passed, ide_memprobe --check and ide_lint clean; cbp (85
+units), ny_classcheck, api_diff (524 modules, 10,679 names),
+`py_drop_var.py --check` clean.
+
+**Not done / found**:
+- ast.parse of a source CPython's parser accepts and its compiler rejects
+  is built by Nython's ast-mode parser, which has no PEP 695 type
+  parameters (`class A[T]`, `def f[T]`), nor `*a = b`, `with x as *y`, or
+  equal complex keys in a mapping pattern: 27 such ast.parse checks are
+  skipped on Nython. (Building ast.parse's tree from CPython's own AST,
+  which the front end has, would close it.)
+- A program's main file is named as given (`prog.py`), CPython 3.9+ names
+  it by its absolute path - everywhere, not only in syntax errors
+  (`__file__`, tracebacks); vm_audit130 compares without the directory.
+- An uncaught SyntaxError raised at run time (an import) is printed with
+  CPython's File/text/caret block, then the engines' own last line
+  ("[Nython] Uncaught exception - SyntaxError: msg (file, line N)"), as
+  every uncaught exception is (the IDE reads that line).
+- `from __future__ import annotations` is remembered by codeop as a flag,
+  but Nython does not stringify annotations (as before).
+- `from __future__ import barry_as_FLUFL` inside the source (not as a
+  flag) is checked by the front end but Nython's lexer reads `<>` only
+  under the flag.
+- Cost for user files: a Python-language file the engines run is parsed
+  twice (CPython's front end, then Nython's parser) - about 60k
+  instructions a line, 6-8 ms per 1,000 lines (a 5,000-line program: 0.05
+  -> 0.08 s). A cache of checked sources (CPython's __pycache__) would
+  remove it.
+- Compile-stage errors raised for Nython-language source are not checked
+  (a module-level `return` is a Nython feature).
 
 ## 0z10. Round 88, part N — dict keys are objects, and stateful model-based differential testing of mappings (vm_audit129, `tools/difftest.py --stateful`)
 

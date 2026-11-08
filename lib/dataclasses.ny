@@ -670,9 +670,9 @@ def _process_class(cls, init, repr, eq, order, unsafe_hash, frozen, match_args, 
 
 def _get_slots(cls):
     # the slots a class has (CPython 3.12's _get_slots)
-    var slots = cls.__dict__.get("__slots__")
+    slots = cls.__dict__.get("__slots__")
     if slots is None:
-        var out = []
+        out = []
         if getattr(cls, "__weakrefoffset__", -1) != 0:
             out.append("__weakref__")
         if getattr(cls, "__dictoffset__", -1) != 0:

@@ -30,18 +30,18 @@ class DefaultSelector:
     def register(self, fileobj, events, data=None):
         if events == 0 or (events & ~(EVENT_READ | EVENT_WRITE)) != 0:
             raise ValueError("Invalid events: " + repr(events))
-        var fd = _fd(fileobj)
+        fd = _fd(fileobj)
         if fd in self._keys:
             raise KeyError(repr(fileobj) + " (FD " + str(fd) + ") is already registered")
-        var key = SelectorKey(fileobj, fd, events, data)
+        key = SelectorKey(fileobj, fd, events, data)
         self._keys[fd] = key
         return key
 
     def unregister(self, fileobj):
-        var fd = _fd(fileobj)
+        fd = _fd(fileobj)
         if fd not in self._keys:
             raise KeyError(repr(fileobj) + " is not registered")
-        var key = self._keys[fd]
+        key = self._keys[fd]
         del self._keys[fd]
         return key
 
@@ -50,19 +50,19 @@ class DefaultSelector:
         return self.register(fileobj, events, data)
 
     def select(self, timeout=None):
-        var rf = []
-        var wf = []
+        rf = []
+        wf = []
         for fd in self._keys:
-            var k = self._keys[fd]
+            k = self._keys[fd]
             if k.events & EVENT_READ:
                 rf.append(fd)
             if k.events & EVENT_WRITE:
                 wf.append(fd)
-        var t = timeout
+        t = timeout
         if t is not None and t < 0:
             t = 0
-        var r = _net_select(rf, wf, [], t)
-        var ready = {}
+        r = _net_select(rf, wf, [], t)
+        ready = {}
         for fd in r[0]:
             ready[fd] = ready.get(fd, 0) | EVENT_READ
         for fd in r[1]:
@@ -70,7 +70,7 @@ class DefaultSelector:
         return [(self._keys[fd], ready[fd]) for fd in ready]
 
     def get_key(self, fileobj):
-        var fd = _fd(fileobj)
+        fd = _fd(fileobj)
         if fd not in self._keys:
             raise KeyError(repr(fileobj) + " is not registered")
         return self._keys[fd]
@@ -114,7 +114,7 @@ class BaseSelector:
         pass
 
     def get_key(self, fileobj):
-        var mapping = self.get_map()
+        mapping = self.get_map()
         if mapping is None:
             raise RuntimeError("Selector is closed")
         try:
@@ -146,11 +146,11 @@ if os_platform() == "linux":
         def register(self, fileobj, events, data=None):
             if (not events) or (events & ~(EVENT_READ | EVENT_WRITE)):
                 raise ValueError("Invalid events: " + repr(events))
-            var fd = _fd(fileobj)
+            fd = _fd(fileobj)
             if fd in self._keys:
                 raise KeyError(repr(fileobj) + " (FD " + str(fd) + ") is already registered")
-            var key = SelectorKey(fileobj, fd, events, data)
-            var mask = 0
+            key = SelectorKey(fileobj, fd, events, data)
+            mask = 0
             if events & EVENT_READ:
                 mask = mask | _select.EPOLLIN
             if events & EVENT_WRITE:
@@ -160,10 +160,10 @@ if os_platform() == "linux":
             return key
 
         def unregister(self, fileobj):
-            var fd = _fd(fileobj)
+            fd = _fd(fileobj)
             if fd not in self._keys:
                 raise KeyError(repr(fileobj) + " is not registered")
-            var key = self._keys.pop(fd)
+            key = self._keys.pop(fd)
             try:
                 self._selector.unregister(fd)
             except OSError:
@@ -171,20 +171,20 @@ if os_platform() == "linux":
             return key
 
         def select(self, timeout=None):
-            var t = None
+            t = None
             if timeout is not None:
                 t = 0 if timeout <= 0 else timeout
-            var max_ev = max(len(self._keys), 1)
-            var ready = []
+            max_ev = max(len(self._keys), 1)
+            ready = []
             try:
                 for pair in self._selector.poll(t, max_ev):
-                    var event = pair[1]
-                    var events = 0
+                    event = pair[1]
+                    events = 0
                     if event & ~_select.EPOLLIN:
                         events = events | EVENT_WRITE
                     if event & ~_select.EPOLLOUT:
                         events = events | EVENT_READ
-                    var key = self._keys.get(pair[0])
+                    key = self._keys.get(pair[0])
                     if key is not None:
                         ready.append((key, events & key.events))
             except InterruptedError:
@@ -192,7 +192,7 @@ if os_platform() == "linux":
             return ready
 
         def get_key(self, fileobj):
-            var fd = _fd(fileobj)
+            fd = _fd(fileobj)
             if fd not in self._keys:
                 raise KeyError(repr(fileobj) + " is not registered")
             return self._keys[fd]

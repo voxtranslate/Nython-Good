@@ -21,7 +21,7 @@ errorcode = {}
 
 
 def _load():
-    var g = globals()
+    g = globals()
     for pair in _sys_errno_table():
         g[pair[0]] = pair[1]
         errorcode[pair[1]] = pair[0]

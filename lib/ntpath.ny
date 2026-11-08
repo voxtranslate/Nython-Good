@@ -73,9 +73,9 @@ def normcase(s):
 def isabs(s):
     """Test whether a path is absolute"""
     s = os.fspath(s)
-    var sp = '\\'
-    var asp = '/'
-    var colon_sep = ':\\'
+    sp = '\\'
+    asp = '/'
+    colon_sep = ':\\'
     if isinstance(s, bytes):
         sp = b'\\'
         asp = b'/'
@@ -90,9 +90,9 @@ def isabs(s):
 
 def join(path, *paths):
     path = os.fspath(path)
-    var sp = '\\'
-    var seps = '\\/'
-    var colon = ':'
+    sp = '\\'
+    seps = '\\/'
+    colon = ':'
     if isinstance(path, bytes):
         sp = b'\\'
         seps = b'\\/'
@@ -100,13 +100,13 @@ def join(path, *paths):
     try:
         if not paths:
             path[:0] + sp  #23780: Ensure compatible data type even if p is null.
-        var rd = splitdrive(path)
-        var result_drive = rd[0]
-        var result_path = rd[1]
+        rd = splitdrive(path)
+        result_drive = rd[0]
+        result_path = rd[1]
         for p in map(os.fspath, paths):
-            var pd = splitdrive(p)
-            var p_drive = pd[0]
-            var p_path = pd[1]
+            pd = splitdrive(p)
+            p_drive = pd[0]
+            p_path = pd[1]
             if p_path and p_path[:1] in seps:
                 # Second path is absolute
                 if p_drive or not result_drive:
@@ -156,24 +156,24 @@ def splitdrive(p):
     """
     p = os.fspath(p)
     if len(p) >= 2:
-        var sp = '\\'
-        var asp = '/'
-        var colon = ':'
-        var unc_prefix = '\\\\?\\UNC\\'
+        sp = '\\'
+        asp = '/'
+        colon = ':'
+        unc_prefix = '\\\\?\\UNC\\'
         if isinstance(p, bytes):
             sp = b'\\'
             asp = b'/'
             colon = b':'
             unc_prefix = b'\\\\?\\UNC\\'
-        var normp = p.replace(asp, sp)
+        normp = p.replace(asp, sp)
         if normp[0:2] == sp * 2:
             # UNC drives, e.g. \\server\share or \\?\UNC\server\share
             # Device drives, e.g. \\.\device or \\?\device
-            var start = 8 if normp[:8].upper() == unc_prefix else 2
-            var index = normp.find(sp, start)
+            start = 8 if normp[:8].upper() == unc_prefix else 2
+            index = normp.find(sp, start)
             if index == -1:
                 return p, p[:0]
-            var index2 = normp.find(sp, index + 1)
+            index2 = normp.find(sp, index + 1)
             if index2 == -1:
                 return p, p[:0]
             return p[:index2], p[index2:]
@@ -190,27 +190,27 @@ def splitroot(p):
     may be a single path separator or an empty string. The tail contains
     anything after the root."""
     p = os.fspath(p)
-    var sp = '\\'
-    var asp = '/'
-    var colon = ':'
-    var unc_prefix = '\\\\?\\UNC\\'
-    var empty = ''
+    sp = '\\'
+    asp = '/'
+    colon = ':'
+    unc_prefix = '\\\\?\\UNC\\'
+    empty = ''
     if isinstance(p, bytes):
         sp = b'\\'
         asp = b'/'
         colon = b':'
         unc_prefix = b'\\\\?\\UNC\\'
         empty = b''
-    var normp = p.replace(asp, sp)
+    normp = p.replace(asp, sp)
     if normp[:1] == sp:
         if normp[1:2] == sp:
             # UNC drives, e.g. \\server\share or \\?\UNC\server\share
             # Device drives, e.g. \\.\device or \\?\device
-            var start = 8 if normp[:8].upper() == unc_prefix else 2
-            var index = normp.find(sp, start)
+            start = 8 if normp[:8].upper() == unc_prefix else 2
+            index = normp.find(sp, start)
             if index == -1:
                 return p, empty, empty
-            var index2 = normp.find(sp, index + 1)
+            index2 = normp.find(sp, index + 1)
             if index2 == -1:
                 return p, empty, empty
             return p[:index2], p[index2:index2 + 1], p[index2 + 1:]
@@ -235,16 +235,16 @@ def split(p):
     Return tuple (head, tail) where tail is everything after the final slash.
     Either part may be empty."""
     p = os.fspath(p)
-    var seps = _get_bothseps(p)
-    var dp = splitdrive(p)
-    var d = dp[0]
+    seps = _get_bothseps(p)
+    dp = splitdrive(p)
+    d = dp[0]
     p = dp[1]
     # set i to index beyond p's last slash
-    var i = len(p)
+    i = len(p)
     while i and p[i - 1:i] not in seps:
         i -= 1
-    var head = p[:i]
-    var tail = p[i:]  # now tail has no slashes
+    head = p[:i]
+    tail = p[i:]  # now tail has no slashes
     # remove trailing slashes from head, unless it's all slashes
     head = head.rstrip(seps) or head
     return d + head, tail
@@ -278,7 +278,7 @@ def islink(path):
     """Test whether a path is a symbolic link.
     This will always return false for Windows prior to 6.0.
     """
-    var st = None
+    st = None
     try:
         st = os.lstat(path)
     except (OSError, ValueError, AttributeError):
@@ -299,11 +299,11 @@ def ismount(path):
     """Test whether a path is a mount point (a drive root, the root of a
     share, or a mounted volume)"""
     path = os.fspath(path)
-    var seps = _get_bothseps(path)
+    seps = _get_bothseps(path)
     path = abspath(path)
-    var rr = splitdrive(path)
-    var root = rr[0]
-    var rest = rr[1]
+    rr = splitdrive(path)
+    root = rr[0]
+    rest = rr[1]
     if root and root[:1] in seps:
         return (not rest) or (rest in seps)
     if rest and rest in seps:
@@ -316,28 +316,28 @@ def expanduser(path):
 
     If user or $HOME is unknown, do nothing."""
     path = os.fspath(path)
-    var tilde = b'~' if isinstance(path, bytes) else '~'
+    tilde = b'~' if isinstance(path, bytes) else '~'
     if not path.startswith(tilde):
         return path
-    var i = 1
-    var n = len(path)
+    i = 1
+    n = len(path)
     while i < n and path[i:i + 1] not in _get_bothseps(path):
         i += 1
 
-    var userhome = None
+    userhome = None
     if 'USERPROFILE' in os.environ:
         userhome = os.environ['USERPROFILE']
     elif not 'HOMEPATH' in os.environ:
         return path
     else:
-        var drive = os.environ.get('HOMEDRIVE', '')
+        drive = os.environ.get('HOMEDRIVE', '')
         userhome = join(drive, os.environ['HOMEPATH'])
 
     if i != 1:  #~user
-        var target_user = path[1:i]
+        target_user = path[1:i]
         if isinstance(target_user, bytes):
             target_user = os.fsdecode(target_user)
-        var current_user = os.environ.get('USERNAME')
+        current_user = os.environ.get('USERNAME')
 
         if target_user != current_user:
             # Try to guess user home directory.  By default all user
@@ -371,12 +371,12 @@ _varsub = [None, None]
 
 def expandvars(path):
     path = os.fspath(path)
-    var subf = None
-    var percent = '%'
-    var brace = '{'
-    var rbrace = '}'
-    var dollar = '$'
-    var environ = None
+    subf = None
+    percent = '%'
+    brace = '{'
+    rbrace = '}'
+    dollar = '$'
+    environ = None
     if isinstance(path, bytes):
         if b'$' not in path and b'%' not in path:
             return path
@@ -399,10 +399,10 @@ def expandvars(path):
         environ = os.environ
 
     def repl(m):
-        var lastindex = m.lastindex
+        lastindex = m.lastindex
         if lastindex is None:
             return m[0]
-        var name = m[lastindex]
+        name = m[lastindex]
         if lastindex == 1:
             if name == percent:
                 return name
@@ -435,18 +435,18 @@ expandvars.__doc__ = "Expand shell variables of the forms $var, $" + "{var} and 
 def normpath(path):
     """Normalize path, eliminating double slashes, etc."""
     path = os.fspath(path)
-    var sp = '\\'
-    var asp = '/'
-    var cur = '.'
-    var par = '..'
+    sp = '\\'
+    asp = '/'
+    cur = '.'
+    par = '..'
     if isinstance(path, bytes):
         sp = b'\\'
         asp = b'/'
         cur = b'.'
         par = b'..'
     path = path.replace(asp, sp)
-    var pp = splitdrive(path)
-    var prefix = pp[0]
+    pp = splitdrive(path)
+    prefix = pp[0]
     path = pp[1]
 
     # collapse initial backslashes
@@ -454,8 +454,8 @@ def normpath(path):
         prefix += sp
         path = path.lstrip(sp)
 
-    var comps = path.split(sp)
-    var i = 0
+    comps = path.split(sp)
+    i = 0
     while i < len(comps):
         if not comps[i] or comps[i] == cur:
             del comps[i]
@@ -480,7 +480,7 @@ def _abspath_fallback(path):
     `nt._getfullpathname` is not available or raises OSError."""
     path = os.fspath(path)
     if not isabs(path):
-        var cwd = os.getcwdb() if isinstance(path, bytes) else os.getcwd()
+        cwd = os.getcwdb() if isinstance(path, bytes) else os.getcwd()
         path = join(cwd, path)
     return normpath(path)
 
@@ -518,9 +518,9 @@ supports_unicode_filenames = _ON_WINDOWS
 def relpath(path, start=None):
     """Return a relative version of a path"""
     path = os.fspath(path)
-    var sp = '\\'
-    var cur = '.'
-    var par = '..'
+    sp = '\\'
+    cur = '.'
+    par = '..'
     if isinstance(path, bytes):
         sp = b'\\'
         cur = b'.'
@@ -534,23 +534,23 @@ def relpath(path, start=None):
 
     start = os.fspath(start)
     try:
-        var start_abs = abspath(normpath(start))
-        var path_abs = abspath(normpath(path))
-        var sd = splitdrive(start_abs)
-        var pd = splitdrive(path_abs)
+        start_abs = abspath(normpath(start))
+        path_abs = abspath(normpath(path))
+        sd = splitdrive(start_abs)
+        pd = splitdrive(path_abs)
         if normcase(sd[0]) != normcase(pd[0]):
             raise ValueError("path is on mount %r, start on mount %r" % (pd[0], sd[0]))
 
-        var start_list = [x for x in sd[1].split(sp) if x]
-        var path_list = [x for x in pd[1].split(sp) if x]
+        start_list = [x for x in sd[1].split(sp) if x]
+        path_list = [x for x in pd[1].split(sp) if x]
         # Work out how much of the filepath is shared by start and path.
-        var i = 0
+        i = 0
         for e in zip(start_list, path_list):
             if normcase(e[0]) != normcase(e[1]):
                 break
             i += 1
 
-        var rel_list = [par] * (len(start_list) - i) + path_list[i:]
+        rel_list = [par] * (len(start_list) - i) + path_list[i:]
         if not rel_list:
             return cur
         return join(*rel_list)
@@ -565,22 +565,22 @@ def commonpath(paths):
     if not paths:
         raise ValueError('commonpath() arg is an empty sequence')
 
-    var sp = '\\'
-    var asp = '/'
-    var cur = '.'
+    sp = '\\'
+    asp = '/'
+    cur = '.'
     if isinstance(paths[0], bytes):
         sp = b'\\'
         asp = b'/'
         cur = b'.'
 
     try:
-        var drivesplits = [splitdrive(p.replace(asp, sp).lower()) for p in paths]
-        var split_paths = [dp[1].split(sp) for dp in drivesplits]
+        drivesplits = [splitdrive(p.replace(asp, sp).lower()) for p in paths]
+        split_paths = [dp[1].split(sp) for dp in drivesplits]
 
-        var abss = set(dp[1][:1] == sp for dp in drivesplits)
+        abss = set(dp[1][:1] == sp for dp in drivesplits)
         if len(abss) != 1:
             raise ValueError("Can't mix absolute and relative paths") from None
-        var is_abs = list(abss)[0]
+        is_abs = list(abss)[0]
 
         # Check that all drive letters or UNC paths match. The check is made only
         # now otherwise type errors for mixing strings and bytes would not be
@@ -588,15 +588,15 @@ def commonpath(paths):
         if len(set(dp[0] for dp in drivesplits)) != 1:
             raise ValueError("Paths don't have the same drive")
 
-        var dr = splitdrive(paths[0].replace(asp, sp))
-        var drive = dr[0]
-        var common = [c for c in dr[1].split(sp) if c and c != cur]
+        dr = splitdrive(paths[0].replace(asp, sp))
+        drive = dr[0]
+        common = [c for c in dr[1].split(sp) if c and c != cur]
 
         split_paths = [[c for c in s if c and c != cur] for s in split_paths]
-        var s1 = min(split_paths)
-        var s2 = max(split_paths)
-        var cut = len(s1)
-        var i = 0
+        s1 = min(split_paths)
+        s2 = max(split_paths)
+        cut = len(s1)
+        i = 0
         for c in s1:
             if c != s2[i]:
                 cut = i
@@ -604,7 +604,7 @@ def commonpath(paths):
             i += 1
         common = common[:cut]
 
-        var prefix = drive + sp if is_abs else drive
+        prefix = drive + sp if is_abs else drive
         return prefix + sp.join(common)
     except (TypeError, AttributeError):
         genericpath._check_arg_types('commonpath', *paths)

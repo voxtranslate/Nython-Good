@@ -63,7 +63,7 @@ def _is_atomic(x):
 def _runtime_kind(x):
     # a function, bound method, builtin or generator / lazy iterator: kinds
     # whose type object (round 77) equals its legacy name
-    var t = type(x)
+    t = type(x)
     return t == "function" or t == "builtin" or t == "generator"
 
 def _is_instance(x):
@@ -90,11 +90,11 @@ def _new_instance(cls):
         return object.__new__(cls)
     # Does cls define __init__ itself, or inherit it (or have none)? An
     # inherited one is restored by deleting the stand-in.
-    var own = None
+    own = None
     if hasattr(cls, "__init__"):
-        var mine = getattr(cls, "__init__")
+        mine = getattr(cls, "__init__")
         own = mine
-        var mro = list(cls.__mro__)
+        mro = list(cls.__mro__)
         for i in range(1, len(mro)):
             if hasattr(mro[i], "__init__") and id(getattr(mro[i], "__init__")) == id(mine):
                 own = None
@@ -132,7 +132,7 @@ def _user_reduce(cls):
             return False
         if c.__name__.startswith("_NyB_"):
             return False
-        var d = copyreg._cdict(c)
+        d = copyreg._cdict(c)
         if "__reduce_ex__" in d or "__reduce__" in d:
             return True
     return False
@@ -153,7 +153,7 @@ def _set_state(y, state):
     if hasattr(y, "__setstate__"):
         y.__setstate__(state)
         return
-    var slotstate = None
+    slotstate = None
     if isinstance(state, tuple) and len(state) == 2:
         slotstate = state[1]
         state = state[0]
@@ -179,7 +179,7 @@ def _has_class_attr(cls, name):
 _collections_types = ["deque", "OrderedDict", "defaultdict", "Counter", "UserDict", "UserList", "ChainMap"]
 
 def _collections_copy(x):
-    var cls = x.__class__
+    cls = x.__class__
     return getattr(cls, "__module__", "") == "collections" and cls.__name__ in _collections_types and hasattr(x, "copy")
 
 
@@ -194,13 +194,13 @@ def _exception_new(x):
 # cls.__new__(cls) filled item by item (y[k] = v for a dict, as CPython's
 # dictitems) for a mutable one - then its attributes.
 def _builtin_value(x):
-    var v = _ny_payload(x)
+    v = _ny_payload(x)
     return None if v is x else v
 
 def _copy_valued(x, v, memo):
-    var cls = x.__class__
-    var deep = memo is not None
-    var y = None
+    cls = x.__class__
+    deep = memo is not None
+    y = None
     if isinstance(v, (list, dict, set, bytearray)):
         y = cls.__new__(cls)
         if deep:
@@ -215,13 +215,13 @@ def _copy_valued(x, v, memo):
         else:
             _ny_payload(y)[:] = v
     else:
-        var args = x.__getnewargs__() if hasattr(x, "__getnewargs__") else (v,)
+        args = x.__getnewargs__() if hasattr(x, "__getnewargs__") else (v,)
         if deep:
             args = deepcopy(args, memo)
         y = cls.__new__(cls, *args)
         if deep:
             memo[id(x)] = y
-    var state = _state_of(x)
+    state = _state_of(x)
     if deep and state is not None:
         state = deepcopy(state, memo)
     _set_state(y, state)
@@ -238,13 +238,13 @@ def copy(x):
         if _user_reduce(x.__class__):
             # round 83: before the atomic and container shortcuts, which a str
             # or list subclass would otherwise take
-            var urv = _reduce(x, x.__class__)
+            urv = _reduce(x, x.__class__)
             if urv is not None:
                 if isinstance(urv, str):
                     return x
                 return _reconstruct(x, None, urv)
         else:
-            var bv = _builtin_value(x)
+            bv = _builtin_value(x)
             if bv is not None:
                 return _copy_valued(x, bv, None)
     if _is_atomic(x):
@@ -262,21 +262,21 @@ def copy(x):
     if _is_class(x):
         return x
     if _is_instance(x):
-        var cls = x.__class__
+        cls = x.__class__
         if _has_class_attr(cls, "__copy__"):
             return x.__copy__()
         if _collections_copy(x):
             return x.copy()
-        var rv = _reduce(x, cls)
+        rv = _reduce(x, cls)
         if rv is not None:
             if isinstance(rv, str):
                 return x
             return _reconstruct(x, None, rv)
         if isinstance(x, BaseException):
-            var e = _exception_new(x)
+            e = _exception_new(x)
             _set_state(e, _plain_state(x))
             return e
-        var y = _new_instance(cls)
+        y = _new_instance(cls)
         _set_state(y, _state_of(x))
         return y
     if _is_generator(x):
@@ -288,8 +288,8 @@ def copy(x):
 
 def _plain_state(x):
     # an exception's attributes beyond its args
-    var d = dict(vars(x))
-    var out = {}
+    d = dict(vars(x))
+    out = {}
     for k in d:
         if k != "args" and k != "msg":
             out[k] = d[k]
@@ -321,8 +321,8 @@ def deepcopy(x, memo=None, _nil=[]):
         memo = {}
     if _is_atomic(x) and _builtin_value(x) is None:
         return x
-    var d = id(x)
-    var y = memo.get(d, _nil)
+    d = id(x)
+    y = memo.get(d, _nil)
     if id(y) != id(_nil):
         return y
     if (_is_instance(x) and not _has_class_attr(x.__class__, "__deepcopy__") and _builtin_value(x) is not None
@@ -367,10 +367,10 @@ def deepcopy(x, memo=None, _nil=[]):
 
 
 def _deepcopy_tuple(x, memo):
-    var y = [deepcopy(a, memo) for a in x]
+    y = [deepcopy(a, memo) for a in x]
     # not memoized itself, but a recursive structure inside may have put it
     # in the memo already
-    var got = memo.get(id(x), _nil_tuple)
+    got = memo.get(id(x), _nil_tuple)
     if id(got) != id(_nil_tuple):
         return got
     for i in range(len(x)):
@@ -382,16 +382,16 @@ _nil_tuple = []
 
 
 def _deepcopy_instance(x, memo):
-    var cls = x.__class__
+    cls = x.__class__
     if _has_class_attr(cls, "__deepcopy__"):
         return x.__deepcopy__(memo)
-    var rv = _reduce(x, cls)
+    rv = _reduce(x, cls)
     if rv is not None:
         if isinstance(rv, str):
             return x
         return _reconstruct(x, memo, rv)
-    var y = None
-    var state = None
+    y = None
+    state = None
     if isinstance(x, BaseException):
         y = x.__class__(*deepcopy(list(x.args), memo))
         state = _plain_state(x)
@@ -415,7 +415,7 @@ def _keep_alive(x, memo):
     normally not be used unless someone tries to deepcopy
     the memo itself...
     """
-    var k = id(memo)
+    k = id(memo)
     if k in memo:
         memo[k].append(x)
     else:
@@ -424,18 +424,18 @@ def _keep_alive(x, memo):
 
 def _reconstruct(x, memo, rv):
     # rv: (callable, args[, state[, listitems[, dictitems]]]) as __reduce_ex__ gives
-    var n = len(rv)
+    n = len(rv)
     if n < 2:
         raise Error("__reduce__ must return a tuple of 2 to 5 items")
-    var func = rv[0]
-    var args = rv[1]
-    var state = rv[2] if n > 2 else None
-    var listiter = rv[3] if n > 3 else None
-    var dictiter = rv[4] if n > 4 else None
-    var deep = memo is not None
+    func = rv[0]
+    args = rv[1]
+    state = rv[2] if n > 2 else None
+    listiter = rv[3] if n > 3 else None
+    dictiter = rv[4] if n > 4 else None
+    deep = memo is not None
     if deep and args:
         args = deepcopy(args, memo)
-    var y = func(*args)
+    y = func(*args)
     if deep:
         memo[id(x)] = y
     if state is not None:
@@ -447,8 +447,8 @@ def _reconstruct(x, memo, rv):
             y.append(deepcopy(item, memo) if deep else item)
     if dictiter is not None:
         for pair in dictiter:
-            var key = pair[0]
-            var value = pair[1]
+            key = pair[0]
+            value = pair[1]
             if deep:
                 key = deepcopy(key, memo)
                 value = deepcopy(value, memo)

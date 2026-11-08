@@ -52,8 +52,8 @@ _NAME_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 
 
 def _random_name():
-    var raw = os_urandom(8)
-    var out = []
+    raw = os_urandom(8)
+    out = []
     for b in raw:
         out.append(_NAME_CHARS[b % 37])
     return "".join(out)
@@ -64,7 +64,7 @@ _PY_TYPE_NAMES = {"map": "dict", "string": "str", "none": "NoneType", "builtin":
 
 
 def _tname(x):
-    var n = x.__class__.__name__ if hasattr(x, "__class__") else type(x).__name__
+    n = x.__class__.__name__ if hasattr(x, "__class__") else type(x).__name__
     return _PY_TYPE_NAMES.get(n, n)
 
 
@@ -77,9 +77,9 @@ def _fspath(p):
 
 
 def _candidate_tempdir_list():
-    var dirlist = []
+    dirlist = []
     for envname in ["TMPDIR", "TEMP", "TMP"]:
-        var dirname = os_getenv(envname)
+        dirname = os_getenv(envname)
         if dirname:
             dirlist.append(dirname)
     if _WINDOWS:
@@ -96,20 +96,20 @@ def _candidate_tempdir_list():
 
 
 def _get_default_tempdir():
-    var dirlist = _candidate_tempdir_list()
+    dirlist = _candidate_tempdir_list()
     for dir in dirlist:
         if dir != ".":
             dir = os_path_abspath(dir)
         if not os_isdir(dir):
             continue
-        var seq = 0
+        seq = 0
         while seq < 100:
             seq = seq + 1
-            var filename = os_path_join(dir, _random_name())
+            filename = os_path_join(dir, _random_name())
             if os_exists(filename):
                 continue
             try:
-                var f = open(filename, "xb")
+                f = open(filename, "xb")
                 f.write(b"blat")
                 f.close()
                 os_unlink(filename)
@@ -148,7 +148,7 @@ def _sanitize_params(prefix, suffix, dir, allow_bytes=False):
     # [prefix, suffix, dir, output type] (round 87: bytes components make
     # mkstemp / mkdtemp give a bytes path, as CPython's; the work is done in
     # str, decoded with os.fsdecode)
-    var kinds = []
+    kinds = []
     for x in [prefix, suffix, dir]:
         if x is not None and not isinstance(x, str):
             if hasattr(x, "__fspath__"):
@@ -161,7 +161,7 @@ def _sanitize_params(prefix, suffix, dir, allow_bytes=False):
             kinds.append("str")
     if "bytes" in kinds and "str" in kinds:
         raise TypeError("Can't mix bytes and non-bytes in path components.")
-    var output_type = str
+    output_type = str
     if "bytes" in kinds:
         if not allow_bytes:
             raise TypeError("bytes paths are not supported by Nython's tempfile")
@@ -199,10 +199,10 @@ if hasattr(os, "O_BINARY"):
 def _mkstemp_inner(dir, pre, suf, flags, output_type):
     dir = os_path_abspath(dir)
     for seq in range(TMP_MAX):
-        var file = os_path_join(dir, pre + _random_name() + suf)
+        file = os_path_join(dir, pre + _random_name() + suf)
         _ny_sys_audit("tempfile.mkstemp", file)   # round 86: CPython's event (each name tried)
         try:
-            var fd = os.open(file, flags, 0o600)
+            fd = os.open(file, flags, 0o600)
         except FileExistsError:
             continue
         except PermissionError:
@@ -242,7 +242,7 @@ def mkstemp(suffix=None, prefix=None, dir=None, text=False):
     """
     # round 87: an OS descriptor, as CPython's (it was a Nython file handle
     # that os.write / os.close / os.fdopen did not take)
-    var ps = _sanitize_params(prefix, suffix, dir, True)
+    ps = _sanitize_params(prefix, suffix, dir, True)
     return _mkstemp_inner(ps[2], ps[0], ps[1], _text_openflags if text else _bin_openflags, ps[3])
 
 
@@ -253,11 +253,11 @@ def mkdtemp(suffix=None, prefix=None, dir=None):
     The directory is readable, writable, and searchable only by the
     creating user.
     """
-    var ps = _sanitize_params(prefix, suffix, dir, True)
-    var seq = 0
+    ps = _sanitize_params(prefix, suffix, dir, True)
+    seq = 0
     while seq < TMP_MAX:
         seq = seq + 1
-        var file = os_path_join(ps[2], ps[0] + _random_name() + ps[1])
+        file = os_path_join(ps[2], ps[0] + _random_name() + ps[1])
         if mkdir(file):
             _ny_sys_audit("tempfile.mkdtemp", file)   # round 86: CPython's event (the directory made)
             if not _WINDOWS:
@@ -282,10 +282,10 @@ def mktemp(suffix="", prefix=template, dir=None):
     """
     if dir is None:
         dir = gettempdir()
-    var seq = 0
+    seq = 0
     while seq < TMP_MAX:
         seq = seq + 1
-        var file = os_path_join(dir, prefix + _random_name() + suffix)
+        file = os_path_join(dir, prefix + _random_name() + suffix)
         if not os_exists(file):
             return file
     raise FileExistsError("[Errno 17] No usable temporary filename found")
@@ -411,17 +411,17 @@ def NamedTemporaryFile(mode="w+b", buffering=-1, encoding=None,
     is accessible as its 'name' attribute.
     """
     _open_mode_ok(mode)
-    var ps = _sanitize_params(prefix, suffix, dir)
-    var path = os_path_abspath(os_mkstemp(ps[0], ps[1], ps[2]))
+    ps = _sanitize_params(prefix, suffix, dir)
+    path = os_path_abspath(os_mkstemp(ps[0], ps[1], ps[2]))
     _ny_sys_audit("tempfile.mkstemp", path)   # round 86: CPython's event (its _mkstemp_inner's)
-    var m = mode
+    m = mode
     if "w" in m:
         # the file exists already (created exclusively): open it without
         # losing that, as os.open(O_CREAT|O_EXCL) + fdopen does
         m = m.replace("w", "r")
         if "+" not in m:
             m = m + "+"
-    var f = None
+    f = None
     try:
         f = open(path, m, encoding if encoding is not None else "utf-8")
     except Exception as e:
@@ -451,15 +451,15 @@ def TemporaryFile(mode="w+b", buffering=-1, encoding=None,
     if _WINDOWS:
         return NamedTemporaryFile(mode, buffering, encoding, newline, suffix, prefix, dir, True, errors)
     _open_mode_ok(mode)
-    var ps = _sanitize_params(prefix, suffix, dir)
-    var path = os_path_abspath(os_mkstemp(ps[0], ps[1], ps[2]))
+    ps = _sanitize_params(prefix, suffix, dir)
+    path = os_path_abspath(os_mkstemp(ps[0], ps[1], ps[2]))
     _ny_sys_audit("tempfile.mkstemp", path)   # round 86: CPython's event (its _mkstemp_inner's)
-    var m = mode
+    m = mode
     if "w" in m:
         m = m.replace("w", "r")
         if "+" not in m:
             m = m + "+"
-    var f = None
+    f = None
     try:
         f = open(path, m, encoding if encoding is not None else "utf-8")
     finally:
@@ -488,7 +488,7 @@ class _SpooledBuffer:
             s = bytes(s)
         elif not isinstance(s, str):
             raise TypeError("string argument expected, got '" + _tname(s) + "'")
-        var n = len(self._data)
+        n = len(self._data)
         if self._pos > n:
             self._data = self._data + ((b"\0" if self.binary else "\0") * (self._pos - n))
         self._data = self._data[:self._pos] + s + self._data[self._pos + len(s):]
@@ -502,27 +502,27 @@ class _SpooledBuffer:
     def read(self, size=-1):
         self._check()
         if size is None or size < 0:
-            var r = self._data[self._pos:]
+            r = self._data[self._pos:]
             self._pos = len(self._data)
             return r
-        var r2 = self._data[self._pos:self._pos + size]
+        r2 = self._data[self._pos:self._pos + size]
         self._pos = self._pos + len(r2)
         return r2
 
     def readline(self, size=-1):
         self._check()
-        var nl = b"\n" if self.binary else "\n"
-        var i = self._data.find(nl, self._pos)
-        var end = len(self._data) if i < 0 else i + 1
+        nl = b"\n" if self.binary else "\n"
+        i = self._data.find(nl, self._pos)
+        end = len(self._data) if i < 0 else i + 1
         if size is not None and size >= 0 and self._pos + size < end:
             end = self._pos + size
-        var r = self._data[self._pos:end]
+        r = self._data[self._pos:end]
         self._pos = end
         return r
 
     def readlines(self, hint=-1):
-        var out = []
-        var line = self.readline()
+        out = []
+        line = self.readline()
         while line:
             out.append(line)
             line = self.readline()
@@ -564,7 +564,7 @@ class _SpooledBuffer:
         return self
 
     def __next__(self):
-        var line = self.readline()
+        line = self.readline()
         if not line:
             raise StopIteration()
         return line
@@ -586,16 +586,16 @@ class SpooledTemporaryFile:
     def _check(self, file):
         if self._rolled:
             return
-        var max_size = self._max_size
+        max_size = self._max_size
         if max_size and file.tell() > max_size:
             self.rollover()
 
     def rollover(self):
         if self._rolled:
             return
-        var file = self._file
-        var a = self._TemporaryFileArgs
-        var newfile = TemporaryFile(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7])
+        file = self._file
+        a = self._TemporaryFileArgs
+        newfile = TemporaryFile(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7])
         newfile.write(file.getvalue())
         newfile.seek(file.tell(), 0)
         self._file = newfile
@@ -672,14 +672,14 @@ class SpooledTemporaryFile:
         return self._file.truncate(size)
 
     def write(self, s):
-        var file = self._file
-        var rv = file.write(s)
+        file = self._file
+        rv = file.write(s)
         self._check(file)
         return rv
 
     def writelines(self, iterable):
-        var file = self._file
-        var rv = file.writelines(iterable)
+        file = self._file
+        rv = file.writelines(iterable)
         self._check(file)
         return rv
 

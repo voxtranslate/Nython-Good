@@ -229,7 +229,7 @@ inline std::vector<std::string>& warn_options() { static std::vector<std::string
 // -O / -OO set optimize: __debug__ is False and the parser drops assert
 // statements (Parser::assertStmt); -i, -q, -E set theirs (main.cpp).
 struct CliFlags {
-    int debug = 0, inspect = 0, interactive = 0, optimize = 0, dont_write_bytecode = 1, no_user_site = 0,
+    int debug = 0, inspect = 0, interactive = 0, optimize = 0, dont_write_bytecode = 0, no_user_site = 0,
         no_site = 0, ignore_environment = 0, verbose = 0, bytes_warning = 0, quiet = 0,
         hash_randomization = 0, isolated = 0, dev_mode = 0, utf8_mode = 1, warn_default_encoding = 0,
         safe_path = 0, int_max_str_digits = -1;   // (round 85: -1 when neither -X nor the environment set it)
@@ -276,6 +276,11 @@ inline std::string abs_file_path(const std::string& p, bool as_given = false) {
 }
 inline bool& tb_values() { static bool b = false; return b; }
 inline std::vector<std::string>& xoptions() { static std::vector<std::string> v; return v; }
+
+// (round 88) sys.pycache_prefix at startup: -X pycache_prefix=PATH, else
+// PYTHONPYCACHEPREFIX (where the front end's cache of checked sources goes,
+// as CPython's .pyc files; NyPyFront.hpp); "" for none
+inline std::string& pycache_prefix() { static std::string s; return s; }
 // (round 85) sys.get/set_int_max_str_digits: the most decimal digits an int
 // <-> str conversion takes (CPython 3.11's gh-95778 limit; 0: none). The
 // engines check it where a program converts (NyBigInt.hpp int_digits_*).

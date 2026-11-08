@@ -105,7 +105,7 @@ def issoftkeyword(s):
 
 
 def _nython_words():
-    var out = []
+    out = []
     for w in _ny_keywords():
         if w not in _kwset and w not in _softkwset and w not in out:
             out.append(w)

@@ -138,8 +138,8 @@ def _check_date(year, month, day):
 
 def _ordinal(year, month, day):
     # datetime.date(year, month, day).toordinal()
-    var y = year - 1
-    var before = _DAYS_BEFORE_MONTH[month] + (1 if month > 2 and isleap(year) else 0)
+    y = year - 1
+    before = _DAYS_BEFORE_MONTH[month] + (1 if month > 2 and isleap(year) else 0)
     return y * 365 + y // 4 - y // 100 + y // 400 + before + day
 
 
@@ -154,7 +154,7 @@ def weekday(year, month, day):
 def monthrange(year, month):
     if not (1 <= month and month <= 12):
         raise IllegalMonthError(month)
-    var day1 = weekday(year, month, 1)
+    day1 = weekday(year, month, 1)
     return (day1, _monthlen(year, month))
 
 
@@ -198,16 +198,16 @@ class Calendar:
         self._firstweekday = value
 
     def iterweekdays(self):
-        var fw = self.firstweekday
+        fw = self.firstweekday
         for i in range(fw, fw + 7):
             yield i % 7
 
     def _monthdays(self, year, month):
-        var r = monthrange(year, month)
-        var day1 = r[0]
-        var ndays = r[1]
-        var fw = self.firstweekday
-        var days = [0] * ((day1 - fw) % 7)
+        r = monthrange(year, month)
+        day1 = r[0]
+        ndays = r[1]
+        fw = self.firstweekday
+        days = [0] * ((day1 - fw) % 7)
         days.extend(range(1, ndays + 1))
         days.extend([0] * ((fw - day1 - ndays) % 7))
         return days
@@ -217,26 +217,26 @@ class Calendar:
             yield d
 
     def itermonthdays2(self, year, month):
-        var i = self.firstweekday
+        i = self.firstweekday
         for d in self._monthdays(year, month):
             yield (d, i % 7)
             i = i + 1
 
     def _monthdays3(self, year, month):
-        var r = monthrange(year, month)
-        var day1 = r[0]
-        var ndays = r[1]
-        var fw = self.firstweekday
-        var days_before = (day1 - fw) % 7
-        var days_after = (fw - day1 - ndays) % 7
-        var out = []
-        var pm = _prevmonth(year, month)
-        var end = _monthlen(pm[0], pm[1]) + 1
+        r = monthrange(year, month)
+        day1 = r[0]
+        ndays = r[1]
+        fw = self.firstweekday
+        days_before = (day1 - fw) % 7
+        days_after = (fw - day1 - ndays) % 7
+        out = []
+        pm = _prevmonth(year, month)
+        end = _monthlen(pm[0], pm[1]) + 1
         for d in range(end - days_before, end):
             out.append((pm[0], pm[1], d))
         for d in range(1, ndays + 1):
             out.append((year, month, d))
-        var nm = _nextmonth(year, month)
+        nm = _nextmonth(year, month)
         for d in range(1, days_after + 1):
             out.append((nm[0], nm[1], d))
         return out
@@ -246,8 +246,8 @@ class Calendar:
             yield t
 
     def itermonthdays4(self, year, month):
-        var i = 0
-        var fw = self.firstweekday
+        i = 0
+        fw = self.firstweekday
         for t in self._monthdays3(year, month):
             yield (t[0], t[1], t[2], (fw + i) % 7)
             i = i + 1
@@ -257,27 +257,27 @@ class Calendar:
             yield _date(t[0], t[1], t[2])
 
     def monthdatescalendar(self, year, month):
-        var dates = list(self.itermonthdates(year, month))
+        dates = list(self.itermonthdates(year, month))
         return [dates[i:i + 7] for i in range(0, len(dates), 7)]
 
     def monthdays2calendar(self, year, month):
-        var days = list(self.itermonthdays2(year, month))
+        days = list(self.itermonthdays2(year, month))
         return [days[i:i + 7] for i in range(0, len(days), 7)]
 
     def monthdayscalendar(self, year, month):
-        var days = self._monthdays(year, month)
+        days = self._monthdays(year, month)
         return [days[i:i + 7] for i in range(0, len(days), 7)]
 
     def yeardatescalendar(self, year, width=3):
-        var months = [self.monthdatescalendar(year, m) for m in range(1, 13)]
+        months = [self.monthdatescalendar(year, m) for m in range(1, 13)]
         return [months[i:i + width] for i in range(0, len(months), width)]
 
     def yeardays2calendar(self, year, width=3):
-        var months = [self.monthdays2calendar(year, m) for m in range(1, 13)]
+        months = [self.monthdays2calendar(year, m) for m in range(1, 13)]
         return [months[i:i + width] for i in range(0, len(months), width)]
 
     def yeardayscalendar(self, year, width=3):
-        var months = [self.monthdayscalendar(year, m) for m in range(1, 13)]
+        months = [self.monthdayscalendar(year, m) for m in range(1, 13)]
         return [months[i:i + width] for i in range(0, len(months), width)]
 
 
@@ -286,21 +286,21 @@ class TextCalendar(Calendar):
         print(self.formatweek(theweek, width), end="")
 
     def formatday(self, day, weekday, width):
-        var s = "" if day == 0 else "%2d" % day
+        s = "" if day == 0 else "%2d" % day
         return s.center(width)
 
     def formatweek(self, theweek, width):
         return " ".join([self.formatday(dw[0], dw[1], width) for dw in theweek])
 
     def formatweekday(self, day, width):
-        var names = day_name if width >= 9 else day_abbr
+        names = day_name if width >= 9 else day_abbr
         return names[day][:width].center(width)
 
     def formatweekheader(self, width):
         return " ".join([self.formatweekday(i, width) for i in self.iterweekdays()])
 
     def formatmonthname(self, theyear, themonth, width, withyear=True):
-        var s = month_name[themonth]
+        s = month_name[themonth]
         if withyear:
             s = "%s %r" % (s, theyear)
         return s.center(width)
@@ -311,7 +311,7 @@ class TextCalendar(Calendar):
     def formatmonth(self, theyear, themonth, w=0, l=0):
         w = max(2, w)
         l = max(1, l)
-        var s = self.formatmonthname(theyear, themonth, 7 * (w + 1) - 1)
+        s = self.formatmonthname(theyear, themonth, 7 * (w + 1) - 1)
         s = s.rstrip()
         s = s + "\n" * l
         s = s + self.formatweekheader(w).rstrip()
@@ -325,26 +325,26 @@ class TextCalendar(Calendar):
         w = max(2, w)
         l = max(1, l)
         c = max(2, c)
-        var colwidth = (w + 1) * 7 - 1
-        var v = []
+        colwidth = (w + 1) * 7 - 1
+        v = []
         v.append(repr(theyear).center(colwidth * m + c * (m - 1)).rstrip())
         v.append("\n" * l)
-        var header = self.formatweekheader(w)
-        var rows = self.yeardays2calendar(theyear, m)
+        header = self.formatweekheader(w)
+        rows = self.yeardays2calendar(theyear, m)
         for i in range(len(rows)):
-            var row = rows[i]
-            var months = range(m * i + 1, min(m * (i + 1) + 1, 13))
+            row = rows[i]
+            months = range(m * i + 1, min(m * (i + 1) + 1, 13))
             v.append("\n" * l)
             v.append(formatstring([self.formatmonthname(theyear, k, colwidth, False) for k in months], colwidth, c).rstrip())
             v.append("\n" * l)
             v.append(formatstring([header for k in months], colwidth, c).rstrip())
             v.append("\n" * l)
-            var height = 0
+            height = 0
             for cal in row:
                 if len(cal) > height:
                     height = len(cal)
             for j in range(height):
-                var weeks = []
+                weeks = []
                 for cal in row:
                     if j >= len(cal):
                         weeks.append("")
@@ -382,13 +382,13 @@ class HTMLCalendar(Calendar):
         return "<tr>%s</tr>" % "".join([self.formatweekday(i) for i in self.iterweekdays()])
 
     def formatmonthname(self, theyear, themonth, withyear=True):
-        var s = month_name[themonth]
+        s = month_name[themonth]
         if withyear:
             s = "%s %s" % (month_name[themonth], theyear)
         return "<tr><th colspan=\"7\" class=\"%s\">%s</th></tr>" % (self.cssclass_month_head, s)
 
     def formatmonth(self, theyear, themonth, withyear=True):
-        var v = []
+        v = []
         v.append("<table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" class=\"%s\">" % self.cssclass_month)
         v.append("\n")
         v.append(self.formatmonthname(theyear, themonth, withyear=withyear))
@@ -403,7 +403,7 @@ class HTMLCalendar(Calendar):
         return "".join(v)
 
     def formatyear(self, theyear, width=3):
-        var v = []
+        v = []
         width = max(width, 1)
         v.append("<table border=\"0\" cellpadding=\"0\" cellspacing=\"0\" class=\"%s\">" % self.cssclass_year)
         v.append("\n")
@@ -421,7 +421,7 @@ class HTMLCalendar(Calendar):
     def formatyearpage(self, theyear, width=3, css="calendar.css", encoding=None):
         if encoding is None:
             encoding = "utf-8"
-        var v = []
+        v = []
         v.append("<?xml version=\"1.0\" encoding=\"%s\"?>\n" % encoding)
         v.append("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n")
         v.append("<html>\n")
@@ -513,11 +513,11 @@ _EPOCH_ORD = 719163
 
 def timegm(tuple):
     # seconds since the epoch of a UTC time tuple
-    var year = tuple[0]
-    var month = tuple[1]
-    var day = tuple[2]
+    year = tuple[0]
+    month = tuple[1]
+    day = tuple[2]
     _check_date(year, month, 1)
-    var days = _ordinal(year, month, 1) - _EPOCH_ORD + day - 1
-    var hours = days * 24 + tuple[3]
-    var minutes = hours * 60 + tuple[4]
+    days = _ordinal(year, month, 1) - _EPOCH_ORD + day - 1
+    hours = days * 24 + tuple[3]
+    minutes = hours * 60 + tuple[4]
     return minutes * 60 + tuple[5]

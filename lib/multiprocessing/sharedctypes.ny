@@ -44,7 +44,7 @@ def _typecode(t):
         return t
     if isinstance(t, str) and t in _CTYPES:
         return _CTYPES[t]
-    var n = getattr(t, "__name__", None)
+    n = getattr(t, "__name__", None)
     if n in _CTYPES:
         return _CTYPES[n]
     raise TypeError("unsupported type or typecode: " + repr(t))
@@ -76,7 +76,7 @@ _segments = {}
 
 
 def _open_segment(size, path):
-    var s = _segments.get(path)
+    s = _segments.get(path)
     if s is None:
         s = _Segment(size, path)
         _segments[path] = s
@@ -95,7 +95,7 @@ class _RawBase(object):
         self._seg = seg
 
     def _get(self, i):
-        var v = struct.unpack(self._fmt, self._seg.read(i * self._itemsize, self._itemsize))[0]
+        v = struct.unpack(self._fmt, self._seg.read(i * self._itemsize, self._itemsize))[0]
         if self._typecode == "u":
             return chr(v)
         return v
@@ -119,7 +119,7 @@ class _RawBase(object):
             if not isinstance(v, int):
                 raise TypeError("an integer is required (got type " + type(v).__name__ + ")")
             # C's wrap-around, as ctypes stores an out-of-range int
-            var bits = self._itemsize * 8
+            bits = self._itemsize * 8
             v = v & ((1 << bits) - 1)
             if self._typecode in "bhilq" and v >= (1 << (bits - 1)):
                 v -= (1 << bits)
@@ -166,8 +166,8 @@ def _ctype_name(tc):
 
 class _RawArray(_RawBase):
     def __init__(self, typecode, size_or_initializer, _seg=None):
-        var init = None
-        var n = size_or_initializer
+        init = None
+        n = size_or_initializer
         if not isinstance(size_or_initializer, int):
             init = list(size_or_initializer)
             n = len(init)
@@ -189,17 +189,17 @@ class _RawArray(_RawBase):
         return i
 
     def _all(self):
-        var data = self._seg.read(0, self._itemsize * self._length)
+        data = self._seg.read(0, self._itemsize * self._length)
         if self._typecode == "c":
             return [data[k:k + 1] for k in range(self._length)]
-        var vals = list(struct.unpack("<" + str(self._length) + _FORMATS[self._typecode], data))
+        vals = list(struct.unpack("<" + str(self._length) + _FORMATS[self._typecode], data))
         if self._typecode == "u":
             return [chr(v) for v in vals]
         return vals
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            var items = self._all()[i]
+            items = self._all()[i]
             if self._typecode == "c":
                 return b"".join(items)
             if self._typecode == "u":
@@ -209,15 +209,15 @@ class _RawArray(_RawBase):
 
     def __setitem__(self, i, v):
         if isinstance(i, slice):
-            var idx = list(range(self._length))[i]
-            var vals = list(v)
+            idx = list(range(self._length))[i]
+            vals = list(v)
             if len(vals) != len(idx):
                 raise ValueError("Can only assign sequence of same size")
             if i.step is None or i.step == 1:
                 if idx:
                     self._seg.write(idx[0] * self._itemsize, b"".join([self._pack(x) for x in vals]))
                 return
-            var k = 0
+            k = 0
             for j in idx:
                 self._set(j, vals[k])
                 k += 1
@@ -230,12 +230,12 @@ class _RawArray(_RawBase):
     @property
     def value(self):
         if self._typecode == "c":
-            var raw = self._seg.read(0, self._length)
-            var z = raw.find(b"\x00")
+            raw = self._seg.read(0, self._length)
+            z = raw.find(b"\x00")
             return raw if z < 0 else raw[:z]
         if self._typecode == "u":
-            var s = "".join(self._all())
-            var z2 = s.find("\x00")
+            s = "".join(self._all())
+            z2 = s.find("\x00")
             return s if z2 < 0 else s[:z2]
         raise AttributeError("'" + type(self).__name__ + "' object has no attribute 'value'")
 
@@ -249,7 +249,7 @@ class _RawArray(_RawBase):
         if self._typecode == "u":
             if len(v) > self._length:
                 raise ValueError("string too long")
-            var k = 0
+            k = 0
             for ch in v:
                 self._set(k, ch)
                 k += 1
@@ -280,7 +280,7 @@ class _RawArray(_RawBase):
 
 
 def _rebuild_raw_array(typecode, length, seg):
-    var a = object.__new__(_RawArray)
+    a = object.__new__(_RawArray)
     a._setup(typecode, length, seg)
     return a
 
@@ -306,7 +306,7 @@ def _the_lock(lock):
 
 def Value(typecode_or_type, *args, lock=True, ctx=None):
     """Return a synchronization wrapper for a Value"""
-    var obj = RawValue(typecode_or_type, *args)
+    obj = RawValue(typecode_or_type, *args)
     if lock is False:
         return obj
     return Synchronized(obj, _the_lock(lock))
@@ -314,7 +314,7 @@ def Value(typecode_or_type, *args, lock=True, ctx=None):
 
 def Array(typecode_or_type, size_or_initializer, *, lock=True, ctx=None):
     """Return a synchronization wrapper for a RawArray"""
-    var obj = RawArray(typecode_or_type, size_or_initializer)
+    obj = RawArray(typecode_or_type, size_or_initializer)
     if lock is False:
         return obj
     return SynchronizedArray(obj, _the_lock(lock))

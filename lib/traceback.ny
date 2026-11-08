@@ -190,8 +190,8 @@ def print_exception(exc, value=_sentinel, tb=_sentinel, limit=None, file=None, c
     appropriate format, it prints the line where the syntax error
     occurred with a caret on the next line indicating the approximate
     position of the error."""
-    var vt = _parse_value_tb(exc, value, tb)
-    var te = TracebackException(type(vt[0]) if vt[0] is not None else None, vt[0], vt[1], limit=limit, compact=True)
+    vt = _parse_value_tb(exc, value, tb)
+    te = TracebackException(type(vt[0]) if vt[0] is not None else None, vt[0], vt[1], limit=limit, compact=True)
     te.print(file=file, chain=chain)
 
 
@@ -203,8 +203,8 @@ def format_exception(exc, value=_sentinel, tb=_sentinel, limit=None, chain=True)
     ending in a newline and some containing internal newlines.  When
     these lines are concatenated and printed, exactly the same text is
     printed as does print_exception()."""
-    var vt = _parse_value_tb(exc, value, tb)
-    var te = TracebackException(type(vt[0]) if vt[0] is not None else None, vt[0], vt[1], limit=limit, compact=True)
+    vt = _parse_value_tb(exc, value, tb)
+    te = TracebackException(type(vt[0]) if vt[0] is not None else None, vt[0], vt[1], limit=limit, compact=True)
     return list(te.format(chain=chain))
 
 
@@ -220,12 +220,12 @@ def format_exception_only(exc, value=_sentinel):
     contains the exception's ``__notes__``."""
     if value is _sentinel:
         value = exc
-    var te = TracebackException(type(value) if value is not None else None, value, None, compact=True)
+    te = TracebackException(type(value) if value is not None else None, value, None, compact=True)
     return list(te.format_exception_only())
 
 
 def _format_final_exc_line(etype, value):
-    var valuestr = _safe_string(value, "exception")
+    valuestr = _safe_string(value, "exception")
     if value is None or not valuestr:
         return etype + "\n"
     return etype + ": " + valuestr + "\n"
@@ -244,20 +244,20 @@ def _safe_string(value, what, func=str):
 
 def print_exc(limit=None, file=None, chain=True):
     """Shorthand for 'print_exception(*sys.exc_info(), limit, file, chain)'."""
-    var ei = sys.exc_info()
+    ei = sys.exc_info()
     print_exception(ei[0], ei[1], ei[2], limit=limit, file=file, chain=chain)
 
 
 def format_exc(limit=None, chain=True):
     """Like print_exc() but return a string."""
-    var ei = sys.exc_info()
+    ei = sys.exc_info()
     return "".join(format_exception(ei[0], ei[1], ei[2], limit=limit, chain=chain))
 
 
 def print_last(limit=None, file=None, chain=True):
     """This is a shorthand for 'print_exception(sys.last_type,
     sys.last_value, sys.last_traceback, limit, file, chain)'."""
-    var lv = getattr(sys, "last_value", None)
+    lv = getattr(sys, "last_value", None)
     if lv is None:
         raise ValueError("no last exception")
     print_exception(type(lv), lv, getattr(sys, "last_traceback", None), limit, file, chain)
@@ -295,7 +295,7 @@ def extract_stack(f=None, limit=None):
     from oldest to newest stack frame."""
     if f is None:
         f = sys._getframe().f_back
-    var stack = StackSummary.extract(walk_stack(f), limit=limit)
+    stack = StackSummary.extract(walk_stack(f), limit=limit)
     stack.reverse()
     return stack
 
@@ -363,7 +363,7 @@ class FrameSummary:
         return NotImplemented
 
     def __ne__(self, other):
-        var r = self.__eq__(other)
+        r = self.__eq__(other)
         if r is NotImplemented:
             return NotImplemented
         return not r
@@ -428,7 +428,7 @@ def _walk_tb_with_full_positions(tb):
     # Internal version of walk_tb that yields full code positions including
     # end line and column information.
     while tb is not None:
-        var positions = _tb_positions(tb)
+        positions = _tb_positions(tb)
         # Yield tb_lineno when co_positions does not have a line number to
         # maintain behavior with walk_tb.
         if positions[0] is None:
@@ -441,7 +441,7 @@ def _walk_tb_with_full_positions(tb):
 def _tb_positions(tb):
     # (Nython) the interpreter's entries keep the failing node's span itself
     # (_ny_span); the VM's are found from tb_lasti, as CPython's
-    var sp = getattr(tb, "_ny_span", 0)
+    sp = getattr(tb, "_ny_span", 0)
     if sp:
         return _ny_span_tuple(sp)
     return _get_code_position(tb.tb_frame.f_code, tb.tb_lasti)
@@ -450,8 +450,8 @@ def _tb_positions(tb):
 def _get_code_position(code, instruction_index):
     if instruction_index is None or instruction_index < 0:
         return (None, None, None, None)
-    var positions = list(code.co_positions())
-    var k = instruction_index // 2
+    positions = list(code.co_positions())
+    k = instruction_index // 2
     if k >= len(positions):
         return (None, None, None, None)
     return tuple(positions[k])
@@ -497,7 +497,7 @@ class StackSummary:
             return False
         if len(other) != len(self._items):
             return False
-        var i = 0
+        i = 0
         while i < len(self._items):
             if not (self._items[i] == other[i]):
                 return False
@@ -533,7 +533,7 @@ class StackSummary:
         self._items.reverse()
 
     def index(self, x):
-        var i = 0
+        i = 0
         while i < len(self._items):
             if self._items[i] == x:
                 return i
@@ -541,7 +541,7 @@ class StackSummary:
         raise ValueError(repr(x) + " is not in list")
 
     def count(self, x):
-        var n = 0
+        n = 0
         for y in self._items:
             if y == x:
                 n += 1
@@ -579,7 +579,7 @@ class StackSummary:
         # (frame, (lineno, end_lineno, colno, end_colno)) in the stack.
         # Only lineno is required, the remaining fields can be None if the
         # information is not available.
-        var frames = list(frame_gen)
+        frames = list(frame_gen)
         if limit is None:
             limit = getattr(sys, "tracebacklimit", None)
             if limit is not None and limit < 0:
@@ -589,19 +589,19 @@ class StackSummary:
                 frames = frames[:limit]
             else:
                 frames = frames[len(frames) + limit:] if -limit < len(frames) else frames
-        var result = klass()
-        var fnames = []
+        result = klass()
+        fnames = []
         for pair in frames:
-            var f = pair[0]
-            var pos = pair[1]
-            var co = f.f_code
-            var filename = co.co_filename
-            var name = co.co_name
+            f = pair[0]
+            pos = pair[1]
+            co = f.f_code
+            filename = co.co_filename
+            name = co.co_name
             if filename not in fnames:
                 fnames.append(filename)
             linecache.lazycache(filename, f.f_globals)
             # Must defer line lookups until we have called checkcache.
-            var f_locals = f.f_locals if capture_locals else None
+            f_locals = f.f_locals if capture_locals else None
             result.append(FrameSummary(
                 filename, pos[0], name, lookup_line=False, locals=f_locals,
                 end_lineno=pos[1], colno=pos[2], end_colno=pos[3]))
@@ -623,7 +623,7 @@ class StackSummary:
         # appealing, idlelib.run.cleanup_traceback and other similar code may
         # break this by making arbitrary frames plain tuples, so we need to
         # check on a frame by frame basis.
-        var result = StackSummary()
+        result = StackSummary()
         for frame in a_list:
             if isinstance(frame, FrameSummary):
                 result.append(frame)
@@ -637,26 +637,26 @@ class StackSummary:
         Returns a string representing one frame involved in the stack. This
         gets called for every frame to be printed in the stack summary.
         """
-        var row = []
+        row = []
         row.append("  File \"" + str(frame_summary.filename) + "\", line " +
                    str(frame_summary.lineno) + ", in " + str(frame_summary.name) + "\n")
         if frame_summary.line:
-            var stripped_line = frame_summary.line.strip()
+            stripped_line = frame_summary.line.strip()
             row.append("    " + stripped_line + "\n")
 
-            var line = frame_summary._original_line
-            var orig_line_len = len(line)
-            var frame_line_len = len(frame_summary.line.lstrip())
-            var stripped_characters = orig_line_len - frame_line_len
+            line = frame_summary._original_line
+            orig_line_len = len(line)
+            frame_line_len = len(frame_summary.line.lstrip())
+            stripped_characters = orig_line_len - frame_line_len
             if (frame_summary.colno is not None
                     and frame_summary.end_colno is not None):
-                var start_offset = _byte_offset_to_character_offset(
+                start_offset = _byte_offset_to_character_offset(
                     line, frame_summary.colno)
-                var end_offset = _byte_offset_to_character_offset(
+                end_offset = _byte_offset_to_character_offset(
                     line, frame_summary.end_colno)
-                var code_segment = line[start_offset:end_offset]
+                code_segment = line[start_offset:end_offset]
 
-                var anchors = None
+                anchors = None
                 if frame_summary.lineno == frame_summary.end_lineno:
                     try:
                         anchors = _extract_caret_anchors_from_line_segment(code_segment)
@@ -673,15 +673,15 @@ class StackSummary:
                     # When showing this on a terminal, some of the non-ASCII characters
                     # might be rendered as double-width characters, so we need to take
                     # that into account when calculating the length of the line.
-                    var dp_start_offset = _display_width(line, start_offset) + 1
-                    var dp_end_offset = _display_width(line, end_offset) + 1
+                    dp_start_offset = _display_width(line, start_offset) + 1
+                    dp_end_offset = _display_width(line, end_offset) + 1
 
                     row.append("    ")
                     row.append(" " * (dp_start_offset - stripped_characters))
 
                     if anchors:
-                        var dp_left_end_offset = _display_width(code_segment, anchors.left_end_offset)
-                        var dp_right_start_offset = _display_width(code_segment, anchors.right_start_offset)
+                        dp_left_end_offset = _display_width(code_segment, anchors.left_end_offset)
+                        dp_right_start_offset = _display_width(code_segment, anchors.right_start_offset)
                         row.append(anchors.primary_char * dp_left_end_offset)
                         row.append(anchors.secondary_char * (dp_right_start_offset - dp_left_end_offset))
                         row.append(anchors.primary_char * (dp_end_offset - dp_start_offset - dp_right_start_offset))
@@ -691,10 +691,10 @@ class StackSummary:
                     row.append("\n")
             # (Nython, round 88) the operands of the failing operation
             if getattr(frame_summary, "_ny_vals", None) is not None:
-                var pos = (frame_summary.lineno, frame_summary.end_lineno,
+                pos = (frame_summary.lineno, frame_summary.end_lineno,
                            frame_summary.colno, frame_summary.end_colno)
                 try:
-                    var vtext = _ny_tb_values_text(line.rstrip("\n"), pos, frame_summary._ny_vals, None,
+                    vtext = _ny_tb_values_text(line.rstrip("\n"), pos, frame_summary._ny_vals, None,
                                                    getattr(frame_summary, "_ny_code", None), frame_summary.filename)
                     if vtext:
                         row.append(vtext)
@@ -717,13 +717,13 @@ class StackSummary:
         repetitions are shown, followed by a summary line stating the exact
         number of further repetitions.
         """
-        var result = []
-        var last_file = None
-        var last_line = None
-        var last_name = None
-        var count = 0
+        result = []
+        last_file = None
+        last_line = None
+        last_name = None
+        count = 0
         for frame_summary in self._items:
-            var formatted_frame = self.format_frame_summary(frame_summary)
+            formatted_frame = self.format_frame_summary(frame_summary)
             if formatted_frame is None:
                 continue
             if (last_file is None or last_file != frame_summary.filename or
@@ -750,7 +750,7 @@ class StackSummary:
 
 
 def _byte_offset_to_character_offset(str, offset):
-    var as_utf8 = str.encode("utf-8")
+    as_utf8 = str.encode("utf-8")
     return len(as_utf8[:offset].decode("utf-8", errors="replace"))
 
 
@@ -853,10 +853,10 @@ class _ExceptionPrintContext:
     def emit(self, text_gen, margin_char=None):
         if margin_char is None:
             margin_char = "|"
-        var indent_str = self.indent()
+        indent_str = self.indent()
         if self.exception_group_depth:
             indent_str += margin_char + " "
-        var out = []
+        out = []
         if isinstance(text_gen, str):
             out.append(_indent_lines(text_gen, indent_str))
         else:
@@ -869,8 +869,8 @@ def _indent_lines(text, prefix):
     # textwrap.indent(text, prefix): prefix every line that is not blank
     if prefix == "":
         return text
-    var lines = text.splitlines(True)
-    var out = ""
+    lines = text.splitlines(True)
+    out = ""
     for ln in lines:
         if ln.strip() != "":
             out += prefix + ln
@@ -880,7 +880,7 @@ def _indent_lines(text, prefix):
 
 
 def _exc_qualname(t):
-    var q = getattr(t, "__qualname__", None)
+    q = getattr(t, "__qualname__", None)
     if q is None:
         q = getattr(t, "__name__", "Exception")
     return q
@@ -889,7 +889,7 @@ def _exc_qualname(t):
 def _attach_values(stack, tb, limit):
     # (Nython) each entry's captured operands (the traceback's _ny_vals),
     # the entries chosen as _extract_from_extended_frame_gen chose them
-    var vals = []
+    vals = []
     while tb is not None:
         vals.append((getattr(tb, "_ny_vals", None), tb.tb_frame.f_code))
         tb = tb.tb_next
@@ -902,7 +902,7 @@ def _attach_values(stack, tb, limit):
             vals = vals[:limit]
         else:
             vals = vals[len(vals) + limit:] if -limit < len(vals) else vals
-    var i = 0
+    i = 0
     for fs in stack:
         if i < len(vals) and vals[i][0] is not None:
             fs._ny_vals = vals[i][0]
@@ -952,7 +952,7 @@ class TracebackException:
         # permit backwards compat with the existing API, otherwise we
         # need stub thunk objects just to glue it together.
         # Handle loops in __cause__ or __context__.
-        var is_recursive_call = _seen is not None
+        is_recursive_call = _seen is not None
         if _seen is None:
             _seen = []
         self._seen = _seen
@@ -986,9 +986,9 @@ class TracebackException:
         if exc_type is not None and exc_value is not None and isinstance(exc_value, SyntaxError):
             # Handle SyntaxError's specially
             self.filename = getattr(exc_value, "filename", None)
-            var lno = getattr(exc_value, "lineno", None)
+            lno = getattr(exc_value, "lineno", None)
             self.lineno = str(lno) if lno is not None else None
-            var end_lno = getattr(exc_value, "end_lineno", None)
+            end_lno = getattr(exc_value, "end_lineno", None)
             self.end_lineno = str(end_lno) if end_lno is not None else None
             self.text = getattr(exc_value, "text", None)
             self.offset = getattr(exc_value, "offset", None)
@@ -1001,12 +1001,12 @@ class TracebackException:
         # Convert __cause__ and __context__ to `TracebackExceptions`s, use a
         # queue to avoid recursion (only the top-level call gets _seen == None)
         if not is_recursive_call:
-            var queue = [(self, exc_value)]
+            queue = [(self, exc_value)]
             while queue:
-                var pair = queue.pop()
-                var te = pair[0]
-                var e = pair[1]
-                var cause = None
+                pair = queue.pop()
+                te = pair[0]
+                e = pair[1]
+                cause = None
                 if (e is not None and getattr(e, "__cause__", None) is not None
                         and id(e.__cause__) not in _seen):
                     cause = TracebackException(
@@ -1020,12 +1020,12 @@ class TracebackException:
                         max_group_depth=max_group_depth,
                         show_values=show_values,
                         _seen=_seen)
-                var need_context = True
+                need_context = True
                 if compact:
                     need_context = (cause is None and
                                     e is not None and
                                     not e.__suppress_context__)
-                var context = None
+                context = None
                 if (e is not None and getattr(e, "__context__", None) is not None
                         and need_context and id(e.__context__) not in _seen):
                     context = TracebackException(
@@ -1066,7 +1066,7 @@ class TracebackException:
         return NotImplemented
 
     def __ne__(self, other):
-        var r = self.__eq__(other)
+        r = self.__eq__(other)
         if r is NotImplemented:
             return NotImplemented
         return not r
@@ -1087,13 +1087,13 @@ class TracebackException:
         Following the message, generator also yields
         all the exception's ``__notes__``.
         """
-        var out = []
+        out = []
         if self.exc_type is None:
             out.append(_format_final_exc_line("NoneType" if self._is_none else None, self._str))
             return out
 
-        var stype = _exc_qualname(self.exc_type)
-        var smod = getattr(self.exc_type, "__module__", "builtins")
+        stype = _exc_qualname(self.exc_type)
+        smod = getattr(self.exc_type, "__module__", "builtins")
         if smod != "__main__" and smod != "builtins":
             if not isinstance(smod, str):
                 smod = "<unknown>"
@@ -1116,39 +1116,39 @@ class TracebackException:
     def _format_syntax_error(self, stype):
         """Format SyntaxError exceptions (internal helper)."""
         # Show exactly where the problem was found.
-        var out = []
-        var filename_suffix = ""
+        out = []
+        filename_suffix = ""
         if self.lineno is not None:
             out.append("  File \"" + str(self.filename or "<string>") + "\", line " + str(self.lineno) + "\n")
         elif self.filename is not None:
             filename_suffix = " (" + str(self.filename) + ")"
 
-        var text = self.text
+        text = self.text
         if text is not None:
             # text  = "   foo\n"
             # rtext = "   foo"
             # ltext =    "foo"
-            var rtext = text.rstrip("\n")
-            var ltext = rtext.lstrip(" \n\f")
-            var spaces = len(rtext) - len(ltext)
+            rtext = text.rstrip("\n")
+            ltext = rtext.lstrip(" \n\f")
+            spaces = len(rtext) - len(ltext)
             out.append("    " + ltext + "\n")
 
             if self.offset is not None:
-                var offset = self.offset
-                var end_offset = self.end_offset if self.end_offset not in (None, 0) else offset
+                offset = self.offset
+                end_offset = self.end_offset if self.end_offset not in (None, 0) else offset
                 if offset == end_offset or end_offset == -1:
                     end_offset = offset + 1
 
                 # Convert 1-based column offset to 0-based index into stripped text
-                var colno = offset - 1 - spaces
-                var end_colno = end_offset - 1 - spaces
+                colno = offset - 1 - spaces
+                end_colno = end_offset - 1 - spaces
                 if colno >= 0:
                     # non-space whitespace (likes tabs) must be kept for alignment
-                    var caretspace = ""
+                    caretspace = ""
                     for c in ltext[:colno]:
                         caretspace += c if c.isspace() else " "
                     out.append("    " + caretspace + ("^" * (end_colno - colno)) + "\n")
-        var msg = self.msg if self.msg is not None else "<no detail available>"
+        msg = self.msg if self.msg is not None else "<no detail available>"
         out.append(stype + ": " + str(msg) + filename_suffix + "\n")
         return out
 
@@ -1167,12 +1167,12 @@ class TracebackException:
         if _ctx is None:
             _ctx = _ExceptionPrintContext()
 
-        var output = []
-        var exc = self
+        output = []
+        exc = self
         if chain:
             while exc is not None:
-                var chained_msg = None
-                var chained_exc = None
+                chained_msg = None
+                chained_exc = None
                 if exc.__cause__ is not None:
                     chained_msg = _cause_message
                     chained_exc = exc.__cause__
@@ -1185,11 +1185,11 @@ class TracebackException:
         else:
             output.append((None, exc))
 
-        var lines = []
-        var i = len(output) - 1
+        lines = []
+        i = len(output) - 1
         while i >= 0:
-            var msg = output[i][0]
-            var e = output[i][1]
+            msg = output[i][0]
+            e = output[i][1]
             if msg is not None:
                 lines.extend(_ctx.emit(msg))
             if e.stack:

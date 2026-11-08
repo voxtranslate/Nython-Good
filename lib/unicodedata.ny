@@ -84,7 +84,7 @@ class UCD:
             raise TypeError("a bytes-like object is required, not '" + type(name).__name__ + "'")
         if len(name) > 256:
             raise KeyError("name too long")
-        var c = _ny_ucd("lookup", name, self._old())
+        c = _ny_ucd("lookup", name, self._old())
         if c is None:
             raise KeyError("undefined character name '" + name + "'")
         return c
@@ -92,7 +92,7 @@ class UCD:
     def name(self, chr, default=_no_default):
         """Returns the name assigned to the character chr as a string."""
         _char1("name", chr)
-        var n = _ny_ucd("name", chr, self._old())
+        n = _ny_ucd("name", chr, self._old())
         if n == "":
             if default is _no_default:
                 raise ValueError("no such name")
@@ -102,7 +102,7 @@ class UCD:
     def decimal(self, chr, default=_no_default):
         """Converts a Unicode character into its equivalent decimal value."""
         _char("decimal", chr)
-        var v = _ny_ucd("decimal", chr, self._old())
+        v = _ny_ucd("decimal", chr, self._old())
         if v is None:
             if default is _no_default:
                 raise ValueError("not a decimal")
@@ -112,7 +112,7 @@ class UCD:
     def digit(self, chr, default=_no_default):
         """Converts a Unicode character into its equivalent digit value."""
         _char("digit", chr)
-        var v = _ny_ucd("digit", chr, self._old())
+        v = _ny_ucd("digit", chr, self._old())
         if v is None:
             if default is _no_default:
                 raise ValueError("not a digit")
@@ -122,7 +122,7 @@ class UCD:
     def numeric(self, chr, default=_no_default):
         """Converts a Unicode character into its equivalent numeric value."""
         _char("numeric", chr)
-        var v = _ny_ucd("numeric", chr, self._old())
+        v = _ny_ucd("numeric", chr, self._old())
         if v is None:
             if default is _no_default:
                 raise ValueError("not a numeric character")
@@ -185,7 +185,7 @@ UCD.__module__ = "unicodedata"
 
 
 def _make_ucd(version):
-    var u = object.__new__(UCD)
+    u = object.__new__(UCD)
     u.unidata_version = version
     return u
 

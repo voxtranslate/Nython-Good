@@ -1292,14 +1292,14 @@ def restore(delta, which):
 def _common_ends(a, alo, ahi, b, blo, bhi, out):
     # match the common prefix and suffix of a[alo:ahi] / b[blo:bhi]; returns
     # the region left between them
-    var n = 0
+    n = 0
     while alo + n < ahi and blo + n < bhi and a[alo + n] == b[blo + n]:
         n += 1
     if n:
         out.append((alo, blo, n))
     alo += n
     blo += n
-    var m = 0
+    m = 0
     while ahi - m > alo and bhi - m > blo and a[ahi - m - 1] == b[bhi - m - 1]:
         m += 1
     return alo, ahi - m, blo, bhi - m, m
@@ -1308,7 +1308,7 @@ def _common_ends(a, alo, ahi, b, blo, bhi, out):
 def _fallback_blocks(a, alo, ahi, b, blo, bhi, out):
     if alo >= ahi or blo >= bhi:
         return
-    var sm = SequenceMatcher(None, a[alo:ahi], b[blo:bhi], autojunk=False)
+    sm = SequenceMatcher(None, a[alo:ahi], b[blo:bhi], autojunk=False)
     for i, j, k in sm.get_matching_blocks():
         if k:
             out.append((alo + i, blo + j, k))
@@ -1317,14 +1317,14 @@ def _fallback_blocks(a, alo, ahi, b, blo, bhi, out):
 def _patience_lis(pairs):
     # pairs: (i, j) sorted by i; the longest subsequence increasing in j,
     # by patience sorting (piles of decreasing tops, back pointers)
-    var tops = []        # index into pairs of each pile's top
-    var back = [None] * len(pairs)
+    tops = []        # index into pairs of each pile's top
+    back = [None] * len(pairs)
     for k in range(len(pairs)):
-        var j = pairs[k][1]
-        var lo = 0
-        var hi = len(tops)
+        j = pairs[k][1]
+        lo = 0
+        hi = len(tops)
         while lo < hi:
-            var mid = (lo + hi) // 2
+            mid = (lo + hi) // 2
             if pairs[tops[mid]][1] < j:
                 lo = mid + 1
             else:
@@ -1335,8 +1335,8 @@ def _patience_lis(pairs):
             tops.append(k)
         else:
             tops[lo] = k
-    var res = []
-    var node = tops[-1] if tops else None
+    res = []
+    node = tops[-1] if tops else None
     while node is not None:
         res.append(pairs[node])
         node = back[node]
@@ -1346,35 +1346,35 @@ def _patience_lis(pairs):
 
 def _patience(a, alo, ahi, b, blo, bhi, out, depth=0):
     alo, ahi, blo, bhi, tail = _common_ends(a, alo, ahi, b, blo, bhi, out)
-    var tail_block = (ahi, bhi, tail) if tail else None
+    tail_block = (ahi, bhi, tail) if tail else None
     if alo < ahi and blo < bhi:
-        var ca = {}
+        ca = {}
         for i in range(alo, ahi):
-            var x = a[i]
+            x = a[i]
             if x in ca:
                 ca[x] = -1
             else:
                 ca[x] = i
-        var cb = {}
+        cb = {}
         for j in range(blo, bhi):
-            var x = b[j]
+            x = b[j]
             if x in cb:
                 cb[x] = -1
             else:
                 cb[x] = j
-        var pairs = []
+        pairs = []
         for x in ca:
-            var i = ca[x]
+            i = ca[x]
             if i >= 0:
-                var j = cb.get(x, -1)
+                j = cb.get(x, -1)
                 if j >= 0:
                     pairs.append((i, j))
         if not pairs or depth > 200:
             _fallback_blocks(a, alo, ahi, b, blo, bhi, out)
         else:
             pairs.sort()
-            var pa = alo
-            var pb = blo
+            pa = alo
+            pb = blo
             for i, j in _patience_lis(pairs):
                 _patience(a, pa, i, b, pb, j, out, depth + 1)
                 out.append((i, j, 1))
@@ -1390,33 +1390,33 @@ _MAX_CHAIN = 64
 
 def _histogram(a, alo, ahi, b, blo, bhi, out, depth=0):
     alo, ahi, blo, bhi, tail = _common_ends(a, alo, ahi, b, blo, bhi, out)
-    var tail_block = (ahi, bhi, tail) if tail else None
+    tail_block = (ahi, bhi, tail) if tail else None
     if alo < ahi and blo < bhi:
-        var occ = {}
+        occ = {}
         for i in range(alo, ahi):
-            var x = a[i]
-            var lst = occ.get(x)
+            x = a[i]
+            lst = occ.get(x)
             if lst is None:
                 occ[x] = [i]
             else:
                 lst.append(i)
-        var best = None          # (a start, b start, length)
-        var cnt = _MAX_CHAIN + 1
-        var j = blo
+        best = None          # (a start, b start, length)
+        cnt = _MAX_CHAIN + 1
+        j = blo
         while j < bhi:
-            var nextj = j + 1
-            var positions = occ.get(b[j])
+            nextj = j + 1
+            positions = occ.get(b[j])
             if positions is not None and len(positions) <= cnt:
                 for i in positions:
-                    var sa = i
-                    var sb = j
-                    var rc = len(positions)
+                    sa = i
+                    sb = j
+                    rc = len(positions)
                     while sa > alo and sb > blo and a[sa - 1] == b[sb - 1]:
                         sa -= 1
                         sb -= 1
                         rc = min(rc, len(occ[a[sa]]))
-                    var ea = i + 1
-                    var eb = j + 1
+                    ea = i + 1
+                    eb = j + 1
                     while ea < ahi and eb < bhi and a[ea] == b[eb]:
                         rc = min(rc, len(occ[a[ea]]))
                         ea += 1
@@ -1430,9 +1430,9 @@ def _histogram(a, alo, ahi, b, blo, bhi, out, depth=0):
         if best is None or cnt > _MAX_CHAIN or depth > 200:
             _fallback_blocks(a, alo, ahi, b, blo, bhi, out)
         else:
-            var ba = best[0]
-            var bb = best[1]
-            var bn = best[2]
+            ba = best[0]
+            bb = best[1]
+            bn = best[2]
             _histogram(a, alo, ba, b, blo, bb, out, depth + 1)
             out.append((ba, bb, bn))
             _histogram(a, ba + bn, ahi, b, bb + bn, bhi, out, depth + 1)
@@ -1453,19 +1453,19 @@ class DiffMatcher(SequenceMatcher):
     def get_matching_blocks(self):
         if self.matching_blocks is not None:
             return self.matching_blocks
-        var raw = []
-        var la = len(self.a)
-        var lb = len(self.b)
+        raw = []
+        la = len(self.a)
+        lb = len(self.b)
         if self.algorithm == "patience":
             _patience(self.a, 0, la, self.b, 0, lb, raw)
         else:
             _histogram(self.a, 0, la, self.b, 0, lb, raw)
         raw.sort()
         # collapse adjacent blocks, as SequenceMatcher does
-        var i1 = 0
-        var j1 = 0
-        var k1 = 0
-        var non_adjacent = []
+        i1 = 0
+        j1 = 0
+        k1 = 0
+        non_adjacent = []
         for i2, j2, k2 in raw:
             if i1 + k1 == i2 and j1 + k1 == j2:
                 k1 += k2

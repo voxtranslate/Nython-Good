@@ -27,7 +27,7 @@ import sys as _sys
 
 
 def _load():
-    var g = globals()
+    g = globals()
     for pair in _sys_consts("syslog"):
         g[pair[0]] = pair[1]
 
@@ -44,7 +44,7 @@ def openlog(ident=None, logoption=0, facility=LOG_USER):
     if ident is not None and not isinstance(ident, str):
         raise TypeError("openlog() argument 'ident' must be str or None, not " + type(ident).__name__)
     if ident is None:
-        var argv = getattr(_sys, "argv", None)
+        argv = getattr(_sys, "argv", None)
         if argv and isinstance(argv[0], str) and argv[0]:
             ident = argv[0].replace("\\", "/").rsplit("/", 1)[-1]
     _ny_sys_audit("syslog.openlog", ident, logoption, facility)
@@ -55,8 +55,8 @@ def openlog(ident=None, logoption=0, facility=LOG_USER):
 def syslog(*args):
     """syslog([priority=LOG_INFO,] message)
     Send the string message to the system logger."""
-    var priority = LOG_INFO
-    var message = None
+    priority = LOG_INFO
+    message = None
     if len(args) == 1:
         message = args[0]
     elif len(args) == 2:

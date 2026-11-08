@@ -25,7 +25,7 @@ error = OSError
 
 
 def _load():
-    var g = globals()
+    g = globals()
     for pair in _sys_consts("resource"):
         g[pair[0]] = pair[1]
 
@@ -46,7 +46,7 @@ class struct_rusage(_NyStructSeq):
 
 
 def _limits(limits):
-    var t = None
+    t = None
     try:
         t = tuple(limits)
     except TypeError:
@@ -65,7 +65,7 @@ def getrlimit(resource, /):
 
 def setrlimit(resource, limits, /):
     _ny_sys_audit("resource.setrlimit", resource, limits)   # round 86: CPython's events
-    var t = _limits(limits)
+    t = _limits(limits)
     _sys_setrlimit(resource, t[0], t[1])
 
 
@@ -73,7 +73,7 @@ def prlimit(pid, resource, limits=None, /):
     _ny_sys_audit("resource.prlimit", pid, resource, limits)
     if limits is None:
         return tuple(_sys_prlimit(pid, resource, 0, 0, 0))
-    var t = _limits(limits)
+    t = _limits(limits)
     return tuple(_sys_prlimit(pid, resource, 1, t[0], t[1]))
 
 

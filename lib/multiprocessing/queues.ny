@@ -114,8 +114,8 @@ class SimpleQueue(object):
 
 
 def _from_ref(kind, ref, maxsize):
-    var cls = {"Queue": Queue, "JoinableQueue": JoinableQueue, "SimpleQueue": SimpleQueue}[kind]
-    var q = object.__new__(cls)
+    cls = {"Queue": Queue, "JoinableQueue": JoinableQueue, "SimpleQueue": SimpleQueue}[kind]
+    q = object.__new__(cls)
     q._ref = ref
     q._closed = False
     if cls is not SimpleQueue:

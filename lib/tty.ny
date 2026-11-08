@@ -63,8 +63,8 @@ def cfmakecbreak(mode):
 
 def setraw(fd, when=TCSAFLUSH):
     """Put terminal into raw mode."""
-    var mode = tcgetattr(fd)
-    var new = list(mode)
+    mode = tcgetattr(fd)
+    new = list(mode)
     cfmakeraw(new)
     tcsetattr(fd, when, new)
     return mode
@@ -72,8 +72,8 @@ def setraw(fd, when=TCSAFLUSH):
 
 def setcbreak(fd, when=TCSAFLUSH):
     """Put terminal into cbreak mode."""
-    var mode = tcgetattr(fd)
-    var new = list(mode)
+    mode = tcgetattr(fd)
+    new = list(mode)
     cfmakecbreak(new)
     tcsetattr(fd, when, new)
     return mode

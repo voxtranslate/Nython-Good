@@ -39,10 +39,10 @@ def _c(z):
         return z
     if isinstance(z, bool) or isinstance(z, int) or isinstance(z, float):
         return complex(float(z), 0.0)
-    var t = type(z)
-    var m = getattr(t, "__complex__", None)
+    t = type(z)
+    m = getattr(t, "__complex__", None)
     if m is not None:
-        var c = m(z)
+        c = m(z)
         if not isinstance(c, complex):
             raise TypeError("__complex__ returned non-complex (type " + type(c).__name__ + ")")
         return c
@@ -60,8 +60,8 @@ def _f(x):
         return float(x)
     if isinstance(x, complex):
         raise TypeError("must be real number, not complex")
-    var t = type(x)
-    var m = getattr(t, "__float__", None)
+    t = type(x)
+    m = getattr(t, "__float__", None)
     if m is not None:
         return m(x)
     m = getattr(t, "__index__", None)
@@ -71,8 +71,8 @@ def _f(x):
 
 
 def _call(name, z):
-    var c = _c(z)
-    var r = _cmath_call(name, c.real, c.imag)
+    c = _c(z)
+    r = _cmath_call(name, c.real, c.imag)
     return complex(r[0], r[1])
 
 
@@ -92,9 +92,9 @@ def log(x, base=None, /):
     If the base is not specified, returns the natural logarithm (base e) of z."""
     if base is None:
         return _call("log", x)
-    var a = _c(x)
-    var b = _c(base)
-    var r = _cmath_log(a.real, a.imag, b.real, b.imag)
+    a = _c(x)
+    b = _c(base)
+    r = _cmath_log(a.real, a.imag, b.real, b.imag)
     return complex(r[0], r[1])
 
 
@@ -165,7 +165,7 @@ def tanh(z, /):
 
 def phase(z, /):
     """Return argument, also known as the phase angle, of a complex."""
-    var c = _c(z)
+    c = _c(z)
     return _cmath_phase(c.real, c.imag)
 
 
@@ -173,15 +173,15 @@ def polar(z, /):
     """Convert a complex from rectangular coordinates to polar coordinates.
 
     r is the distance from 0 and phi the phase angle."""
-    var c = _c(z)
-    var phi = _cmath_phase(c.real, c.imag)
-    var r = _cmath_abs(c.real, c.imag)
+    c = _c(z)
+    phi = _cmath_phase(c.real, c.imag)
+    r = _cmath_abs(c.real, c.imag)
     return (r, phi)
 
 
 def rect(r, phi, /):
     """Convert from polar coordinates to rectangular coordinates."""
-    var v = _cmath_rect(_f(r), _f(phi))
+    v = _cmath_rect(_f(r), _f(phi))
     return complex(v[0], v[1])
 
 
@@ -191,26 +191,26 @@ def _finite(x):
 
 def isfinite(z, /):
     """Return True if both the real and imaginary parts of z are finite, else False."""
-    var c = _c(z)
+    c = _c(z)
     return _finite(c.real) and _finite(c.imag)
 
 
 def isnan(z, /):
     """Checks if the real or imaginary part of z not a number (NaN)."""
-    var c = _c(z)
+    c = _c(z)
     return c.real != c.real or c.imag != c.imag
 
 
 def isinf(z, /):
     """Checks if the real or imaginary part of z is infinite."""
-    var c = _c(z)
+    c = _c(z)
     return c.real in (inf, -inf) or c.imag in (inf, -inf)
 
 
 def isclose(a, b, *, rel_tol=1e-09, abs_tol=0.0):
     """Determine whether two complex numbers are close in value."""
-    var x = _c(a)
-    var y = _c(b)
+    x = _c(a)
+    y = _c(b)
     rel_tol = _f(rel_tol)
     abs_tol = _f(abs_tol)
     if rel_tol < 0.0 or abs_tol < 0.0:
@@ -219,6 +219,6 @@ def isclose(a, b, *, rel_tol=1e-09, abs_tol=0.0):
         return True
     if x.real in (inf, -inf) or x.imag in (inf, -inf) or y.real in (inf, -inf) or y.imag in (inf, -inf):
         return False
-    var diff = _cmath_abs(x.real - y.real, x.imag - y.imag)
+    diff = _cmath_abs(x.real - y.real, x.imag - y.imag)
     return (diff <= rel_tol * _cmath_abs(y.real, y.imag) or diff <= rel_tol * _cmath_abs(x.real, x.imag)
             or diff <= abs_tol)

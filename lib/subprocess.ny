@@ -81,8 +81,8 @@ class CalledProcessError(SubprocessError):
 
     def __str__(self):
         if self.returncode and self.returncode < 0:
-            var sig = -self.returncode
-            var name = _SIGNAL_NAMES.get(sig)
+            sig = -self.returncode
+            name = _SIGNAL_NAMES.get(sig)
             if name is None:
                 return "Command '" + _cmd_text(self.cmd) + "' died with unknown signal " + str(sig) + "."
             return "Command '" + _cmd_text(self.cmd) + "' died with <Signals." + name + ": " + str(sig) + ">."
@@ -139,7 +139,7 @@ class CompletedProcess:
         self.stderr = stderr
 
     def __repr__(self):
-        var a = ["args=" + repr(self.args), "returncode=" + repr(self.returncode)]
+        a = ["args=" + repr(self.args), "returncode=" + repr(self.returncode)]
         if self.stdout is not None:
             a.append("stdout=" + repr(self.stdout))
         if self.stderr is not None:
@@ -159,7 +159,7 @@ _PY_TYPE_NAMES = {"map": "dict", "string": "str", "none": "NoneType", "builtin":
 
 
 def _tname(x):
-    var n = x.__class__.__name__ if hasattr(x, "__class__") else type(x).__name__
+    n = x.__class__.__name__ if hasattr(x, "__class__") else type(x).__name__
     return _PY_TYPE_NAMES.get(n, n)
 
 
@@ -183,13 +183,13 @@ def _arg_text(a):
 # The native command: a list (no shell) or a string (through the shell).
 def _native_cmd(args, shell):
     if isinstance(args, str) or isinstance(args, bytes) or hasattr(args, "__fspath__"):
-        var s = _arg_text(args)
+        s = _arg_text(args)
         if shell:
             return s
         if _mswindows:
             return s
         return [s]
-    var argv = []
+    argv = []
     for a in args:
         argv.append(_arg_text(a))
     if shell:
@@ -248,7 +248,7 @@ def _deliver(dest, data, text):
     if data is None or len(data) == 0:
         return
     if dest is None or (isinstance(dest, int) and (dest == 1 or dest == 2)):
-        var stream = sys_stdout_() if dest is None or dest == 1 else sys_stderr_()
+        stream = sys_stdout_() if dest is None or dest == 1 else sys_stderr_()
         stream.write(data if isinstance(data, str) else data.decode("utf-8", "replace"))
         stream.flush()
         return
@@ -295,7 +295,7 @@ class _SubprocessPlan:
         elif isinstance(stdin, int) and stdin == DEVNULL:
             pass
         else:
-            var src = _read_stdin_source(stdin)
+            src = _read_stdin_source(stdin)
             self.input = src
         # stdout
         self.out_dest = None
@@ -338,11 +338,11 @@ class _SubprocessPlan:
 
 
 def _native_opts(plan, cwd, env):
-    var kw = {}
+    kw = {}
     if cwd is not None:
         kw["cwd"] = _arg_text(cwd)
     if env is not None:
-        var e = {}
+        e = {}
         for k in env:
             e[_arg_text(k)] = _arg_text(env[k])
         kw["env"] = e
@@ -382,17 +382,17 @@ def run(*popenargs, input=None, capture_output=False, timeout=None, check=False,
             raise ValueError("stdout and stderr arguments may not be used with capture_output.")
         kwargs["stdout"] = PIPE
         kwargs["stderr"] = PIPE
-    var args = popenargs[0] if len(popenargs) > 0 else kwargs.get("args")
+    args = popenargs[0] if len(popenargs) > 0 else kwargs.get("args")
     if args is None:
         raise TypeError("run() missing 1 required positional argument: 'args'")
-    var shell = kwargs.get("shell", False)
-    var encoding = kwargs.get("encoding")
-    var errors = kwargs.get("errors")
-    var text = _text_mode(kwargs.get("text"), kwargs.get("universal_newlines"), encoding, errors)
-    var stdin = kwargs.get("stdin")
+    shell = kwargs.get("shell", False)
+    encoding = kwargs.get("encoding")
+    errors = kwargs.get("errors")
+    text = _text_mode(kwargs.get("text"), kwargs.get("universal_newlines"), encoding, errors)
+    stdin = kwargs.get("stdin")
     if input is not None:
         stdin = DEVNULL
-    var plan = _SubprocessPlan(stdin, kwargs.get("stdout"), kwargs.get("stderr"), text)
+    plan = _SubprocessPlan(stdin, kwargs.get("stdout"), kwargs.get("stderr"), text)
     if input is not None:
         plan.input = _encode_input(input, text, encoding, errors)
         plan.inherit = plan.inherit.replace("0", "")
@@ -400,19 +400,19 @@ def run(*popenargs, input=None, capture_output=False, timeout=None, check=False,
         plan.inherit = plan.inherit.replace("0", "")
     if _ny_audit_hooks:
         _audit_popen(args, kwargs.get("executable"), shell, kwargs.get("cwd"), kwargs.get("env"))   # round 86: run() is Popen's
-    var cmd = _native_cmd(args, shell)
-    var kw = _native_opts(plan, kwargs.get("cwd"), kwargs.get("env"))
+    cmd = _native_cmd(args, shell)
+    kw = _native_opts(plan, kwargs.get("cwd"), kwargs.get("env"))
     if plan.input is not None:
         kw["input"] = plan.input
     if timeout is not None:
         kw["timeout"] = timeout
-    var r = None
+    r = None
     try:
         r = os_run(cmd, **kw)
     except TimeoutError:
         raise TimeoutExpired(args, timeout)
-    var out = None
-    var err = None
+    out = None
+    err = None
     if plan.out_capture:
         out = _decode(_as_bytes(r["stdout"]), encoding, errors) if text else _as_bytes(r["stdout"])
     elif plan.out_forward:
@@ -421,7 +421,7 @@ def run(*popenargs, input=None, capture_output=False, timeout=None, check=False,
         err = _decode(_as_bytes(r["stderr"]), encoding, errors) if text else _as_bytes(r["stderr"])
     elif plan.err_forward:
         _deliver(plan.err_dest, _decode(_as_bytes(r["stderr"]), encoding, "replace") if text or plan.err_dest == 2 else _as_bytes(r["stderr"]), text)
-    var retcode = r["code"]
+    retcode = r["code"]
     if check and retcode:
         raise CalledProcessError(retcode, args, out, err)
     return CompletedProcess(args, retcode, out, err)
@@ -440,9 +440,9 @@ def check_call(*popenargs, **kwargs):
     CalledProcessError.  The CalledProcessError object will have the
     return code in the returncode attribute.
     """
-    var retcode = call(*popenargs, **kwargs)
+    retcode = call(*popenargs, **kwargs)
     if retcode:
-        var cmd = kwargs.get("args")
+        cmd = kwargs.get("args")
         if cmd is None:
             cmd = popenargs[0]
         raise CalledProcessError(retcode, cmd)
@@ -478,8 +478,8 @@ def getstatusoutput(cmd, encoding=None, errors=None):
 
     A trailing newline is stripped from the output.
     """
-    var data = None
-    var exitcode = 0
+    data = None
+    exitcode = 0
     try:
         data = check_output(cmd, shell=True, text=True, stderr=STDOUT, encoding=encoding, errors=errors)
         exitcode = 0
@@ -516,14 +516,14 @@ def list2cmdline(seq):
     5) If backslashes immediately precede a double quotation mark, every
        pair of backslashes is interpreted as a literal backslash.
     """
-    var result = []
+    result = []
     for a in seq:
-        var arg = _arg_text(a)
-        var bs_buf = []
+        arg = _arg_text(a)
+        bs_buf = []
         # Add a space to separate this argument from the others
         if result:
             result.append(" ")
-        var needquote = (" " in arg) or ("\t" in arg) or not arg
+        needquote = (" " in arg) or ("\t" in arg) or not arg
         if needquote:
             result.append("\"")
         for c in arg:
@@ -562,8 +562,8 @@ class _SubprocessPipeIn:
     def write(self, data):
         if self.closed:
             raise ValueError("write to closed file")
-        var p = self._proc
-        var raw = _encode_input(data, p.text_mode, p._encoding, p._errors)
+        p = self._proc
+        raw = _encode_input(data, p.text_mode, p._encoding, p._errors)
         p._write_input(raw)
         return len(data)
 
@@ -607,7 +607,7 @@ class _SubprocessPipeOut:
         self.mode = "r" if proc.text_mode else "rb"
 
     def _result(self, raw):
-        var p = self._proc
+        p = self._proc
         if p.text_mode:
             return _decode(raw, p._encoding, p._errors)
         return raw
@@ -615,43 +615,43 @@ class _SubprocessPipeOut:
     def read(self, size=-1):
         if self.closed:
             raise ValueError("I/O operation on closed file.")
-        var p = self._proc
-        var w = self._which
+        p = self._proc
+        w = self._which
         if size is None or size < 0:
             while not p._eof:
                 p._pump(True)
-            var all = p._bufs[w]
+            all = p._bufs[w]
             p._bufs[w] = b""
             return self._result(all)
         while len(p._bufs[w]) < size and not p._eof:
             p._pump(True)
         if not p.text_mode:
-            var part = p._bufs[w][:size]
+            part = p._bufs[w][:size]
             p._bufs[w] = p._bufs[w][size:]
             return part
-        var text = self._result(p._bufs[w])
+        text = self._result(p._bufs[w])
         p._bufs[w] = text[size:].encode(p._encoding or "utf-8")
         return text[:size]
 
     def readline(self, size=-1):
         if self.closed:
             raise ValueError("I/O operation on closed file.")
-        var p = self._proc
-        var w = self._which
+        p = self._proc
+        w = self._which
         while b"\n" not in p._bufs[w] and not p._eof:
             p._pump(True)
-        var b = p._bufs[w]
-        var i = b.find(b"\n")
-        var end = len(b) if i < 0 else i + 1
+        b = p._bufs[w]
+        i = b.find(b"\n")
+        end = len(b) if i < 0 else i + 1
         if size is not None and size >= 0 and size < end:
             end = size
-        var line = b[:end]
+        line = b[:end]
         p._bufs[w] = b[end:]
         return self._result(line)
 
     def readlines(self, hint=-1):
-        var out = []
-        var line = self.readline()
+        out = []
+        line = self.readline()
         while len(line) > 0:
             out.append(line)
             line = self.readline()
@@ -661,7 +661,7 @@ class _SubprocessPipeOut:
         return self
 
     def __next__(self):
-        var line = self.readline()
+        line = self.readline()
         if len(line) == 0:
             raise StopIteration()
         return line
@@ -761,12 +761,12 @@ class Popen:
         self._delivered = False
         if _ny_audit_hooks:
             _audit_popen(args, executable, shell, cwd, env)   # round 86
-        var cmd = _native_cmd(args, shell)
-        var kw = _native_opts(self._plan, cwd, env)
+        cmd = _native_cmd(args, shell)
+        kw = _native_opts(self._plan, cwd, env)
         if self._plan.keep_stdin:
             kw["stdin"] = True
         elif self._plan.input is not None:
-            var data = self._plan.input
+            data = self._plan.input
             if self.text_mode and isinstance(data, str):
                 data = _encode_input(data, True, encoding, errors)
             kw["input"] = data
@@ -803,8 +803,8 @@ class Popen:
     # Moves what the child wrote since the last call into the buffers.
     # `block`: wait a little first when there is nothing yet.
     def _pump(self, block):
-        var r = os_proc_read(self.pid)
-        var got = len(r["stdout"]) + len(r["stderr"])
+        r = os_proc_read(self.pid)
+        got = len(r["stdout"]) + len(r["stderr"])
         if len(r["stdout"]) > 0:
             self._bufs["stdout"] = self._bufs["stdout"] + _as_bytes(r["stdout"])
         if len(r["stderr"]) > 0:
@@ -820,9 +820,9 @@ class Popen:
     def _write_input(self, raw):
         # In pieces, draining the child's output in between, so a child
         # that answers as it reads does not block on a full pipe.
-        var n = len(raw)
-        var i = 0
-        var piece = 16384
+        n = len(raw)
+        i = 0
+        piece = 16384
         if n == 0:
             return
         while i < n:
@@ -837,13 +837,13 @@ class Popen:
 
     def _deliver_rest(self):
         # Output bound for files or (on Windows) the standard streams.
-        var plan = self._plan
+        plan = self._plan
         if plan.out_forward and self._bufs["stdout"]:
-            var o = self._bufs["stdout"]
+            o = self._bufs["stdout"]
             self._bufs["stdout"] = b""
             _deliver(plan.out_dest, _decode(o, self._encoding, "replace") if self.text_mode or plan.out_dest is None else o, self.text_mode)
         if plan.err_forward and self._bufs["stderr"]:
-            var e = self._bufs["stderr"]
+            e = self._bufs["stderr"]
             self._bufs["stderr"] = b""
             _deliver(plan.err_dest, _decode(e, self._encoding, "replace") if self.text_mode or plan.err_dest == 2 else e, self.text_mode)
         if not plan.out_capture and not plan.out_forward:
@@ -855,7 +855,7 @@ class Popen:
         """Check if child process has terminated. Set and return returncode
         attribute."""
         if self.returncode is None:
-            var c = os_poll(self.pid)
+            c = os_poll(self.pid)
             if c is not None:
                 self.returncode = c
         if self.returncode is not None and not (self._plan.out_capture or self._plan.err_capture):
@@ -897,27 +897,27 @@ class Popen:
         """
         if self._communication_started and input:
             raise ValueError("Cannot send input after starting communication")
-        var first = not self._communication_started
+        first = not self._communication_started
         self._communication_started = True
         if first and self.stdin is not None:
             if input:
-                var raw = _encode_input(input, self.text_mode, self._encoding, self._errors)
+                raw = _encode_input(input, self.text_mode, self._encoding, self._errors)
                 self._write_input(raw)
             self.stdin.close()
-        var deadline = None
+        deadline = None
         if timeout is not None:
             deadline = monotonic() + timeout
         while not self._eof:
             if deadline is not None and monotonic() >= deadline:
-                var po = self._bufs["stdout"] if self._plan.out_capture else None
-                var pe = self._bufs["stderr"] if self._plan.err_capture else None
+                po = self._bufs["stdout"] if self._plan.out_capture else None
+                pe = self._bufs["stderr"] if self._plan.err_capture else None
                 raise TimeoutExpired(self.args, timeout,
                                      self.stdout._result(po) if po is not None else None,
                                      self.stderr._result(pe) if pe is not None else None)
             self._pump(True)
         self.wait()
-        var out = None
-        var err = None
+        out = None
+        err = None
         if self._plan.out_capture:
             out = self.stdout._result(self._bufs["stdout"])
             self._bufs["stdout"] = b""

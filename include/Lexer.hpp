@@ -56,6 +56,9 @@ struct Lexer final extends ILexer{   // round 82: final (direct calls)
     /// spellings true/false/none/null/undefined and `elseif` are names.
     bool python_names             = false;
     bool force_python_names       = false;   // (an f-string field's lexer: its file's)
+    /// round 88: no CPython check of this text (an f-string field's lexer:
+    /// its program was checked whole)
+    bool no_pycheck               = false;
     int warnings                  = 0;/// number of errors
     int indent                    = 0;///  current indent level is the number of spaces in the last indent.
     /// Open ( [ { count. Indentation is meaningless inside a bracketed

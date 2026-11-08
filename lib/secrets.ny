@@ -15,20 +15,20 @@ def token_hex(nbytes=None):
     return token_bytes(nbytes).hex()
 
 def token_urlsafe(nbytes=None):
-    var t = base64.urlsafe_b64encode(token_bytes(nbytes))
+    t = base64.urlsafe_b64encode(token_bytes(nbytes))
     return t.rstrip(b"=").decode("ascii")
 
 def randbits(k):
     if k <= 0:
         return 0
-    var n = (k + 7) // 8
+    n = (k + 7) // 8
     return int.from_bytes(os_urandom(n), "big") >> (n * 8 - k)
 
 def randbelow(n):
     if n <= 0:
         raise ValueError("Upper bound must be positive.")
-    var k = n.bit_length()
-    var r = randbits(k)
+    k = n.bit_length()
+    r = randbits(k)
     while r >= n:
         r = randbits(k)
     return r

@@ -47,13 +47,13 @@ _SUFFIXES = (".ny", ".py")
 
 def _split_archive(path):
     # the archive file and what follows it inside ("a.zip/pkg/sub")
-    var prefix = []
-    var p = path
+    prefix = []
+    p = path
     while True:
         if os.path.isfile(p):
             break
-        var head = os.path.dirname(p)
-        var tail = os.path.basename(p)
+        head = os.path.dirname(p)
+        tail = os.path.basename(p)
         if not tail or head == p:
             raise ZipImportError("not a Zip file", path=path)
         prefix.insert(0, tail)
@@ -64,7 +64,7 @@ def _split_archive(path):
 def _read_directory(archive):
     try:
         with zipfile.ZipFile(archive) as z:
-            var names = set()
+            names = set()
             for info in z.infolist():
                 names.add(info.filename)
             return names
@@ -85,11 +85,11 @@ class zipimporter:
             raise ZipImportError("archive path is empty", path=path)
         if os.altsep:
             path = path.replace(os.altsep, os.sep)
-        var split = _split_archive(path)
-        var archive = split[0]
+        split = _split_archive(path)
+        archive = split[0]
         if not zipfile.is_zipfile(archive):
             raise ZipImportError("not a Zip file", path=archive)
-        var files = _zip_directory_cache.get(archive)
+        files = _zip_directory_cache.get(archive)
         if files is None:
             files = _read_directory(archive)
             _zip_directory_cache[archive] = files
@@ -106,7 +106,7 @@ class zipimporter:
 
     def _lookup(self, fullname):
         # (member path, is_package) or None
-        var base = self.prefix + self._subname(fullname)
+        base = self.prefix + self._subname(fullname)
         for suf in _SUFFIXES:
             if base + "/__init__" + suf in self._files:
                 return (base + "/__init__" + suf, True)
@@ -116,7 +116,7 @@ class zipimporter:
         return None
 
     def _is_dir(self, fullname):
-        var base = self.prefix + self._subname(fullname) + "/"
+        base = self.prefix + self._subname(fullname) + "/"
         for n in self._files:
             if n.startswith(base):
                 return True
@@ -129,22 +129,22 @@ class zipimporter:
         """Create a ModuleSpec for the specified module.
 
         Returns None if the module cannot be found."""
-        var found = self._lookup(fullname)
+        found = self._lookup(fullname)
         if found is not None:
-            var spec = _machinery.ModuleSpec(fullname, self, origin=self._full(found[0]), is_package=found[1])
+            spec = _machinery.ModuleSpec(fullname, self, origin=self._full(found[0]), is_package=found[1])
             spec.has_location = True
             if found[1]:
                 spec.submodule_search_locations = [self._full(self.prefix + self._subname(fullname))]
             return spec
         if self._is_dir(fullname):
             # a namespace package portion
-            var ns = _machinery.ModuleSpec(fullname, None, is_package=True)
+            ns = _machinery.ModuleSpec(fullname, None, is_package=True)
             ns.submodule_search_locations = [self._full(self.prefix + self._subname(fullname))]
             return ns
         return None
 
     def _need(self, fullname):
-        var found = self._lookup(fullname)
+        found = self._lookup(fullname)
         if found is None:
             raise ZipImportError("can't find module " + repr(fullname), name=fullname)
         return found
@@ -155,12 +155,12 @@ class zipimporter:
 
     def get_source(self, fullname):
         """Return the source code for the specified module."""
-        var found = self._need(fullname)
+        found = self._need(fullname)
         return self._read(found[0]).decode("utf-8")
 
     def get_code(self, fullname):
         """Return the code object for the specified module."""
-        var found = self._need(fullname)
+        found = self._need(fullname)
         return compile(self._read(found[0]).decode("utf-8"), self._full(found[0]), "exec")
 
     def get_filename(self, fullname):
@@ -175,7 +175,7 @@ class zipimporter:
         """Return the data associated with 'pathname'."""
         if os.altsep:
             pathname = pathname.replace(os.altsep, os.sep)
-        var key = pathname
+        key = pathname
         if pathname.startswith(self.archive + os.sep):
             key = pathname[len(self.archive + os.sep):]
         key = key.replace(os.sep, "/")
@@ -193,13 +193,13 @@ class zipimporter:
 
     def exec_module(self, module):
         """Execute the module."""
-        var name = module.__name__
-        var found = self._need(name)
-        var path = self._full(found[0])
+        name = module.__name__
+        found = self._need(name)
+        path = self._full(found[0])
         module.__file__ = path
         if found[1]:
             module.__path__ = [self._full(self.prefix + self._subname(name))]
-        var code = compile(self._read(found[0]).decode("utf-8"), path, "exec")
+        code = compile(self._read(found[0]).decode("utf-8"), path, "exec")
         exec(code, module.__dict__)
 
     def load_module(self, fullname):
@@ -207,11 +207,11 @@ class zipimporter:
         import warnings
         warnings.warn("zipimport.zipimporter.load_module() is deprecated and slated for removal in Python 3.12; "
                       "use exec_module() instead", DeprecationWarning)
-        var spec = self.find_spec(fullname)
+        spec = self.find_spec(fullname)
         if spec is None:
             raise ZipImportError("can't find module " + repr(fullname), name=fullname)
         import types
-        var mod = sys.modules.get(fullname)
+        mod = sys.modules.get(fullname)
         if mod is None:
             mod = types.ModuleType(fullname)
             sys.modules[fullname] = mod
@@ -259,11 +259,11 @@ class _ZipReader:
         return (self._base + name) in self._importer._files
 
     def contents(self):
-        var out = []
+        out = []
         for n in self._importer._files:
             if n.startswith(self._base):
-                var rest = n[len(self._base):]
-                var first = rest.split("/", 1)[0]
+                rest = n[len(self._base):]
+                first = rest.split("/", 1)[0]
                 if first and first not in out:
                     out.append(first)
         return iter(out)
@@ -288,20 +288,20 @@ def _run_main(path):
         sys.path[0] = path
     else:
         sys.path.insert(0, path)
-    var main = sys.modules.get("__main__")
-    var g = main.__dict__ if main is not None else globals()
-    var src = None
-    var fname = None
+    main = sys.modules.get("__main__")
+    g = main.__dict__ if main is not None else globals()
+    src = None
+    fname = None
     if os.path.isdir(path):
         for suf in _SUFFIXES:
-            var cand = os.path.join(path, "__main__" + suf)
+            cand = os.path.join(path, "__main__" + suf)
             if os.path.isfile(cand):
                 with open(cand, encoding="utf-8") as f:
                     src = f.read()
                 fname = cand
                 break
     else:
-        var zi = zipimporter(path)
+        zi = zipimporter(path)
         for suf in _SUFFIXES:
             if "__main__" + suf in zi._files:
                 src = zi._read("__main__" + suf).decode("utf-8")

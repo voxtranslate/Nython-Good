@@ -41,7 +41,7 @@ def getgrgid(id):
         raise OverflowError("gid is less than minimum")
     if id > 4294967295:
         raise OverflowError("gid is greater than maximum")
-    var t = _ny_os_call("getgrgid", int(id))
+    t = _ny_os_call("getgrgid", int(id))
     if t is None:
         raise KeyError("getgrgid(): gid not found: " + str(int(id)))
     return struct_group(t)
@@ -53,7 +53,7 @@ def getgrnam(name):
         raise TypeError("getgrnam() argument must be str, not " + type(name).__name__)
     if "\x00" in name:
         raise ValueError("embedded null character")
-    var t = _ny_os_call("getgrnam", name)
+    t = _ny_os_call("getgrnam", name)
     if t is None:
         raise KeyError("getgrnam(): name not found: " + repr(name))
     return struct_group(t)

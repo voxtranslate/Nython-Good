@@ -45,15 +45,15 @@ class deque:
                 self.append(x)
 
     def _grow(self):
-        var cap = len(self._buf)
-        var nb = [None] * (cap * 2)
+        cap = len(self._buf)
+        nb = [None] * (cap * 2)
         for i in range(self._n):
             nb[i] = self._buf[(self._head + i) % cap]
         self._buf = nb
         self._head = 0
 
     def _slot(self, i):
-        var n = self._n
+        n = self._n
         if i < 0:
             i = i + n
         if i < 0 or i >= n:
@@ -86,8 +86,8 @@ class deque:
     def pop(self):
         if self._n == 0:
             raise IndexError("pop from an empty deque")
-        var s = (self._head + self._n - 1) % len(self._buf)
-        var x = self._buf[s]
+        s = (self._head + self._n - 1) % len(self._buf)
+        x = self._buf[s]
         self._buf[s] = None
         self._n = self._n - 1
         return x
@@ -95,7 +95,7 @@ class deque:
     def popleft(self):
         if self._n == 0:
             raise IndexError("pop from an empty deque")
-        var x = self._buf[self._head]
+        x = self._buf[self._head]
         self._buf[self._head] = None
         self._head = (self._head + 1) % len(self._buf)
         self._n = self._n - 1
@@ -129,15 +129,15 @@ class deque:
         return deque(self.to_list(), self.maxlen)
 
     def count(self, x):
-        var c = 0
+        c = 0
         for y in self.to_list():
             if y == x:
                 c = c + 1
         return c
 
     def index(self, x, start=0, stop=None):
-        var items = self.to_list()
-        var end = len(items) if stop == None else stop
+        items = self.to_list()
+        end = len(items) if stop == None else stop
         for i in range(start, end):
             if items[i] == x:
                 return i
@@ -146,13 +146,13 @@ class deque:
     def insert(self, i, x):
         if self.maxlen != None and self._n == self.maxlen:
             raise IndexError("deque already at its maximum size")
-        var items = self.to_list()
+        items = self.to_list()
         items.insert(i, x)
         self._reset(items)
         return None
 
     def remove(self, x):
-        var items = self.to_list()
+        items = self.to_list()
         for i in range(len(items)):
             if items[i] == x:
                 items.pop(i)
@@ -161,7 +161,7 @@ class deque:
         raise ValueError(repr(x) + " is not in deque")
 
     def reverse(self):
-        var items = self.to_list()
+        items = self.to_list()
         items.reverse()
         self._reset(items)
         return None
@@ -175,7 +175,7 @@ class deque:
             self._n = self._n + 1
 
     def to_list(self):
-        var cap = len(self._buf)
+        cap = len(self._buf)
         return [self._buf[(self._head + i) % cap] for i in range(self._n)]
 
     def __len__(self):
@@ -191,7 +191,7 @@ class deque:
         self._buf[self._slot(i)] = x
 
     def __delitem__(self, i):
-        var items = self.to_list()
+        items = self.to_list()
         items.pop(i)
         self._reset(items)
 
@@ -199,7 +199,7 @@ class deque:
         return iter(self.to_list())
 
     def __reversed__(self):
-        var items = self.to_list()
+        items = self.to_list()
         items.reverse()
         return iter(items)
 
@@ -213,7 +213,7 @@ class deque:
         return not self.__eq__(other)
 
     def __add__(self, other):
-        var d = deque(self.to_list(), self.maxlen)
+        d = deque(self.to_list(), self.maxlen)
         d.extend(other)
         return d
 
@@ -289,7 +289,7 @@ class _DictWrapper:
 
     def pop(self, k, *default):
         if k in self.data:
-            var v = self.data[k]
+            v = self.data[k]
             del self.data[k]
             return v
         if len(default) > 0:
@@ -299,8 +299,8 @@ class _DictWrapper:
     def popitem(self):
         if len(self.data) == 0:
             raise KeyError("popitem(): dictionary is empty")
-        var k = list(self.data.keys())[len(self.data) - 1]
-        var v = self.data[k]
+        k = list(self.data.keys())[len(self.data) - 1]
+        v = self.data[k]
         del self.data[k]
         return (k, v)
 
@@ -329,14 +329,14 @@ class _DictWrapper:
     def __or__(self, other):
         if not (isinstance(other, dict) or isinstance(other, _DictWrapper)):
             return NotImplemented
-        var new = self.copy()
+        new = self.copy()
         new.update(other)
         return new
 
     def __ror__(self, other):
         if not (isinstance(other, dict) or isinstance(other, _DictWrapper)):
             return NotImplemented
-        var new = self.copy()
+        new = self.copy()
         new.clear()
         new.update(other)
         new.update(self)
@@ -482,12 +482,12 @@ class OrderedDict(_DictWrapper):
         if not (key in self.data):
             raise KeyError(key)
         self._ny_bump()
-        var v = self.data[key]
+        v = self.data[key]
         del self.data[key]
         if last:
             self.data[key] = v
         else:
-            var rest = self.data
+            rest = self.data
             self.data = {}
             self.data[key] = v
             for k in rest:
@@ -498,9 +498,9 @@ class OrderedDict(_DictWrapper):
         if len(self.data) == 0:
             raise KeyError("dictionary is empty")
         self._ny_bump()
-        var ks = list(self.data.keys())
-        var k = ks[len(ks) - 1] if last else ks[0]
-        var v = self.data[k]
+        ks = list(self.data.keys())
+        k = ks[len(ks) - 1] if last else ks[0]
+        v = self.data[k]
         del self.data[k]
         return (k, v)
 
@@ -538,8 +538,8 @@ class defaultdict(_DictWrapper):
     def __missing__(self, k):
         if self.default_factory == None:
             raise KeyError(k)
-        var f = self.default_factory
-        var v = f()
+        f = self.default_factory
+        v = f()
         self.data[k] = v
         return v
 
@@ -549,11 +549,11 @@ class defaultdict(_DictWrapper):
     def __reduce__(self):
         # (round 88) CPython's defdict_reduce: the factory as the argument
         # (none without one), the items set again
-        var args = () if self.default_factory is None else (self.default_factory,)
+        args = () if self.default_factory is None else (self.default_factory,)
         return type(self), args, None, None, iter(self.data.items())
 
     def __repr__(self):
-        var fname = "None"
+        fname = "None"
         if self.default_factory != None:
             fname = getattr(self.default_factory, "__name__", repr(self.default_factory))
             if fname in ["list", "dict", "set", "int", "float", "str", "tuple"]:
@@ -622,24 +622,24 @@ class Counter(_DictWrapper):
 
     def most_common(self, n=None):
         # by count, highest first; equal counts keep first-seen order
-        var items = list(self.data.items())
+        items = list(self.data.items())
         # (round 88: by the count alone, as CPython's sorted(key=itemgetter(1),
         # reverse=True) - a count need not be a number)
-        var order = sorted(range(len(items)), key=lambda i: _NyCountKey(items[i][1], i))
-        var out = [(items[i][0], items[i][1]) for i in order]
+        order = sorted(range(len(items)), key=lambda i: _NyCountKey(items[i][1], i))
+        out = [(items[i][0], items[i][1]) for i in order]
         if n != None:
             return out[0:n]
         return out
 
     def elements(self):
-        var out = []
+        out = []
         for k in self.data:
             for i in range(self.data[k]):
                 out.append(k)
         return iter(out)
 
     def total(self):
-        var t = 0
+        t = 0
         for k in self.data:
             t = t + self.data[k]
         return t
@@ -652,7 +652,7 @@ class Counter(_DictWrapper):
         return self.__class__, (dict(self.data),)
 
     def _positive(self, d):
-        var c = Counter()
+        c = Counter()
         for k in d:
             if d[k] > 0:
                 c.data[k] = d[k]
@@ -661,7 +661,7 @@ class Counter(_DictWrapper):
     def __add__(self, other):
         if not isinstance(other, Counter):
             return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
-        var d = {}
+        d = {}
         for k in self.data:
             d[k] = self.data[k]
         for k in other.data:
@@ -671,7 +671,7 @@ class Counter(_DictWrapper):
     def __sub__(self, other):
         if not isinstance(other, Counter):
             return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
-        var d = {}
+        d = {}
         for k in self.data:
             d[k] = self.data[k] - other.data.get(k, 0)
         return self._positive(d)
@@ -680,12 +680,12 @@ class Counter(_DictWrapper):
         if isinstance(other, dict):
             # (round 88) dict.__ror__ answers in CPython (a Counter is a
             # dict): a plain dict, this Counter's counts updated from other
-            var u = dict(self.data)
+            u = dict(self.data)
             u.update(other)
             return u
         if not isinstance(other, Counter):
             return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
-        var d = {}
+        d = {}
         for k in self.data:
             d[k] = self.data[k]
         for k in other.data:
@@ -695,7 +695,7 @@ class Counter(_DictWrapper):
     def __and__(self, other):
         if not isinstance(other, Counter):
             return NotImplemented   # (round 88: CPython's - the other operand's reflected method then)
-        var d = {}
+        d = {}
         for k in self.data:
             if k in other.data:
                 d[k] = min(self.data[k], other.data[k])
@@ -705,7 +705,7 @@ class Counter(_DictWrapper):
         # (round 88) a Counter is a dict in CPython: dict | Counter is the
         # dict's union, a plain dict
         if isinstance(other, dict):
-            var d = dict(other)
+            d = dict(other)
             d.update(self.data)
             return d
         return NotImplemented
@@ -713,7 +713,7 @@ class Counter(_DictWrapper):
     # (round 88) in place, as CPython's Counter's: over the other mapping's
     # items (any mapping), then the counts that are not positive dropped
     def _keep_positive(self):
-        var gone = [k for k in self.data if not self.data[k] > 0]
+        gone = [k for k in self.data if not self.data[k] > 0]
         for k in gone:
             del self.data[k]
         return self
@@ -785,9 +785,9 @@ class ChainMap:
         return False
 
     def keys(self):
-        var seen = {}
-        var out = []
-        var rev = list(self.maps)
+        seen = {}
+        out = []
+        rev = list(self.maps)
         rev.reverse()
         for m in rev:
             for k in m:
@@ -882,12 +882,12 @@ class _NamedTupleBase(tuple):
     # tuple subclass - isinstance(p, tuple), hashing, ordering, slicing,
     # JSON as an array), its fields read by name through properties.
     def __new__(cls, *args, **kw):
-        var fields = cls._fields
+        fields = cls._fields
         if len(args) > len(fields):
             raise TypeError(cls._typename + "() takes " + str(len(fields)) + " positional arguments but " + str(len(args)) + " were given")
-        var vals = list(args)
+        vals = list(args)
         for i in range(len(args), len(fields)):
-            var f = fields[i]
+            f = fields[i]
             if f in kw:
                 vals.append(kw[f])
             elif f in cls._field_defaults:
@@ -897,25 +897,25 @@ class _NamedTupleBase(tuple):
         for k in kw:
             if not (k in fields):
                 raise TypeError(cls._typename + "() got an unexpected keyword argument '" + k + "'")
-            var at = fields.index(k)
+            at = fields.index(k)
             if at < len(args):
                 raise TypeError(cls._typename + "() got multiple values for argument '" + k + "'")
         return tuple.__new__(cls, vals)
 
     def __repr__(self):
-        var parts = []
+        parts = []
         for i in range(len(self._fields)):
             parts.append(self._fields[i] + "=" + repr(self[i]))
         return self._typename + "(" + ", ".join(parts) + ")"
 
     def _asdict(self):
-        var d = {}
+        d = {}
         for i in range(len(self._fields)):
             d[self._fields[i]] = self[i]
         return d
 
     def _replace(self, **kw):
-        var d = self._asdict()
+        d = self._asdict()
         for k in kw:
             if not (k in d):
                 raise ValueError("Got unexpected field names: " + repr([k]))
@@ -935,22 +935,22 @@ def _nt_field(i):
 
 def namedtuple(typename, field_names, defaults=None, rename=False, module=None):
     # field_names: a list, or a string "x y" / "x, y"
-    var names = field_names
+    names = field_names
     if isinstance(field_names, "str"):
         names = field_names.replace(",", " ").split()
     names = [str(n) for n in names]
-    var seen = {}
+    seen = {}
     for i in range(len(names)):
-        var n = names[i]
-        var bad = not n.isidentifier() or n.startswith("_") or n in seen
+        n = names[i]
+        bad = not n.isidentifier() or n.startswith("_") or n in seen
         if bad and rename:
             names[i] = "_" + str(i)
         elif bad:
             raise ValueError("Invalid field name: " + repr(n))
         seen[names[i]] = True
-    var field_defaults = {}
+    field_defaults = {}
     if defaults != None:
-        var dl = list(defaults)
+        dl = list(defaults)
         if len(dl) > len(names):
             raise TypeError("Got more default values than field names")
         for j in range(len(dl)):

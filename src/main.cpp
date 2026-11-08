@@ -100,6 +100,16 @@ static void report_compiler_error(const std::string& kind,
     }
 }
 
+// round 88: a syntax error in a program about to run - Python-language
+// source as CPython prints it (pythonrun.c: the File line, the source line,
+// the carets, "SyntaxError: msg"), Nython-language source located as the
+// IDE and the tools read it (with CPython's message for an error both
+// languages share)
+static void report_syntax_error(nython::exception::SyntaxError& e, const char* kind = "syntax error") {
+    if (e.py_lang && !e.py_report.empty()) { std::cerr << e.py_report; return; }
+    report_compiler_error(kind, e.location(), e.message());
+}
+
 // --trace <out.jsonl>: record every statement executed in the user's files
 // (see NythonExecutor::traceStatement). Used by the IDE's debugger.
 static std::string g_trace_path;
@@ -139,8 +149,19 @@ static int report_uncaught_string(const std::string& s, bool hooked = false) {
         std::string rest = msg.size() > 12 ? msg.substr(12) : std::string();
         return nyrt::system_exit_status(rest);
     }
+    // round 88: a SyntaxError's fields travel in its message - shown as
+    // str(e) is, located where the error is (an imported file's line)
+    nython::NySyntaxParts sp;
+    size_t mark = msg.find(nython::ny_syntax_mark());
+    bool syntax = mark != std::string::npos && nython::ny_syntax_decode(msg.substr(mark), sp);
+    if (syntax) msg = nython::ny_syntax_display(msg);
     if (hooked) { NythonExecutor::traceException(msg); return 1; }
     std::cerr << "[Nython] Uncaught exception — " << msg << "\n";
+    if (syntax && sp.has_lineno && sp.has_filename && !sp.filename.empty() && sp.filename[0] != '<') {
+        NythonExecutor::traceException(msg);
+        std::cerr << "  at " << sp.filename << ":" << sp.lineno << "\n";
+        return 1;
+    }
     report_uncaught_where(msg);
     return 1;
 }
@@ -328,7 +349,7 @@ int run_program(const Program& prog, bool show_ast = false) {
     } catch (exception::UnexpectedCharError& e) {
         report_compiler_error("error", e.location(), e.message()); return 1;
     } catch (exception::SyntaxError& e) {
-        report_compiler_error("syntax error", e.location(), e.message()); return 1;
+        report_syntax_error(e); return 1;
     } catch (std::string& s) {
         // Nython raises uncaught exceptions as tagged std::string. Without this
         // handler they escaped main() and the process died via std::terminate
@@ -564,8 +585,8 @@ static bool launch_ide(const std::string& binary_dir) {
 // "__exc__:Type:message" -> "Type: message"
 static std::string exc_text(const std::string& s) {
     std::string type, msg;
-    if (nython::ny_split_exc_message(s, type, msg)) return msg.empty() ? type : type + ": " + msg;
-    return s;
+    if (nython::ny_split_exc_message(s, type, msg)) return msg.empty() ? type : nython::ny_syntax_display(type + ": " + msg);
+    return nython::ny_syntax_display(s);   // (round 88: a SyntaxError's fields decoded)
 }
 
 // Whether a parsed chunk is one expression (so the prompt shows its value).
@@ -1242,7 +1263,7 @@ static int run_program_vm(const Program& prog, bool inspect) {
         if (inspect) interactive_vm(*vm2, session, false);
         return g_repl_exit >= 0 ? g_repl_exit : rc;
     } catch (exception::SyntaxError& e) {
-        report_compiler_error("syntax error", e.location(), e.message()); return 1;
+        report_syntax_error(e); return 1;
     } catch (exception::UnexpectedCharError& e) {
         report_compiler_error("error", e.location(), e.message()); return 1;
     } catch (std::string& msg) {
@@ -1286,7 +1307,7 @@ static int check_program(const Program& prog, bool vm) {
         std::cout << prog.display() << ": ok\n";
         return 0;
     } catch (exception::SyntaxError& e) {
-        report_compiler_error("syntax error", e.location(), e.message()); return 1;
+        report_syntax_error(e); return 1;
     } catch (exception::UnexpectedCharError& e) {
         report_compiler_error("error", e.location(), e.message()); return 1;
     } catch (std::string& s) {
@@ -1318,7 +1339,7 @@ static int scope_report(int argc, char** argv, int from) {
             lex->tokenize();
             par.parse();
         } catch (exception::SyntaxError& e) {
-            report_compiler_error("syntax error", e.location(), e.message()); status = 1;
+            report_syntax_error(e); status = 1;
         } catch (exception::UnexpectedCharError& e) {
             report_compiler_error("error", e.location(), e.message()); status = 1;
         } catch (std::exception& e) {
@@ -1354,13 +1375,110 @@ static int compat_report(int argc, char** argv, int from) {
             nython::scope::report_sink() = nullptr;
             nython::scope::compat_report(root, f, source.sourceCode(), lines.str(), std::cout);
         } catch (exception::SyntaxError& e) {
-            report_compiler_error("syntax error", e.location(), e.message()); status = 1;
+            report_syntax_error(e); status = 1;
         } catch (exception::UnexpectedCharError& e) {
             report_compiler_error("error", e.location(), e.message()); status = 1;
         } catch (std::exception& e) {
             std::cerr << f << ": " << e.what() << "\n"; status = 1;
         }
         nython::scope::report_sink() = nullptr;
+    }
+    return status;
+}
+
+// --explain-syntax [--json] file... (round 88, part O): every syntax error
+// in each file with its least-cost repairs (include/NyPyFront.hpp repair(),
+// after Diekmann & Tratt 2020): Python-language source as CPython 3.12
+// reads it - the first error is CPython's own, each next one is found after
+// the first-ranked repair of the one before; a Nython-language file is read
+// by Nython's parser, and its error has CPython's repairs when CPython
+// rejects the same place. --json: one line per file, {"file", "errors"}
+// (NyPyFront.hpp to_json). Status 1 when a file has an error.
+static int explain_syntax(int argc, char** argv, int from) {
+    int status = 0;
+    bool json = false;
+    int shown_files = 0;
+    for (int k = from; k < argc; k++) {
+        if (std::string(argv[k]) == "--json") { json = true; continue; }
+    }
+    for (int k = from; k < argc; k++) {
+        std::string f = argv[k];
+        if (f == "--json") continue;
+        std::ifstream in(f, std::ios::binary);
+        if (!in) { std::cerr << f << ": cannot read the file\n"; status = 1; continue; }
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (text.size() >= 3 && (unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB &&
+            (unsigned char)text[2] == 0xBF)
+            text.erase(0, 3);
+        std::vector<nypyfront::Error> errs;
+        bool python = nython::scope::python_source(f, text);
+        if (python) {
+            errs = nypyfront::repair(text, f, nypyfront::EXEC, 10);
+        } else {
+            // Nython's parser; CPython's error and repairs where Python fails there too
+            try {
+                SourceCode source(f);
+                auto reporter = std::make_shared<Reporter>(source);
+                auto lex = std::make_shared<Lexer>(source);
+                Parser par(reporter.get(), nullptr, lex.get());
+                lex->tokenize();
+                par.parse();
+            } catch (nython::exception::Error& e) {
+                nypyfront::Error ne;
+                ne.msg = e.message();
+                ne.filename = f;
+                ne.has_lineno = ne.has_offset = true;
+                ne.lineno = e.location().row;
+                ne.offset = e.location().column;
+                auto* se = dynamic_cast<nython::exception::SyntaxError*>(&e);
+                if (se && !se->py.empty()) {
+                    std::vector<nypyfront::Error> pe = nypyfront::repair(text, f, nypyfront::EXEC, 1);
+                    if (!pe.empty()) ne = pe[0];
+                }
+                errs.push_back(ne);
+            } catch (std::exception& e) {
+                std::cerr << f << ": " << e.what() << "\n";
+                status = 1;
+                continue;
+            }
+        }
+        if (!errs.empty()) status = 1;
+        if (json) {
+            std::string esc;
+            for (char c : f) { if (c == '"' || c == '\\') esc += '\\'; esc += c; }
+            std::cout << "{\"file\": \"" << esc << "\", \"language\": \"" << (python ? "python" : "nython")
+                      << "\", \"errors\": " << nypyfront::to_json(errs) << "}\n";
+            continue;
+        }
+        if (shown_files++) std::cout << "\n";
+        if (errs.empty()) { std::cout << f << ": no syntax errors\n"; continue; }
+        for (size_t i = 0; i < errs.size(); i++) {
+            const nypyfront::Error& e = errs[i];
+            if (i) std::cout << "\n";
+            nypyfront::Error shown = e;
+            if (shown.filename.empty()) shown.filename = f;
+            if (!shown.has_text && shown.has_lineno) {
+                // the line, for Nython's own errors
+                std::istringstream ls(text);
+                std::string line;
+                for (int64_t l = 1; std::getline(ls, line); l++)
+                    if (l == shown.lineno) { shown.has_text = true; shown.text = line + "\n"; break; }
+            }
+            std::cout << nypyfront::format(shown);
+            size_t n = e.repairs.size();
+            for (size_t j = 0; j < n && j < 5; j++) {
+                const nypyfront::Repair& r = e.repairs[j];
+                std::cout << (j == 0 ? "  repair: " : "      or: ") << r.describe();
+                if (!r.edits.empty())
+                    std::cout << " (line " << r.edits[0].line << ", column " << r.edits[0].col + 1 << ")";
+                std::cout << "\n";
+            }
+            if (n > 5) std::cout << "          (" << n - 5 << " more of cost " << e.repairs[0].cost << ")\n";
+            if (n == 0 && i + 1 == errs.size() && e.from_parser)
+                std::cout << "  (no repair found: errors after this one are not looked for)\n";
+        }
+        std::cout << errs.size() << (errs.size() == 1 ? " error" : " errors") << " in " << f
+                  << (python ? "" : " (Nython)") << "\n";
     }
     return status;
 }
@@ -1407,6 +1525,8 @@ static void print_usage() {
         << "  --check           parse (and with --vm, compile) without running\n"
         << "  --python-compat-report FILE...  list the Nython-language constructs whose\n"
         << "                    meaning differs from Python's (a portability lint)\n"
+        << "  --explain-syntax [--json] FILE...  every syntax error with its least-cost\n"
+        << "                    repairs (Python-language source as CPython 3.12 reads it)\n"
         << "  -t, --tokenize    dump the tokens          -a, --ast      dump the AST\n"
         << "  -d, --disasm      dump the VM bytecode     -p, --profile  per-function timings\n"
         << "      --trace OUT   record each executed statement to OUT (JSON lines)\n"
@@ -1483,6 +1603,8 @@ int main(int argc, char** argv, char** env) {
                 else if (a == "--scope-report") return scope_report(argc, argv, i + 1);
                 // round 86: Nython-language constructs whose meaning differs from Python's
                 else if (a == "--python-compat-report") return compat_report(argc, argv, i + 1);
+                // round 88: every syntax error with its least-cost repairs
+                else if (a == "--explain-syntax") return explain_syntax(argc, argv, i + 1);
                 else if (a == "--profile") profile = true;
                 else if (a == "--trace") {
                     if (i + 1 >= argc) return bad("--trace needs an output file");
@@ -1551,6 +1673,9 @@ int main(int argc, char** argv, char** env) {
                             if (val == "no_debug_ranges") nyrt::no_debug_ranges() = true;
                             if (val == "ny_tb_values") nyrt::tb_values() = true;
                         }
+
+                        // (round 88) -X pycache_prefix=PATH (CPython 3.8)
+                        if (c == 'X' && val.rfind("pycache_prefix=", 0) == 0) nyrt::pycache_prefix() = val.substr(15);
                         // (round 85) -X int_max_str_digits=N (CPython 3.11)
                         if (c == 'X' && val.rfind("int_max_str_digits", 0) == 0) {
                             std::string n = val.size() > 19 && val[18] == '=' ? val.substr(19) : std::string();
@@ -1581,7 +1706,7 @@ int main(int argc, char** argv, char** env) {
                     else if (c == 's') nyrt::cli_flags().no_user_site = 1;
                     else if (c == 'S') nyrt::cli_flags().no_site = 1;
                     else if (c == 'b') nyrt::cli_flags().bytes_warning++;
-                    else if (c == 'B') {}   // Python's: nothing to do here
+                    else if (c == 'B') nyrt::cli_flags().dont_write_bytecode = 1;   // (round 88: the front end's cache)
                     else return bad(std::string("unknown option -") + c);
                 }
                 if (stop && (mode == "cmd" || mode == "module")) { i++; break; }
@@ -1601,6 +1726,15 @@ int main(int argc, char** argv, char** env) {
             if (const char* nd = getenv("PYTHONNODEBUGRANGES")) if (*nd) nyrt::no_debug_ranges() = true;
             if (const char* tv = getenv("NY_TB_VALUES")) if (*tv && std::string(tv) != "0") nyrt::tb_values() = true;
         }
+
+        // (round 88) PYTHONDONTWRITEBYTECODE / PYTHONPYCACHEPREFIX, as CPython's
+        // for .pyc files: the front end's cache of checked sources (NyPyFront.hpp)
+        if (!nyrt::cli_flags().ignore_environment) {
+            if (const char* dw = getenv("PYTHONDONTWRITEBYTECODE")) if (*dw) nyrt::cli_flags().dont_write_bytecode = 1;
+            if (nyrt::pycache_prefix().empty())
+                if (const char* pp = getenv("PYTHONPYCACHEPREFIX")) if (*pp) nyrt::pycache_prefix() = pp;
+        }
+        nypyfront::set_cache_policy(!nyrt::cli_flags().dont_write_bytecode, nyrt::pycache_prefix());
         // (round 85) PYTHONINTMAXSTRDIGITS, when -X did not set the limit
         if (nyrt::cli_flags().int_max_str_digits < 0 && !nyrt::cli_flags().ignore_environment)
             if (const char* md = getenv("PYTHONINTMAXSTRDIGITS")) if (*md) {

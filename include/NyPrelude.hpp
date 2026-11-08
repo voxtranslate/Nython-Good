@@ -40,6 +40,9 @@ const char* prelude_audit_source();
 // co_lines / co_linetable, the traceback marker lines, the operands' values)
 // is src/NyPreludePositions.cpp, the chunk "positions": its stubs load it.
 const char* prelude_positions_source();
+// (round 88) CPython's lines for a SyntaxError and SyntaxError.ny_repairs are
+// src/NyPreludeSyntax.cpp, the chunk "syntax": its stubs below load it.
+const char* prelude_syntax_source();
 
 inline const char* prelude_source() {
     return R"NYPRELUDE(
@@ -2763,6 +2766,20 @@ def _ny_format_exc(e, last_line, seen, cache):
     _ny_load_chunk("positions")
     return _ny_format_exc(e, last_line, seen, cache)
 
+# round 88: CPython's File/text/caret lines for a SyntaxError and
+# SyntaxError.ny_repairs (the least-cost repairs): the chunk "syntax"
+# (src/NyPreludeSyntax.cpp), loaded the first time a program meets one
+def _ny_syntax_block(e):
+    _ny_load_chunk("syntax")
+    return _ny_syntax_block(e)
+
+def _ny_syntax_repairs_of(e):
+    if getattr(e, "\x01ny_source", None) is None:
+        return []
+    _ny_load_chunk("syntax")
+    return _ny_syntax_repairs_of(e)
+SyntaxError.ny_repairs = property(_ny_syntax_repairs_of)
+
 _ny_sys_ref = [None]
 
 def _ny_excepthook(exc_type, value, tb):
@@ -4017,7 +4034,7 @@ def _ny_sys_extend(sysmod):
     sysmod.flags = _NySysFlags(tuple(_ny_sys_info("flags")))
     sysmod.float_repr_style = "short"
     sysmod.maxunicode = 1114111
-    sysmod.dont_write_bytecode = True
+    sysmod.dont_write_bytecode = bool(sysmod.flags.dont_write_bytecode)   # (round 88: -B; the front end's cache)
     sysmod.path = _ny_sys_info("path")
     # round 81: the import statement consults these (_ny_import_via_hooks)
     sysmod.meta_path = [_NyNativeFinder("builtin"), _NyNativeFinder("path")]
@@ -4065,7 +4082,7 @@ def _ny_sys_extend(sysmod):
         sysmod.thread_info = _NySysThreadInfo(("pthread", "mutex+cond", _ny_sys_info("libc_version")))
     else:
         sysmod.thread_info = _NySysThreadInfo(("nt", None, None))
-    sysmod.pycache_prefix = None
+    sysmod.pycache_prefix = _ny_sys_info("pycache_prefix")   # (round 88)
     # where the standard library is: <prefix>/lib; (round 87) a virtual
     # environment's directory is sys.prefix, the installation's
     # sys.base_prefix (src/NySite.cpp)
@@ -6280,6 +6297,7 @@ inline std::string builtin_mirror_chunk(const std::string& name) {
     if (name == "posix") return prelude_posix_source();     // (round 85) its own unit
     if (name == "audit") return prelude_audit_source();     // (round 86) its own unit
     if (name == "positions") return prelude_positions_source();   // (round 88) its own unit
+    if (name == "syntax") return prelude_syntax_source();   // (round 88) its own unit
     static const std::string src = builtin_mirrors_source();
     const std::string mark = "#@ " + name + "\n";
     size_t b = src.find(mark);

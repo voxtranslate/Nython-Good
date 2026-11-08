@@ -67,22 +67,22 @@ def _is_negative_number(s):
     # Python's ^-\d+$|^-\d*\.\d+$
     if len(s) < 2 or s[0] != "-":
         return False
-    var body = s[1:]
-    var dot = body.find(".")
+    body = s[1:]
+    dot = body.find(".")
     if dot < 0:
         return body.isdigit()
-    var whole = body[0:dot]
-    var frac = body[dot + 1:]
+    whole = body[0:dot]
+    frac = body[dot + 1:]
     return (whole == "" or whole.isdigit()) and frac != "" and frac.isdigit()
 
 
 def _close_match(word, options):
     # the option nearest to a mistyped word: fuzzy subsequence score, and
     # at least half the length in common
-    var best = None
-    var best_score = 0
+    best = None
+    best_score = 0
     for o in options:
-        var sc = fuzzy_score(word, o)
+        sc = fuzzy_score(word, o)
         # (round 87: fuzzy_score gives none for no match - an invalid choice
         # with no near option raised TypeError since round 86's strict order)
         if sc != None and sc > best_score and len(word) * 2 >= len(o) and len(o) * 2 >= len(word):
@@ -114,8 +114,8 @@ class Namespace:
             setattr(self, k, kwargs[k])
 
     def _get_kwargs(self):
-        var out = []
-        var d = self.__dict__
+        out = []
+        d = self.__dict__
         for k in d:
             out.append([k, d[k]])
         return out
@@ -132,8 +132,8 @@ class Namespace:
         return not self.__eq__(other)
 
     def __repr__(self):
-        var parts = []
-        var star = {}
+        parts = []
+        star = {}
         for kv in self._get_kwargs():
             if _is_identifier(kv[0]):
                 parts.append(kv[0] + "=" + repr(kv[1]))
@@ -144,7 +144,7 @@ class Namespace:
         return "Namespace(" + ", ".join(parts) + ")"
 
     def as_dict(self):
-        var d = {}
+        d = {}
         for kv in self._get_kwargs():
             d[kv[0]] = kv[1]
         return d
@@ -241,7 +241,7 @@ class _AppendAction(Action):
         Action.__init__(self, option_strings, dest, nargs, **kw)
 
     def __call__(self, parser, namespace, values, option_string=None):
-        var items = _copy_items(getattr(namespace, self.dest, None))
+        items = _copy_items(getattr(namespace, self.dest, None))
         items.append(values)
         setattr(namespace, self.dest, items)
 
@@ -251,14 +251,14 @@ class _AppendConstAction(Action):
         Action.__init__(self, option_strings, dest, 0, **kw)
 
     def __call__(self, parser, namespace, values, option_string=None):
-        var items = _copy_items(getattr(namespace, self.dest, None))
+        items = _copy_items(getattr(namespace, self.dest, None))
         items.append(self.const)
         setattr(namespace, self.dest, items)
 
 
 class _ExtendAction(_AppendAction):
     def __call__(self, parser, namespace, values, option_string=None):
-        var items = _copy_items(getattr(namespace, self.dest, None))
+        items = _copy_items(getattr(namespace, self.dest, None))
         for v in values:
             items.append(v)
         setattr(namespace, self.dest, items)
@@ -269,7 +269,7 @@ class _CountAction(Action):
         Action.__init__(self, option_strings, dest, 0, **kw)
 
     def __call__(self, parser, namespace, values, option_string=None):
-        var count = getattr(namespace, self.dest, None)
+        count = getattr(namespace, self.dest, None)
         if count == None:
             count = 0
         setattr(namespace, self.dest, count + 1)
@@ -296,10 +296,10 @@ class _VersionAction(Action):
         self.version = kw.get("version")
 
     def __call__(self, parser, namespace, values, option_string=None):
-        var version = self.version
+        version = self.version
         if version == None:
             version = getattr(parser, "version", None)
-        var formatter = parser._get_formatter()
+        formatter = parser._get_formatter()
         formatter.add_text(version)
         parser._print_message(formatter.format_help(), sys.stdout)
         parser.exit()
@@ -308,7 +308,7 @@ class _VersionAction(Action):
 class BooleanOptionalAction(Action):
     # --flag and --no-flag
     def __init__(self, option_strings, dest, **kw):
-        var strings = []
+        strings = []
         for o in option_strings:
             strings.append(o)
             if o.startswith("--"):
@@ -326,7 +326,7 @@ class BooleanOptionalAction(Action):
 class _ChoicesPseudoAction(Action):
     # one subcommand's line in the help
     def __init__(self, name, aliases, help):
-        var metavar = name
+        metavar = name
         if len(aliases) > 0:
             metavar = metavar + " (" + ", ".join(aliases) + ")"
         Action.__init__(self, [], name, None, help=help, metavar=metavar)
@@ -347,7 +347,7 @@ class _SubParsersAction(Action):
     def add_parser(self, name, **kwargs):
         if kwargs.get("prog") == None:
             kwargs["prog"] = self._prog_prefix + " " + name
-        var aliases = kwargs.get("aliases", [])
+        aliases = kwargs.get("aliases", [])
         if "aliases" in kwargs:
             del kwargs["aliases"]
         if name in self._name_parser_map:
@@ -356,11 +356,11 @@ class _SubParsersAction(Action):
             if al in self._name_parser_map:
                 raise ArgumentError(self, "conflicting subparser alias: " + al)
         if "help" in kwargs:
-            var h = kwargs["help"]
+            h = kwargs["help"]
             del kwargs["help"]
             self._choices_actions.append(_ChoicesPseudoAction(name, aliases, h))
-        var cls = self._parser_class
-        var parser = cls(**kwargs)
+        cls = self._parser_class
+        parser = cls(**kwargs)
         self._name_parser_map[name] = parser
         for al in aliases:
             self._name_parser_map[al] = parser
@@ -370,20 +370,20 @@ class _SubParsersAction(Action):
         return self._choices_actions
 
     def __call__(self, parser, namespace, values, option_string=None):
-        var name = values[0]
-        var rest = values[1:]
+        name = values[0]
+        rest = values[1:]
         if self.dest != SUPPRESS:
             setattr(namespace, self.dest, name)
         if not (name in self._name_parser_map):
             raise ArgumentError(self, "unknown parser " + repr(name) + " (choices: " + ", ".join([str(k) for k in self._name_parser_map]) + ")")
-        var sub = self._name_parser_map[name]
-        var r = sub.parse_known_args(rest, None)
+        sub = self._name_parser_map[name]
+        r = sub.parse_known_args(rest, None)
         for kv in r[0]._get_kwargs():
             setattr(namespace, kv[0], kv[1])
         if len(r[1]) > 0:
             if not (_UNRECOGNIZED_ARGS_ATTR in namespace.__dict__):
                 setattr(namespace, _UNRECOGNIZED_ARGS_ATTR, [])
-            var un = getattr(namespace, _UNRECOGNIZED_ARGS_ATTR)
+            un = getattr(namespace, _UNRECOGNIZED_ARGS_ATTR)
             for x in r[1]:
                 un.append(x)
 
@@ -425,8 +425,8 @@ class FileType:
 # from position p - the order a greedy regex tries them in, so a sequence
 # matched by backtracking over these lists ends where the regex would.
 def _run(pat, p, chars):
-    var q = p
-    var n = len(pat)
+    q = p
+    n = len(pat)
     while q < n and pat[q] in chars:
         q = q + 1
     return q - p
@@ -437,7 +437,7 @@ def _down(hi, lo):
 
 
 def _lengths(nargs, pat, p, positional):
-    var n = len(pat)
+    n = len(pat)
     if not positional:
         # an option's values: no "-" in its pattern
         if nargs == None:
@@ -447,7 +447,7 @@ def _lengths(nargs, pat, p, positional):
         if nargs == ZERO_OR_MORE:
             return _down(_run(pat, p, "A"), 0)
         if nargs == ONE_OR_MORE:
-            var r1 = _run(pat, p, "A")
+            r1 = _run(pat, p, "A")
             return _down(r1, 1) if r1 >= 1 else []
         if nargs == REMAINDER:
             return _down(_run(pat, p, "AO"), 0)
@@ -458,8 +458,8 @@ def _lengths(nargs, pat, p, positional):
         if nargs == SUPPRESS:
             return [0]
         return [nargs] if _run(pat, p, "A") >= nargs else []
-    var d = _run(pat, p, "-")
-    var has_a = p + d < n and pat[p + d] == "A"
+    d = _run(pat, p, "-")
+    has_a = p + d < n and pat[p + d] == "A"
     if nargs == None:
         if not has_a:
             return []
@@ -483,7 +483,7 @@ def _lengths(nargs, pat, p, positional):
     if nargs == SUPPRESS:
         return _down(d, 0)
     # N values, "--" allowed between them
-    var q = p
+    q = p
     for j in range(nargs):
         q = q + _run(pat, q, "-")
         if q >= n or pat[q] != "A":
@@ -496,7 +496,7 @@ def _match_seq(actions, upto, pat, p, k):
     if k == upto:
         return []
     for ln in _lengths(actions[k].nargs, pat, p, True):
-        var rest = _match_seq(actions, upto, pat, p + ln, k + 1)
+        rest = _match_seq(actions, upto, pat, p + ln, k + 1)
         if rest != None:
             return [ln] + rest
     return None
@@ -504,9 +504,9 @@ def _match_seq(actions, upto, pat, p, k):
 
 def _match_partial(actions, pat, p):
     # as many of the positionals as can match, each one's count
-    var i = len(actions)
+    i = len(actions)
     while i > 0:
-        var r = _match_seq(actions, i, pat, p, 0)
+        r = _match_seq(actions, i, pat, p, 0)
         if r != None:
             return r
         i = i - 1
@@ -534,17 +534,17 @@ def _collapse(text):
 def _chunks(text):
     # textwrap's chunks: words, the spaces between them, and words split
     # after a hyphen between letters ("long-option" can wrap after "long-")
-    var out = []
-    var words = text.split(" ")
-    var first = True
+    out = []
+    words = text.split(" ")
+    first = True
     for w in words:
         if not first:
             out.append(" ")
         first = False
         if w == "":
             continue
-        var start = 0
-        var i = 2
+        start = 0
+        i = 2
         while i < len(w) - 1:
             if w[i] == "-" and w[i - 1].isalpha() and w[i - 2].isalpha() and w[i + 1].isalpha():
                 out.append(w[start:i + 1])
@@ -557,26 +557,26 @@ def _chunks(text):
 def _wrap(text, width):
     # textwrap.wrap(text, width) for collapsed text: greedy, long words
     # broken (after a hyphen when one fits)
-    var chunks = _chunks(text)
+    chunks = _chunks(text)
     chunks.reverse()
-    var lines = []
+    lines = []
     while len(chunks) > 0:
-        var cur = []
-        var cur_len = 0
+        cur = []
+        cur_len = 0
         if chunks[len(chunks) - 1].strip() == "" and len(lines) > 0:
             chunks.pop()
         while len(chunks) > 0:
-            var ln = len(chunks[len(chunks) - 1])
+            ln = len(chunks[len(chunks) - 1])
             if cur_len + ln <= width:
                 cur.append(chunks.pop())
                 cur_len = cur_len + ln
             else:
                 break
         if len(chunks) > 0 and len(chunks[len(chunks) - 1]) > width:
-            var space_left = width - cur_len if width >= 1 else 1
-            var chunk = chunks[len(chunks) - 1]
-            var end = space_left
-            var hyphen = chunk.rfind("-", 0, space_left)
+            space_left = width - cur_len if width >= 1 else 1
+            chunk = chunks[len(chunks) - 1]
+            end = space_left
+            hyphen = chunk.rfind("-", 0, space_left)
             if hyphen > 0 and chunk[0:hyphen].strip("-") != "":
                 end = hyphen + 1
             cur.append(chunk[0:end])
@@ -590,21 +590,21 @@ def _wrap(text, width):
 
 def _usage_tokens(text):
     # Python's \(.*?\)+(?=\s|$)|\[.*?\]+(?=\s|$)|\S+ over a usage string
-    var out = []
-    var i = 0
-    var n = len(text)
+    out = []
+    i = 0
+    n = len(text)
     while i < n:
         if text[i] == " ":
             i = i + 1
             continue
-        var j = -1
-        var c = text[i]
+        j = -1
+        c = text[i]
         if c == "(" or c == "[":
-            var close = ")" if c == "(" else "]"
-            var k = i + 1
+            close = ")" if c == "(" else "]"
+            k = i + 1
             while k < n:
                 if text[k] == close:
-                    var m = k
+                    m = k
                     while m < n and text[m] == close:
                         m = m + 1
                     if m == n or text[m] == " ":
@@ -621,9 +621,9 @@ def _usage_tokens(text):
 
 
 def _usage_lines(parts, indent, text_width, prefix):
-    var lines = []
-    var line = []
-    var line_len = len(prefix) - 1 if prefix != None else len(indent) - 1
+    lines = []
+    line = []
+    line_len = len(prefix) - 1 if prefix != None else len(indent) - 1
     for part in parts:
         if line_len + 1 + len(part) > text_width and len(line) > 0:
             lines.append(indent + " ".join(line))
@@ -680,7 +680,7 @@ class HelpFormatter:
     # ── what the parser adds ──
     def start_section(self, heading):
         self._indent()
-        var section = _Section(self._current_section, heading)
+        section = _Section(self._current_section, heading)
         self._current_section.items.append(["section", section])
         self._current_section = section
 
@@ -698,11 +698,11 @@ class HelpFormatter:
 
     def add_argument(self, action):
         if action.help != SUPPRESS:
-            var invocations = [self._format_action_invocation(action)]
+            invocations = [self._format_action_invocation(action)]
             if hasattr(action, "_get_subactions"):
                 for sub in action._get_subactions():
                     invocations.append(self._format_action_invocation(sub))
-            var longest = 0
+            longest = 0
             for inv in invocations:
                 if len(inv) > longest:
                     longest = len(inv)
@@ -715,7 +715,7 @@ class HelpFormatter:
 
     # ── layout ──
     def format_help(self):
-        var h = self._render_section(self._root_section)
+        h = self._render_section(self._root_section)
         if h != "":
             while "\n\n\n" in h:
                 h = h.replace("\n\n\n", "\n\n")
@@ -728,9 +728,9 @@ class HelpFormatter:
     def _render_section(self, sec):
         if sec.parent != None:
             self._indent()
-        var parts = []
+        parts = []
         for it in sec.items:
-            var kind = it[0]
+            kind = it[0]
             if kind == "text":
                 parts.append(self._format_text(it[1]))
             elif kind == "usage":
@@ -739,12 +739,12 @@ class HelpFormatter:
                 parts.append(self._format_action(it[1]))
             else:
                 parts.append(self._render_section(it[1]))
-        var body = self._join_parts(parts)
+        body = self._join_parts(parts)
         if sec.parent != None:
             self._dedent()
         if body == "":
             return ""
-        var heading = ""
+        heading = ""
         if sec.heading != None and sec.heading != SUPPRESS:
             heading = " " * self._current_indent + sec.heading + ":\n"
         return self._join_parts(["\n", heading, body, "\n"])
@@ -757,18 +757,18 @@ class HelpFormatter:
         elif len(actions) == 0:
             usage = self._prog
         else:
-            var prog = self._prog
-            var optionals = [a for a in actions if a.is_optional()]
-            var positionals = [a for a in actions if not a.is_optional()]
-            var action_usage = self._format_actions_usage(optionals + positionals, groups)
+            prog = self._prog
+            optionals = [a for a in actions if a.is_optional()]
+            positionals = [a for a in actions if not a.is_optional()]
+            action_usage = self._format_actions_usage(optionals + positionals, groups)
             usage = " ".join([s for s in [prog, action_usage] if s != ""])
-            var text_width = self._width - self._current_indent
+            text_width = self._width - self._current_indent
             if len(prefix) + len(usage) > text_width:
-                var opt_parts = _usage_tokens(self._format_actions_usage(optionals, groups))
-                var pos_parts = _usage_tokens(self._format_actions_usage(positionals, groups))
-                var lines = []
+                opt_parts = _usage_tokens(self._format_actions_usage(optionals, groups))
+                pos_parts = _usage_tokens(self._format_actions_usage(positionals, groups))
+                lines = []
                 if len(prefix) + len(prog) <= 0.75 * text_width:
-                    var indent = " " * (len(prefix) + len(prog) + 1)
+                    indent = " " * (len(prefix) + len(prog) + 1)
                     if len(opt_parts) > 0:
                         lines = _usage_lines([prog] + opt_parts, indent, text_width, prefix)
                         lines = lines + _usage_lines(pos_parts, indent, text_width, None)
@@ -777,7 +777,7 @@ class HelpFormatter:
                     else:
                         lines = [prog]
                 else:
-                    var indent2 = " " * len(prefix)
+                    indent2 = " " * len(prefix)
                     lines = _usage_lines(opt_parts + pos_parts, indent2, text_width, None)
                     if len(lines) > 1:
                         lines = _usage_lines(opt_parts, indent2, text_width, None) + _usage_lines(pos_parts, indent2, text_width, None)
@@ -788,28 +788,28 @@ class HelpFormatter:
     def _format_actions_usage(self, actions, groups):
         # one part per argument; a mutually exclusive group whose members
         # are listed together is one part, "[-a | -b]" or "(-a | -b)"
-        var ids = [id(a) for a in actions]
-        var group_at = {}
-        var grouped = {}
+        ids = [id(a) for a in actions]
+        group_at = {}
+        grouped = {}
         for g in groups:
             if len(g._group_actions) == 0:
                 continue
-            var first = id(g._group_actions[0])
+            first = id(g._group_actions[0])
             if first in ids:
-                var start = ids.index(first)
-                var gids = [id(a) for a in g._group_actions]
+                start = ids.index(first)
+                gids = [id(a) for a in g._group_actions]
                 if ids[start:start + len(gids)] == gids:
                     group_at[start] = g
                     for x in gids:
                         grouped[x] = True
-        var parts = []
-        var i = 0
+        parts = []
+        i = 0
         while i < len(actions):
             if i in group_at:
-                var g2 = group_at[i]
-                var members = [self._usage_part(a, True) for a in g2._group_actions if a.help != SUPPRESS]
+                g2 = group_at[i]
+                members = [self._usage_part(a, True) for a in g2._group_actions if a.help != SUPPRESS]
                 if len(members) > 0:
-                    var inner = " | ".join(members)
+                    inner = " | ".join(members)
                     if not g2.required:
                         parts.append("[" + inner + "]")
                     elif len(members) > 1:
@@ -818,9 +818,9 @@ class HelpFormatter:
                         parts.append(inner)
                 i = i + len(g2._group_actions)
                 continue
-            var a2 = actions[i]
+            a2 = actions[i]
             if a2.help != SUPPRESS:
-                var p = self._usage_part(a2, False)
+                p = self._usage_part(a2, False)
                 if p != "":
                     parts.append(p)
             i = i + 1
@@ -828,11 +828,11 @@ class HelpFormatter:
 
     def _usage_part(self, a, grouped):
         if not a.is_optional():
-            var part = self._format_args(a, self._get_default_metavar_for_positional(a))
+            part = self._format_args(a, self._get_default_metavar_for_positional(a))
             if grouped and len(part) > 1 and part[0] == "[" and part[len(part) - 1] == "]":
                 part = part[1:len(part) - 1]
             return part
-        var part2 = ""
+        part2 = ""
         if a.nargs == 0:
             part2 = a.format_usage()
         else:
@@ -844,16 +844,16 @@ class HelpFormatter:
     def _format_text(self, text):
         if "%(prog)" in text:
             text = text % {"prog": self._prog}
-        var text_width = max(self._width - self._current_indent, 11)
-        var indent = " " * self._current_indent
+        text_width = max(self._width - self._current_indent, 11)
+        indent = " " * self._current_indent
         return self._fill_text(text, text_width, indent) + "\n\n"
 
     def _format_action(self, action):
-        var help_position = min(self._action_max_length + 2, self._max_help_position)
-        var help_width = max(self._width - help_position, 11)
-        var action_width = help_position - self._current_indent - 2
-        var header = self._format_action_invocation(action)
-        var indent_first = 0
+        help_position = min(self._action_max_length + 2, self._max_help_position)
+        help_width = max(self._width - help_position, 11)
+        action_width = help_position - self._current_indent - 2
+        header = self._format_action_invocation(action)
+        indent_first = 0
         if action.help == None or action.help == "":
             header = " " * self._current_indent + header + "\n"
         elif len(header) <= action_width:
@@ -861,11 +861,11 @@ class HelpFormatter:
         else:
             header = " " * self._current_indent + header + "\n"
             indent_first = help_position
-        var parts = [header]
+        parts = [header]
         if action.help != None and action.help.strip() != "":
-            var help_text = self._expand_help(action)
+            help_text = self._expand_help(action)
             if help_text != "":
-                var help_lines = self._split_lines(help_text, help_width)
+                help_lines = self._split_lines(help_text, help_width)
                 if len(help_lines) == 0:
                     help_lines = [""]
                 parts.append(" " * indent_first + help_lines[0] + "\n")
@@ -885,7 +885,7 @@ class HelpFormatter:
             return self._metavars(action, self._get_default_metavar_for_positional(action), 1)[0]
         if action.nargs == 0:
             return ", ".join(action.option_strings)
-        var args_string = self._format_args(action, self._get_default_metavar_for_optional(action))
+        args_string = self._format_args(action, self._get_default_metavar_for_optional(action))
         return ", ".join([o + " " + args_string for o in action.option_strings])
 
     def _metavar_value(self, action, default_metavar):
@@ -896,24 +896,24 @@ class HelpFormatter:
         return default_metavar
 
     def _metavars(self, action, default_metavar, size):
-        var r = self._metavar_value(action, default_metavar)
+        r = self._metavar_value(action, default_metavar)
         if isinstance(r, "str"):
             return [r] * size
         return [str(m) for m in r]
 
     def _format_args(self, action, default_metavar):
-        var n = action.nargs
+        n = action.nargs
         if n == None:
             return self._metavars(action, default_metavar, 1)[0]
         if n == OPTIONAL:
             return "[" + self._metavars(action, default_metavar, 1)[0] + "]"
         if n == ZERO_OR_MORE:
-            var m = self._metavars(action, default_metavar, 1)
+            m = self._metavars(action, default_metavar, 1)
             if len(m) == 2:
                 return "[" + m[0] + " [" + m[1] + " ...]]"
             return "[" + m[0] + " ...]"
         if n == ONE_OR_MORE:
-            var m2 = self._metavars(action, default_metavar, 2)
+            m2 = self._metavars(action, default_metavar, 2)
             if len(m2) != 2:
                 raise ValueError("length of metavar tuple does not match nargs")
             return m2[0] + " [" + m2[1] + " ...]"
@@ -925,15 +925,15 @@ class HelpFormatter:
             return ""
         if not isinstance(n, "int"):
             raise ValueError("invalid nargs value")
-        var ms = self._metavars(action, default_metavar, n)
+        ms = self._metavars(action, default_metavar, n)
         if len(ms) != n:
             raise ValueError("length of metavar tuple does not match nargs")
         return " ".join(ms)
 
     def _expand_help(self, action):
-        var params = {}
+        params = {}
         for kv in action._get_kwargs():
-            var v = kv[1]
+            v = kv[1]
             if isinstance(v, "str") and v == SUPPRESS:
                 continue
             if v != None and not isinstance(v, "str") and callable(v) and hasattr(v, "__name__"):
@@ -976,7 +976,7 @@ class RawTextHelpFormatter(RawDescriptionHelpFormatter):
 class ArgumentDefaultsHelpFormatter(HelpFormatter):
     # "(default: ...)" after each argument's help
     def _get_help_string(self, action):
-        var h = action.help
+        h = action.help
         if h == None:
             h = ""
         if not ("%(default)" in h) and not (isinstance(action.default, "str") and action.default == SUPPRESS):
@@ -1007,7 +1007,7 @@ class _ArgumentGroup:
         return self._parser._add_argument_in(self, args, kwargs)
 
     def add_mutually_exclusive_group(self, required=False):
-        var g = _MutuallyExclusiveGroup(self._parser, self, required)
+        g = _MutuallyExclusiveGroup(self._parser, self, required)
         self._parser._mutually_exclusive_groups.append(g)
         return g
 
@@ -1029,7 +1029,7 @@ class _MutuallyExclusiveGroup:
         self._group_actions = []
 
     def add_argument(self, *args, **kwargs):
-        var a = self._parser._add_argument_in(self._container, args, kwargs)
+        a = self._parser._add_argument_in(self._container, args, kwargs)
         if a.required:
             raise ValueError("mutually exclusive arguments must be optional")
         self._group_actions.append(a)
@@ -1072,7 +1072,7 @@ class ArgumentParser:
         self._positionals = self.add_argument_group("positional arguments")
         self._optionals = self.add_argument_group("options")
         if add_help:
-            var default_prefix = "-" if "-" in prefix_chars else prefix_chars[0]
+            default_prefix = "-" if "-" in prefix_chars else prefix_chars[0]
             self.add_argument(default_prefix + "h", default_prefix * 2 + "help", action="help",
                               default=SUPPRESS, help="show this help message and exit")
         if parents != None:
@@ -1094,8 +1094,8 @@ class ArgumentParser:
         return self._add_argument_in(None, args, kwargs)
 
     def _add_argument_in(self, group, args, kwargs):
-        var kw = dict(kwargs)
-        var chars = self.prefix_chars
+        kw = dict(kwargs)
+        chars = self.prefix_chars
         if len(args) == 0 or (len(args) == 1 and not (args[0][0:1] in chars and args[0] != "")):
             if len(args) > 0 and "dest" in kw:
                 raise ValueError("dest supplied twice for positional argument")
@@ -1109,8 +1109,8 @@ class ArgumentParser:
                 kw["required"] = True
             kw["option_strings"] = []
         else:
-            var strings = []
-            var longs = []
+            strings = []
+            longs = []
             for o in args:
                 if o == "" or not (o[0] in chars):
                     raise ValueError("invalid option string " + repr(o) + ": must start with a character " + repr(chars))
@@ -1118,8 +1118,8 @@ class ArgumentParser:
                 if len(o) > 1 and o[1] in chars:
                     longs.append(o)
             if kw.get("dest") == None:
-                var pick = longs[0] if len(longs) > 0 else strings[0]
-                var dest = pick.lstrip(chars)
+                pick = longs[0] if len(longs) > 0 else strings[0]
+                dest = pick.lstrip(chars)
                 if dest == "":
                     raise ValueError("dest= is required for options like " + repr(pick))
                 kw["dest"] = dest.replace("-", "_")
@@ -1129,7 +1129,7 @@ class ArgumentParser:
                 kw["default"] = self._defaults[kw["dest"]]
             elif self.argument_default != None:
                 kw["default"] = self.argument_default
-        var action_class = kw.get("action")
+        action_class = kw.get("action")
         if "action" in kw:
             del kw["action"]
         if action_class == None:
@@ -1140,12 +1140,12 @@ class ArgumentParser:
             action_class = self._registries["action"][action_class]
         if not callable(action_class):
             raise ValueError("unknown action " + repr(action_class))
-        var opts = kw["option_strings"]
-        var dest2 = kw["dest"]
+        opts = kw["option_strings"]
+        dest2 = kw["dest"]
         del kw["option_strings"]
         del kw["dest"]
-        var action = action_class(opts, dest2, **kw)
-        var tf = action.type
+        action = action_class(opts, dest2, **kw)
+        tf = action.type
         if isinstance(tf, "str") and tf in self._registries["type"]:
             tf = self._registries["type"][tf]
             action.type = tf
@@ -1166,7 +1166,7 @@ class ArgumentParser:
                 self._has_negative_number_optionals = True
         if not action.is_optional():
             self._positionals_list.append(action)
-        var g = group
+        g = group
         if g == None:
             g = self._optionals if action.is_optional() else self._positionals
         g._group_actions.append(action)
@@ -1179,7 +1179,7 @@ class ArgumentParser:
             g._group_actions = [x for x in g._group_actions if id(x) != id(action)]
 
     def _check_conflict(self, action):
-        var conflicts = []
+        conflicts = []
         for o in action.option_strings:
             if o in self._option_string_actions:
                 conflicts.append([o, self._option_string_actions[o]])
@@ -1187,29 +1187,29 @@ class ArgumentParser:
             return
         if self.conflict_handler == "resolve":
             for c in conflicts:
-                var old = c[1]
+                old = c[1]
                 old.option_strings = [s for s in old.option_strings if s != c[0]]
                 del self._option_string_actions[c[0]]
                 if len(old.option_strings) == 0:
                     self._remove_action(old)
             return
-        var names = ", ".join([c[0] for c in conflicts])
+        names = ", ".join([c[0] for c in conflicts])
         raise ArgumentError(action, ("conflicting option string: " if len(conflicts) == 1 else "conflicting option strings: ") + names)
 
     def _add_container_actions(self, container):
         # a parent parser's arguments, groups and exclusive groups
-        var by_title = {}
+        by_title = {}
         for g in self._action_groups:
             by_title[g.title] = g
-        var group_of = {}
+        group_of = {}
         for g in container._action_groups:
             if not (g.title in by_title):
                 by_title[g.title] = self.add_argument_group(g.title, g.description)
             for a in g._group_actions:
                 group_of[id(a)] = by_title[g.title]
-        var mutex_of = {}
+        mutex_of = {}
         for mg in container._mutually_exclusive_groups:
-            var nm = self.add_mutually_exclusive_group(mg.required)
+            nm = self.add_mutually_exclusive_group(mg.required)
             for a2 in mg._group_actions:
                 mutex_of[id(a2)] = nm
         for a3 in container._actions:
@@ -1218,12 +1218,12 @@ class ArgumentParser:
                 mutex_of[id(a3)]._group_actions.append(a3)
 
     def add_argument_group(self, title=None, description=None, **kwargs):
-        var g = _ArgumentGroup(self, title, description)
+        g = _ArgumentGroup(self, title, description)
         self._action_groups.append(g)
         return g
 
     def add_mutually_exclusive_group(self, required=False):
-        var g = _MutuallyExclusiveGroup(self, None, required)
+        g = _MutuallyExclusiveGroup(self, None, required)
         self._mutually_exclusive_groups.append(g)
         return g
 
@@ -1232,25 +1232,25 @@ class ArgumentParser:
             self.error("cannot have multiple subparser arguments")
         if kwargs.get("parser_class") == None:
             kwargs["parser_class"] = ArgumentParser
-        var group = self._positionals
+        group = self._positionals
         if "title" in kwargs or "description" in kwargs:
-            var title = kwargs.get("title", "subcommands")
-            var description = kwargs.get("description")
+            title = kwargs.get("title", "subcommands")
+            description = kwargs.get("description")
             if "title" in kwargs:
                 del kwargs["title"]
             if "description" in kwargs:
                 del kwargs["description"]
             group = self.add_argument_group(title, description)
         if kwargs.get("prog") == None:
-            var formatter = self._get_formatter()
+            formatter = self._get_formatter()
             formatter.add_usage(self.usage, self._positionals_list, self._mutually_exclusive_groups, "")
             kwargs["prog"] = formatter.format_help().strip()
-        var cls = kwargs.get("action", _SubParsersAction)
+        cls = kwargs.get("action", _SubParsersAction)
         if "action" in kwargs:
             del kwargs["action"]
         if isinstance(cls, "str"):
             cls = self._registries["action"][cls]
-        var action = cls([], **kwargs)
+        action = cls([], **kwargs)
         self._subparsers = group
         self._add_action(action, group)
         return action
@@ -1273,17 +1273,17 @@ class ArgumentParser:
 
     # ── parsing ──
     def parse_args(self, args=None, namespace=None):
-        var r = self.parse_known_args(args, namespace)
+        r = self.parse_known_args(args, namespace)
         if len(r[1]) > 0:
-            var msg = "unrecognized arguments: " + " ".join(r[1])
-            var first = r[1][0]
+            msg = "unrecognized arguments: " + " ".join(r[1])
+            first = r[1][0]
             if self.suggest_on_error and len(first) > 1 and first[0] in self.prefix_chars:
-                var word = first.split("=")[0]
+                word = first.split("=")[0]
                 if word in self._option_string_actions:
                     # known here, so it came back from a subcommand
                     msg = msg + " (" + word + " is an option of " + self.prog + ": give it before the subcommand)"
                 else:
-                    var near = _close_match(word, [o for o in self._option_string_actions])
+                    near = _close_match(word, [o for o in self._option_string_actions])
                     if near != None:
                         msg = msg + " (did you mean " + near + "?)"
             self.error(msg)
@@ -1303,7 +1303,7 @@ class ArgumentParser:
         for k in self._defaults:
             if not hasattr(namespace, k):
                 setattr(namespace, k, self._defaults[k])
-        var r = None
+        r = None
         if self.exit_on_error:
             try:
                 r = self._parse_known_args(args, namespace)
@@ -1311,7 +1311,7 @@ class ArgumentParser:
                 self.error(str(err))
         else:
             r = self._parse_known_args(args, namespace)
-        var extras = r[1]
+        extras = r[1]
         if _UNRECOGNIZED_ARGS_ATTR in namespace.__dict__:
             for x in getattr(namespace, _UNRECOGNIZED_ARGS_ATTR):
                 extras.append(x)
@@ -1319,7 +1319,7 @@ class ArgumentParser:
         return (r[0], extras)
 
     def parse_intermixed_args(self, args=None, namespace=None):
-        var r = self.parse_known_intermixed_args(args, namespace)
+        r = self.parse_known_intermixed_args(args, namespace)
         if len(r[1]) > 0:
             self.error("unrecognized arguments: " + " ".join(r[1]))
         return r[0]
@@ -1327,33 +1327,33 @@ class ArgumentParser:
     def parse_known_intermixed_args(self, args=None, namespace=None):
         # options first (positionals set aside), then the positionals from
         # what is left, wherever they stood among the options
-        var positionals = self._positionals_list
+        positionals = self._positionals_list
         for a in positionals:
             if a.nargs == PARSER or a.nargs == REMAINDER:
                 raise TypeError("parse_intermixed_args: positional arg with nargs=" + str(a.nargs))
-        var saved = []
+        saved = []
         for a in positionals:
             saved.append([a, a.nargs, a.default])
             a.nargs = SUPPRESS
             a.default = SUPPRESS
-        var r1 = None
+        r1 = None
         try:
             r1 = self.parse_known_args(args, namespace)
         finally:
             for s in saved:
                 s[0].nargs = s[1]
                 s[0].default = s[2]
-        var ns = r1[0]
-        var optionals = [a for a in self._actions if a.is_optional()]
-        var saved_req = []
+        ns = r1[0]
+        optionals = [a for a in self._actions if a.is_optional()]
+        saved_req = []
         for a in optionals:
             saved_req.append([a, a.required])
             a.required = False
-        var saved_groups = []
+        saved_groups = []
         for g in self._mutually_exclusive_groups:
             saved_groups.append([g, g.required])
             g.required = False
-        var r2 = None
+        r2 = None
         try:
             r2 = self.parse_known_args(r1[1], ns)
         finally:
@@ -1364,19 +1364,19 @@ class ArgumentParser:
         return r2
 
     def _read_args_from_files(self, arg_strings):
-        var out = []
+        out = []
         for s in arg_strings:
             if s == "" or not (s[0] in self.fromfile_prefix_chars):
                 out.append(s)
                 continue
-            var text = ""
+            text = ""
             try:
-                var fh = open(s[1:])
+                fh = open(s[1:])
                 text = fh.read()
                 fh.close()
             except OSError as err:
                 self.error(str(err))
-            var inner = []
+            inner = []
             for line in text.splitlines():
                 for arg in self.convert_arg_line_to_args(line):
                     inner.append(arg)
@@ -1393,12 +1393,12 @@ class ArgumentParser:
             return [self._option_string_actions[s], s, None]
         if len(s) == 1:
             return None
-        var eq = s.find("=")
+        eq = s.find("=")
         if eq >= 0:
-            var name = s[0:eq]
+            name = s[0:eq]
             if name in self._option_string_actions:
                 return [self._option_string_actions[name], name, s[eq + 1:]]
-        var tuples = self._get_option_tuples(s)
+        tuples = self._get_option_tuples(s)
         if len(tuples) > 1:
             raise ArgumentError(None, "ambiguous option: " + s + " could match " + ", ".join([t[1] for t in tuples]))
         if len(tuples) == 1:
@@ -1410,13 +1410,13 @@ class ArgumentParser:
         return [None, s, None]
 
     def _get_option_tuples(self, s):
-        var out = []
-        var chars = self.prefix_chars
+        out = []
+        chars = self.prefix_chars
         if s[0] in chars and s[1] in chars:
             if self.allow_abbrev:
-                var prefix = s
-                var explicit = None
-                var eq = s.find("=")
+                prefix = s
+                explicit = None
+                eq = s.find("=")
                 if eq >= 0:
                     prefix = s[0:eq]
                     explicit = s[eq + 1:]
@@ -1424,8 +1424,8 @@ class ArgumentParser:
                     if o.startswith(prefix):
                         out.append([self._option_string_actions[o], o, explicit])
         elif s[0] in chars:
-            var short_prefix = s[0:2]
-            var short_explicit = s[2:]
+            short_prefix = s[0:2]
+            short_explicit = s[2:]
             for o in self._option_string_actions:
                 if o == short_prefix:
                     out.append([self._option_string_actions[o], o, short_explicit])
@@ -1436,12 +1436,12 @@ class ArgumentParser:
     def _parse_known_args(self, arg_strings, namespace):
         if self.fromfile_prefix_chars != None:
             arg_strings = self._read_args_from_files(arg_strings)
-        var st = _ParseState(namespace, arg_strings)
-        var pattern = []
-        var n = len(arg_strings)
-        var i = 0
+        st = _ParseState(namespace, arg_strings)
+        pattern = []
+        n = len(arg_strings)
+        i = 0
         while i < n:
-            var s = arg_strings[i]
+            s = arg_strings[i]
             if s == "--":
                 pattern.append("-")
                 i = i + 1
@@ -1449,7 +1449,7 @@ class ArgumentParser:
                     pattern.append("A")
                     i = i + 1
                 break
-            var t = self._parse_optional(s)
+            t = self._parse_optional(s)
             if t == None:
                 pattern.append("A")
             else:
@@ -1458,18 +1458,18 @@ class ArgumentParser:
             i = i + 1
         st.pat = "".join(pattern)
         st.positionals = list(self._positionals_list)
-        var max_opt = -1
+        max_opt = -1
         for k in st.opt_at:
             if k > max_opt:
                 max_opt = k
-        var start = 0
+        start = 0
         while start <= max_opt:
-            var nxt = n
+            nxt = n
             for k2 in st.opt_at:
                 if k2 >= start and k2 < nxt:
                     nxt = k2
             if start != nxt:
-                var pend = self._consume_positionals(st, start)
+                pend = self._consume_positionals(st, start)
                 if pend > start:
                     start = pend
                     continue
@@ -1479,23 +1479,23 @@ class ArgumentParser:
                     st.extras.append(x)
                 start = nxt
             start = self._consume_optional(st, start)
-        var stop = self._consume_positionals(st, start)
+        stop = self._consume_positionals(st, start)
         for x2 in arg_strings[stop:]:
             st.extras.append(x2)
-        var required = []
+        required = []
         for a in self._actions:
             if not (id(a) in st.seen):
                 if a.required:
                     required.append(_action_name(a))
                 elif isinstance(a.default, "str") and a.default != SUPPRESS and a.dest != SUPPRESS and hasattr(namespace, a.dest):
-                    var cur = getattr(namespace, a.dest)
+                    cur = getattr(namespace, a.dest)
                     if isinstance(cur, "str") and cur == a.default:
                         setattr(namespace, a.dest, self._get_value(a, a.default))
         if len(required) > 0:
             self.error("the following arguments are required: " + ", ".join(required))
         for g in self._mutually_exclusive_groups:
             if g.required:
-                var hit = False
+                hit = False
                 for a2 in g._group_actions:
                     if id(a2) in st.seen_nd:
                         hit = True
@@ -1504,20 +1504,20 @@ class ArgumentParser:
         return [namespace, st.extras]
 
     def _consume_positionals(self, st, start):
-        var counts = _match_partial(st.positionals, st.pat, start)
+        counts = _match_partial(st.positionals, st.pat, start)
         # positionals that matched nothing where an option follows wait for
         # the values after it (Python 3.13's rule; 3.11 consumed them empty,
         # so `cmd --opt x a b` left a and b unrecognized)
-        var end = start
+        end = start
         for c0 in counts:
             end = end + c0
         if end < len(st.pat) and st.pat[end] == "O":
             while len(counts) > 0 and counts[len(counts) - 1] == 0:
                 counts.pop()
-        var k = 0
+        k = 0
         for c in counts:
-            var a = st.positionals[k]
-            var vals = st.args[start:start + c]
+            a = st.positionals[k]
+            vals = st.args[start:start + c]
             # the "--" that ended the options is not a value
             if a.nargs == PARSER:
                 if c > 0 and st.pat[start] == "-":
@@ -1533,9 +1533,9 @@ class ArgumentParser:
         return start
 
     def _match_argument(self, action, pat, p):
-        var ls = _lengths(action.nargs, pat, p, False)
+        ls = _lengths(action.nargs, pat, p, False)
         if len(ls) == 0:
-            var msg = None
+            msg = None
             if action.nargs == None:
                 msg = "expected one argument"
             elif action.nargs == OPTIONAL:
@@ -1550,24 +1550,24 @@ class ArgumentParser:
         return ls[0]
 
     def _consume_optional(self, st, start):
-        var t = st.opt_at[start]
-        var action = t[0]
-        var option_string = t[1]
-        var explicit = t[2]
-        var todo = []
-        var stop = start + 1
-        var chars = self.prefix_chars
+        t = st.opt_at[start]
+        action = t[0]
+        option_string = t[1]
+        explicit = t[2]
+        todo = []
+        stop = start + 1
+        chars = self.prefix_chars
         while True:
             if action == None:
                 st.extras.append(st.args[start])
                 return start + 1
             if explicit != None:
-                var cnt = self._match_argument(action, "A", 0)
+                cnt = self._match_argument(action, "A", 0)
                 if cnt == 0 and not (option_string[1] in chars) and explicit != "":
                     # -abc: -a takes nothing, so b is the next option
                     todo.append([action, [], option_string])
                     option_string = option_string[0] + explicit[0]
-                    var rest = explicit[1:]
+                    rest = explicit[1:]
                     if option_string in self._option_string_actions:
                         action = self._option_string_actions[option_string]
                         explicit = rest if rest != "" else None
@@ -1580,8 +1580,8 @@ class ArgumentParser:
                 else:
                     raise ArgumentError(action, "ignored explicit argument " + repr(explicit))
             else:
-                var s0 = start + 1
-                var cnt2 = self._match_argument(action, st.pat, s0)
+                s0 = start + 1
+                cnt2 = self._match_argument(action, st.pat, s0)
                 stop = s0 + cnt2
                 todo.append([action, st.args[s0:stop], option_string])
                 break
@@ -1591,12 +1591,12 @@ class ArgumentParser:
 
     def _take_action(self, st, action, strings, option_string):
         st.seen[id(action)] = True
-        var values = self._get_values(action, strings)
-        var nondefault = action.is_optional() or len(strings) > 0 or (action.nargs == ZERO_OR_MORE and action.default == None)
+        values = self._get_values(action, strings)
+        nondefault = action.is_optional() or len(strings) > 0 or (action.nargs == ZERO_OR_MORE and action.default == None)
         if nondefault:
             st.seen_nd[id(action)] = True
             for g in self._mutually_exclusive_groups:
-                var ids = [id(x) for x in g._group_actions]
+                ids = [id(x) for x in g._group_actions]
                 if id(action) in ids:
                     for other in g._group_actions:
                         if id(other) != id(action) and id(other) in st.seen_nd:
@@ -1605,37 +1605,37 @@ class ArgumentParser:
             action(self, st.ns, values, option_string)
 
     def _get_values(self, action, strings):
-        var n = action.nargs
+        n = action.nargs
         if len(strings) == 0 and n == OPTIONAL:
-            var v = action.const if action.is_optional() else action.default
+            v = action.const if action.is_optional() else action.default
             if isinstance(v, "str"):
                 v = self._get_value(action, v)
                 self._check_value(action, v)
             return v
         if len(strings) == 0 and n == ZERO_OR_MORE and not action.is_optional():
-            var v2 = action.default if action.default != None else []
+            v2 = action.default if action.default != None else []
             if not isinstance(v2, "list"):
                 self._check_value(action, v2)
             return v2
         if len(strings) == 1 and (n == None or n == OPTIONAL):
-            var v3 = self._get_value(action, strings[0])
+            v3 = self._get_value(action, strings[0])
             self._check_value(action, v3)
             return v3
         if n == REMAINDER:
             return [self._get_value(action, s) for s in strings]
         if n == PARSER:
-            var v4 = [self._get_value(action, s) for s in strings]
+            v4 = [self._get_value(action, s) for s in strings]
             self._check_value(action, v4[0])
             return v4
         if n == SUPPRESS:
             return SUPPRESS
-        var v5 = [self._get_value(action, s) for s in strings]
+        v5 = [self._get_value(action, s) for s in strings]
         for x in v5:
             self._check_value(action, x)
         return v5
 
     def _get_value(self, action, s):
-        var f = action.type
+        f = action.type
         if f == None:
             return s
         if not callable(f):
@@ -1645,31 +1645,31 @@ class ArgumentParser:
         except ArgumentTypeError as err:
             raise ArgumentError(action, str(err))
         except (TypeError, ValueError):
-            var name = getattr(f, "__name__", repr(f))
+            name = getattr(f, "__name__", repr(f))
             raise ArgumentError(action, "invalid " + str(name) + " value: " + repr(s))
 
     def _check_value(self, action, value):
         if action.choices != None and not (value in action.choices):
-            var msg = "invalid choice: " + repr(value)
+            msg = "invalid choice: " + repr(value)
             if self.suggest_on_error and isinstance(value, "str"):
-                var names = [c for c in action.choices if isinstance(c, "str")]
-                var near = _close_match(value, names)
+                names = [c for c in action.choices if isinstance(c, "str")]
+                near = _close_match(value, names)
                 if near != None:
                     msg = msg + ", maybe you meant " + repr(near) + "?"
             raise ArgumentError(action, msg + " (choose from " + ", ".join([repr(c) for c in action.choices]) + ")")
 
     # ── help ──
     def _get_formatter(self):
-        var cls = self.formatter_class
+        cls = self.formatter_class
         return cls(self.prog)
 
     def format_usage(self):
-        var f = self._get_formatter()
+        f = self._get_formatter()
         f.add_usage(self.usage, self._actions, self._mutually_exclusive_groups)
         return f.format_help()
 
     def format_help(self):
-        var f = self._get_formatter()
+        f = self._get_formatter()
         f.add_usage(self.usage, self._actions, self._mutually_exclusive_groups)
         f.add_text(self.description)
         for g in self._action_groups:

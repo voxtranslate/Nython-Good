@@ -14,6 +14,7 @@
 #include "DynamicLang.hpp"
 #include "NyScope.hpp"
 #include "NyRuntime.hpp"   // nyrt::cli_flags (-O drops asserts, round 80)
+#include "NyPySyntaxErr.hpp"   // CPython's message for an error both languages share (round 88)
 
 // Set by stmt() when `async` precedes a def; consumed by functionDecl().
 static bool s_async_def_next = false;
@@ -92,7 +93,19 @@ node_ptr Parser::parse() {
         }
         return root;
     }
-    catch (SyntaxError& ex) { throw ex; }
+    catch (SyntaxError& ex) {
+        // round 88: Nython-language source that Python rejects at the same
+        // place gets CPython's message, class and positions (NyPyFront.hpp
+        // common_error); Python-language source was checked by the Lexer
+        if (ex.py.empty() && !ast_mode_ && !scanner->python_names && !scanner->no_pycheck && !nypyfront::suppressed()) {
+            std::string file = scanner->source.fileName();
+            nypyfront::Error pe;
+            if (file != "stdin" && nypyfront::common_error(scanner->source.sourceCode(), file, (int)ex.location().row,
+                                                           (int)ex.location().column, &pe))
+                throw ny_py_syntax_error(pe, scanner->source.sourceCode(), nypyfront::EXEC);
+        }
+        throw;
+    }
 }
 
 // ── ast mode (round 83) ──────────────────────────────────────────────────────
@@ -1208,7 +1221,7 @@ static bool endsExprList(TokenType t){
 node_ptr Parser::exprList(Token tok, std::vector<node_ptr>* items, node_ptr first){
     if(!first) first = starElem();
     if(!see(TokenType::Comma)){
-        if(isStarElem(first)) throw SyntaxError(tok.location(), "can't use starred expression here");
+        if(isStarElem(first) && !ast_mode_) throw SyntaxError(tok.location(), "can't use starred expression here");
         return first;
     }
     std::vector<node_ptr> elems{first};
@@ -2391,6 +2404,7 @@ node_ptr Parser::fstringAst(const Token& str_tok, const std::string& raw, const 
                 auto sub_lex = std::make_shared<Lexer>(sub_src);
                 sub_lex->force_python_strings = true;
                 sub_lex->force_python_names = scanner->python_names;   // round 86
+                sub_lex->no_pycheck = true;   // round 88: (the program was checked whole)
                 sub_lex->tokenize();
                 if (exact) {
                     // the field's tokens in the source's coordinates: a
@@ -2736,6 +2750,7 @@ node_ptr Parser::fstringNode(const Token& str_tok, const std::string& raw){
                 nython::exception::Reporter sub_reporter(sub_src);
                 auto sub_lex = std::make_shared<Lexer>(sub_src);
                 sub_lex->force_python_names = scanner->python_names;   // round 86: f"{true}" in a .py file names `true`
+                sub_lex->no_pycheck = true;   // round 88: (the program was checked whole)
                 sub_lex->tokenize();
                 Parser sub_parser(&sub_reporter, runner, sub_lex.get());
                 sub_parser.mangle_stack_ = mangle_stack_;   // f"{self.__x}" (round 78)
@@ -2910,7 +2925,7 @@ node_ptr Parser::atom_(){   // round 83: atom() records its span in ast mode (Pa
             if(starred && !in_assign_target_ && !ast_mode_) return catStarred(tok, tuple->statements(), "tuple");
             return tuple;
         }
-        if(isStarElem(expr)) throw SyntaxError(tok.location(), "cannot use starred expression here");
+        if(isStarElem(expr) && !ast_mode_) throw SyntaxError(tok.location(), "cannot use starred expression here");
         mustBe(TokenType::ParenClose);
         if(ast_mode_ && expr) ast_outer_[expr.get()] = {p0, scanner->current - 1};   // round 83
         return expr;
@@ -4452,7 +4467,7 @@ node_ptr Parser::tryAst(){
         if(have(TokenType::As)) name = identifier();
         have(TokenType::Colon);
         node_ptr hbody = blockOrStmt();
-        if(is_star) checkExceptStarFlow(hbody, false);
+        if(is_star && !ast_mode_) checkExceptStarFlow(hbody, false);
         auto h = std::make_shared<PyAstNode>(etok, "ExceptHandler");
         h->kid("type", type);
         if(!name.empty()) h->str("name", name);
@@ -4521,7 +4536,7 @@ node_ptr Parser::tryStmt(){
             if(have(TokenType::As)) alias = identifier();
             have(TokenType::Colon);
             node_ptr hbody = blockOrStmt();
-            checkExceptStarFlow(hbody, false);   // round 78
+            if(!ast_mode_) checkExceptStarFlow(hbody, false);   // round 78
             auto run = make_node<BlockNode>(tok);
             if(!alias.empty()) run->add(make_node<AssignmentNode>(T("="), var(alias), match_of()));
             run->add(hbody);

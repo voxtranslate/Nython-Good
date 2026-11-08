@@ -99,7 +99,7 @@ class SSLContext:
     @minimum_version.setter
     def minimum_version(self, v):
         self._minimum = v
-        var code = _version_code(v)
+        code = _version_code(v)
         if code == 0:
             code = 771
         _tls_ctx_set_versions(self._h, code, -1)
@@ -136,9 +136,9 @@ class SSLContext:
     def wrap_socket(self, sock, server_side=False, do_handshake_on_connect=True, suppress_ragged_eofs=True, server_hostname=None, session=None):
         # A connected socket starts TLS now; an unconnected one when it
         # connects, and a listening one wraps each connection accept() returns.
-        var s = SSLSocket(sock, self, server_side, server_hostname)
+        s = SSLSocket(sock, self, server_side, server_hostname)
         s._handshake_now = do_handshake_on_connect
-        var connected = True
+        connected = True
         try:
             sock.getpeername()
         except OSError:
@@ -151,7 +151,7 @@ class SSLContext:
         return "<ssl.SSLContext protocol=" + str(self.protocol) + ">"
 
 def create_default_context(purpose=Purpose.SERVER_AUTH, cafile=None, capath=None, cadata=None):
-    var ctx = None
+    ctx = None
     if purpose == Purpose.SERVER_AUTH:
         ctx = SSLContext(PROTOCOL_TLS_CLIENT)
         if cafile == None and capath == None and cadata == None:
@@ -205,15 +205,15 @@ class SSLSocket:
 
     def accept(self):
         # The connection, as an SSLSocket that has done its server handshake.
-        var pair = self._sock.accept()
-        var conn = self.context.wrap_socket(pair[0], True, self._handshake_now)
+        pair = self._sock.accept()
+        conn = self.context.wrap_socket(pair[0], True, self._handshake_now)
         return (conn, pair[1])
 
     def version(self):
         return _tls_info(self._sock.fileno_handle()).get("version")
 
     def cipher(self):
-        var i = _tls_info(self._sock.fileno_handle())
+        i = _tls_info(self._sock.fileno_handle())
         if not ("cipher" in i):
             return None
         return (i["cipher"], i["version"], i["bits"])
@@ -222,7 +222,7 @@ class SSLSocket:
         return _tls_info(self._sock.fileno_handle()).get("alpn")
 
     def getpeercert(self, binary_form=False):
-        var c = _tls_peer_cert(self._sock.fileno_handle(), binary_form)
+        c = _tls_peer_cert(self._sock.fileno_handle(), binary_form)
         if c == None or binary_form:
             return c
         if self.context.verify_mode == CERT_NONE:
@@ -314,9 +314,9 @@ DefaultVerifyPaths = _collections.namedtuple("DefaultVerifyPaths",
 def get_default_verify_paths():
     """Return paths to default cafile and capath (round 85: libcrypto's)."""
     import os
-    var parts = _tls_rand("paths") if HAS_TLS else ["SSL_CERT_FILE", "", "SSL_CERT_DIR", ""]
-    var cafile = os.environ.get(parts[0], parts[1])
-    var capath = os.environ.get(parts[2], parts[3])
+    parts = _tls_rand("paths") if HAS_TLS else ["SSL_CERT_FILE", "", "SSL_CERT_DIR", ""]
+    cafile = os.environ.get(parts[0], parts[1])
+    capath = os.environ.get(parts[2], parts[3])
     return DefaultVerifyPaths(cafile if os.path.isfile(cafile) else None,
                               capath if os.path.isdir(capath) else None,
                               parts[0], parts[1], parts[2], parts[3])
@@ -368,13 +368,13 @@ def RAND_add(string, entropy):
 
 OPENSSL_VERSION_NUMBER = _tls_rand("version_num")
 def _version_info(n):
-    var status = n & 15
+    status = n & 15
     n = n >> 4
-    var patch = n & 255
+    patch = n & 255
     n = n >> 8
-    var fix = n & 255
+    fix = n & 255
     n = n >> 8
-    var minor = n & 255
+    minor = n & 255
     n = n >> 8
     return (n & 255, minor, fix, patch, status)
 OPENSSL_VERSION_INFO = _version_info(OPENSSL_VERSION_NUMBER)
@@ -470,9 +470,9 @@ def DER_cert_to_PEM_cert(der_cert_bytes):
     """Takes a certificate in binary DER format and returns the
     PEM version of it as a string."""
     import base64
-    var f = str(base64.standard_b64encode(der_cert_bytes), "ASCII", "strict")
-    var ss = [PEM_HEADER]
-    var i = 0
+    f = str(base64.standard_b64encode(der_cert_bytes), "ASCII", "strict")
+    ss = [PEM_HEADER]
+    i = 0
     while i < len(f):
         ss.append(f[i:i + 64])
         i += 64
@@ -487,7 +487,7 @@ def PEM_cert_to_DER_cert(pem_cert_string):
         raise ValueError("Invalid PEM encoding; must start with " + PEM_HEADER)
     if not pem_cert_string.strip().endswith(PEM_FOOTER):
         raise ValueError("Invalid PEM encoding; must end with " + PEM_FOOTER)
-    var d = pem_cert_string.strip()[len(PEM_HEADER):-len(PEM_FOOTER)]
+    d = pem_cert_string.strip()[len(PEM_HEADER):-len(PEM_FOOTER)]
     return base64.decodebytes(d.encode("ASCII", "strict"))
 
 def cert_time_to_seconds(cert_time):
@@ -496,14 +496,14 @@ def cert_time_to_seconds(cert_time):
     in ``"%b %d %H:%M:%S %Y %Z"`` strptime format (C locale)."""
     from time import strptime
     from calendar import timegm
-    var months = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-    var time_format = " %d %H:%M:%S %Y GMT"
-    var month_number = 0
+    months = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    time_format = " %d %H:%M:%S %Y GMT"
+    month_number = 0
     try:
         month_number = months.index(cert_time[:3].title()) + 1
     except ValueError:
         raise ValueError("time data " + repr(cert_time) + " does not match format \"%b" + time_format + "\"")
-    var tt = strptime(cert_time[3:], time_format)
+    tt = strptime(cert_time[3:], time_format)
     return timegm((tt[0], month_number) + tuple(tt[2:6]))
 
 def wrap_socket(sock, keyfile=None, certfile=None, server_side=False, cert_reqs=CERT_NONE, ssl_version=PROTOCOL_TLS,
@@ -515,7 +515,7 @@ def wrap_socket(sock, keyfile=None, certfile=None, server_side=False, cert_reqs=
         raise ValueError("certfile must be specified for server-side operations")
     if keyfile and not certfile:
         raise ValueError("certfile must be specified")
-    var context = SSLContext(ssl_version)
+    context = SSLContext(ssl_version)
     context.verify_mode = cert_reqs
     if ca_certs:
         context.load_verify_locations(ca_certs)
@@ -529,18 +529,18 @@ def wrap_socket(sock, keyfile=None, certfile=None, server_side=False, cert_reqs=
 def get_server_certificate(addr, ssl_version=PROTOCOL_TLS_CLIENT, ca_certs=None, timeout=_GLOBAL_DEFAULT_TIMEOUT):
     """Retrieve the certificate from the server at the specified address,
     and return it as a PEM-encoded string."""
-    var host = addr[0]
-    var port = addr[1]
-    var context = SSLContext(ssl_version)
+    host = addr[0]
+    port = addr[1]
+    context = SSLContext(ssl_version)
     if ca_certs is not None:
         context.verify_mode = CERT_REQUIRED
         context.load_verify_locations(ca_certs)
     else:
         context.check_hostname = False
         context.verify_mode = CERT_NONE
-    var sock = create_connection(addr, timeout=timeout)
+    sock = create_connection(addr, timeout=timeout)
     try:
-        var sslsock = context.wrap_socket(sock, server_hostname=host)
+        sslsock = context.wrap_socket(sock, server_hostname=host)
         try:
             return DER_cert_to_PEM_cert(sslsock.getpeercert(True))
         finally:
@@ -555,11 +555,11 @@ def _make_enums():
     if _enums:
         return _enums
     import enum
-    var g = globals()
+    g = globals()
     def pick(test):
-        var out = []
+        out = []
         for n in list(g):
-            var v = g[n]
+            v = g[n]
             if isinstance(v, int) and not isinstance(v, bool) and test(n):
                 out.append((n, v))
         out.sort(key=lambda kv: (kv[1], kv[0]))
@@ -578,6 +578,6 @@ def __getattr__(name):
     raise AttributeError("module 'ssl' has no attribute '" + name + "'")
 
 def __dir__():
-    var names = list(globals())
+    names = list(globals())
     names.extend(["Options", "AlertDescription", "SSLErrorNumber", "VerifyFlags", "VerifyMode"])
     return sorted(names)

@@ -66,7 +66,7 @@ def parse_and_bind(string, /):
 
 def read_init_file(filename=None, /):
     """Execute a readline initialization file."""
-    var p = _path(filename) if filename is not None else _os.environ.get("INPUTRC", _os.path.expanduser("~/.inputrc"))
+    p = _path(filename) if filename is not None else _os.environ.get("INPUTRC", _os.path.expanduser("~/.inputrc"))
     with open(p) as f:
         for line in f:
             line = line.strip()
@@ -215,14 +215,14 @@ def set_pre_input_hook(function=None, /):
 def _ny_complete(text, line, begidx, endidx):
     # Tab at the prompt (src/main.cpp): the completer's candidates for text;
     # an exception in the completer is ignored, as GNU readline's binding does
-    var f = _state["completer"]
+    f = _state["completer"]
     if f is None:
         return None
-    var out = []
-    var state = 0
+    out = []
+    state = 0
     try:
         while state < 1000:
-            var c = f(text, state)
+            c = f(text, state)
             if c is None:
                 break
             out.append(str(c))

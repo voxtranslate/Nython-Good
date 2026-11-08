@@ -87,12 +87,12 @@ _FLAG_NAMES = [["re.TEMPLATE", 1], ["re.IGNORECASE", 2], ["re.LOCALE", 4], ["re.
 # ── error ────────────────────────────────────────────────────────────────────
 class error(Exception):
     def __init__(self, msg, pattern=None, pos=None):
-        var text = msg
-        var lineno = None
-        var colno = None
+        text = msg
+        lineno = None
+        colno = None
         if pattern != None and pos != None:
             text = msg + " at position " + str(pos)
-            var nl = "\n"
+            nl = "\n"
             if isinstance(pattern, bytes):
                 nl = b"\n"
             lineno = pattern.count(nl, 0, pos) + 1
@@ -130,8 +130,8 @@ class _Subject:
 
 
 def _clip(n, pos, endpos):
-    var p = pos
-    var e = endpos
+    p = pos
+    e = endpos
     if e == None or e > n:
         e = n
     if e < 0:
@@ -155,38 +155,38 @@ class Pattern:
         self._t = 3 + 2 * info[0]     # where a match's texts start
         self.groupindex = {}
         self._names = {}
-        var gi = info[2]
-        var k = 0
+        gi = info[2]
+        k = 0
         while k < len(gi):
             self.groupindex[gi[k]] = gi[k + 1]
             self._names[gi[k + 1]] = gi[k]
             k = k + 2
 
     def search(self, string, pos=0, endpos=None):
-        var d = _re_exec(self.pattern, self._f, string, pos, endpos, 0)
+        d = _re_exec(self.pattern, self._f, string, pos, endpos, 0)
         if d is None:
             return None
         if pos == 0 and endpos is None:
             return Match(self, string, 0, len(string), d)
-        var pe = _clip(len(string), pos, endpos)
+        pe = _clip(len(string), pos, endpos)
         return Match(self, string, pe[0], pe[1], d)
 
     def match(self, string, pos=0, endpos=None):
-        var d = _re_exec(self.pattern, self._f, string, pos, endpos, 1)
+        d = _re_exec(self.pattern, self._f, string, pos, endpos, 1)
         if d is None:
             return None
         if pos == 0 and endpos is None:
             return Match(self, string, 0, len(string), d)
-        var pe = _clip(len(string), pos, endpos)
+        pe = _clip(len(string), pos, endpos)
         return Match(self, string, pe[0], pe[1], d)
 
     def fullmatch(self, string, pos=0, endpos=None):
-        var d = _re_exec(self.pattern, self._f, string, pos, endpos, 2)
+        d = _re_exec(self.pattern, self._f, string, pos, endpos, 2)
         if d is None:
             return None
         if pos == 0 and endpos is None:
             return Match(self, string, 0, len(string), d)
-        var pe = _clip(len(string), pos, endpos)
+        pe = _clip(len(string), pos, endpos)
         return Match(self, string, pe[0], pe[1], d)
 
     def findall(self, string, pos=0, endpos=None):
@@ -202,19 +202,19 @@ class Pattern:
         return _subx(self, repl, string, count)[0]
 
     def subn(self, repl, string, count=0):
-        var r = _subx(self, repl, string, count)
+        r = _subx(self, repl, string, count)
         return (r[0], r[1])
 
     def __repr__(self):
-        var f = self.flags
+        f = self.flags
         if isinstance(self.pattern, str) and (f & (LOCALE | UNICODE | ASCII)) == UNICODE:
             f = f & ~UNICODE
-        var r = repr(self.pattern)
+        r = repr(self.pattern)
         if len(r) > 200:
             r = r[0:200]
         if f == 0:
             return "re.compile(" + r + ")"
-        var names = []
+        names = []
         for fn in _FLAG_NAMES:
             if f & fn[1]:
                 names.append(fn[0])
@@ -242,17 +242,17 @@ def _finditer(p, subj, pos, endpos):
     # The matches come from the native scanner in growing batches, so a
     # consumer that stops early does not pay for the rest, and the memo
     # table is shared within a batch.
-    var pe = _clip(len(subj.s), pos, endpos)
-    var at = pe[0]
-    var adv = False
-    var batch = 8
+    pe = _clip(len(subj.s), pos, endpos)
+    at = pe[0]
+    adv = False
+    batch = 8
     while True:
-        var ms = _re_scan(p.pattern, p._f, subj.s, at, pe[1], batch, adv)
+        ms = _re_scan(p.pattern, p._f, subj.s, at, pe[1], batch, adv)
         for d in ms:
             yield Match(p, subj, pe[0], pe[1], d)
         if len(ms) < batch:
             return
-        var last = ms[len(ms) - 1]
+        last = ms[len(ms) - 1]
         at = last[2]
         adv = last[2] == last[1]
         if batch < 4096:
@@ -265,21 +265,21 @@ def _subx(p, repl, string, count):
             if isinstance(repl, bytes):
                 raise TypeError("sequence item 0: expected str instance, bytes found")
             raise TypeError("sequence item 0: expected a bytes-like object, str found")
-        var r = _re_sub(p.pattern, p._f, repl, string, count)
+        r = _re_sub(p.pattern, p._f, repl, string, count)
         if isinstance(r[0], int) and r[0] == -1:
             raise error(r[1], repl, r[2])
         return r
     if not callable(repl):
         raise TypeError("decoding to str: need a bytes-like object, " + type(repl).__name__ + " found")
-    var pieces = _re_pieces(p.pattern, p._f, string, count)
-    var subj = _Subject(string)
-    var n = len(string)
-    var out = [pieces[0]]
-    var nsub = 0
-    var i = 1
-    var want_bytes = isinstance(string, bytes)
+    pieces = _re_pieces(p.pattern, p._f, string, count)
+    subj = _Subject(string)
+    n = len(string)
+    out = [pieces[0]]
+    nsub = 0
+    i = 1
+    want_bytes = isinstance(string, bytes)
     while i < len(pieces):
-        var r = repl(Match(p, subj, 0, n, pieces[i]))
+        r = repl(Match(p, subj, 0, n, pieces[i]))
         if r != None:
             if want_bytes and not isinstance(r, bytes):
                 raise TypeError("sequence item " + str(len(out)) + ": expected a bytes-like object, " + type(r).__name__ + " found")
@@ -330,7 +330,7 @@ class Match:
             if g >= 0 and g <= self._p.groups:
                 return g
         elif _is_text(g):
-            var i = self._p.groupindex.get(g)
+            i = self._p.groupindex.get(g)
             if i is not None:
                 return i
         raise IndexError("no such group")
@@ -346,9 +346,9 @@ class Match:
         return self._d[self._t + self._index(g)]
 
     def groups(self, default=None):
-        var out = []
+        out = []
         for i in range(1, self._p.groups + 1):
-            var t = self._d[self._t + i]
+            t = self._d[self._t + i]
             if t == None:
                 out.append(default)
             else:
@@ -356,10 +356,10 @@ class Match:
         return tuple(out)
 
     def groupdict(self, default=None):
-        var r = {}
-        var gi = self._p.groupindex
+        r = {}
+        gi = self._p.groupindex
         for name in gi:
-            var t = self._d[self._t + gi[name]]
+            t = self._d[self._t + gi[name]]
             if t == None:
                 r[name] = default
             else:
@@ -373,7 +373,7 @@ class Match:
         return self._d[2 + 2 * self._index(group)]
 
     def span(self, group=0):
-        var i = self._index(group)
+        i = self._index(group)
         return (self._d[1 + 2 * i], self._d[2 + 2 * i])
 
     @property
@@ -381,13 +381,13 @@ class Match:
         return tuple([(self._d[1 + 2 * i], self._d[2 + 2 * i]) for i in range(self._p.groups + 1)])
 
     def expand(self, template):
-        var items = _re_template(self._p.pattern, self._p._f, template)
+        items = _re_template(self._p.pattern, self._p._f, template)
         if len(items) == 3 and isinstance(items[0], int) and items[0] == -1:
             raise error(items[1], template, items[2])
-        var out = []
+        out = []
         for it in items:
             if isinstance(it, int):
-                var t = self._d[self._t + it]
+                t = self._d[self._t + it]
                 if t != None:
                     out.append(t)
             else:
@@ -395,7 +395,7 @@ class Match:
         return _empty_like(template).join(out)
 
     def __repr__(self):
-        var r = repr(self._d[self._t])
+        r = repr(self._d[self._t])
         if len(r) > 50:
             r = r[0:50]
         return "<re.Match object; span=(" + str(self._d[1]) + ", " + str(self._d[2]) + "), match=" + r + ">"
@@ -417,7 +417,7 @@ _cache0 = {}      # flags 0, by pattern alone: the common case, one lookup
 
 def _compile(pattern, flags):
     if flags == 0:
-        var p0 = _cache0.get(pattern)
+        p0 = _cache0.get(pattern)
         if p0 is not None:
             return p0
     if isinstance(pattern, Pattern):
@@ -426,16 +426,16 @@ def _compile(pattern, flags):
         return pattern
     if not _is_text(pattern):
         raise TypeError("first argument must be string or compiled pattern")
-    var key = ("b" if isinstance(pattern, bytes) else "s", flags, pattern)
-    var p = _cache.get(key)
+    key = ("b" if isinstance(pattern, bytes) else "s", flags, pattern)
+    p = _cache.get(key)
     if p is not None:
         return p
-    var info = _re_compile(pattern, flags)
+    info = _re_compile(pattern, flags)
     if info[0] == -1:
         raise error(info[1], pattern, info[2])
     p = Pattern(pattern, flags, info)
     if len(_cache) >= _MAXCACHE:
-        var oldest = None
+        oldest = None
         for k in _cache:
             oldest = k
             break

@@ -31,9 +31,9 @@ def heappop(heap):
     "Pop the smallest item off the heap, maintaining the heap invariant."
     if len(heap) == 0:
         raise IndexError("index out of range")
-    var lastelt = heap.pop()
+    lastelt = heap.pop()
     if len(heap) > 0:
-        var returnitem = heap[0]
+        returnitem = heap[0]
         heap[0] = lastelt
         _siftup(heap, 0)
         return returnitem
@@ -53,7 +53,7 @@ def heapreplace(heap, item):
     """
     if len(heap) == 0:
         raise IndexError("index out of range")
-    var returnitem = heap[0]
+    returnitem = heap[0]
     heap[0] = item
     _siftup(heap, 0)
     return returnitem
@@ -62,7 +62,7 @@ def heapreplace(heap, item):
 def heappushpop(heap, item):
     "Fast version of a heappush followed by a heappop."
     if len(heap) > 0 and heap[0] < item:
-        var top = heap[0]
+        top = heap[0]
         heap[0] = item
         _siftup(heap, 0)
         return top
@@ -71,7 +71,7 @@ def heappushpop(heap, item):
 
 def heapify(x):
     "Transform list into a heap, in-place, in O(len(x)) time."
-    var i = len(x) // 2 - 1
+    i = len(x) // 2 - 1
     while i >= 0:
         _siftup(x, i)
         i -= 1
@@ -79,9 +79,9 @@ def heapify(x):
 
 def _heappop_max(heap):
     "Maxheap version of a heappop."
-    var lastelt = heap.pop()
+    lastelt = heap.pop()
     if len(heap) > 0:
-        var returnitem = heap[0]
+        returnitem = heap[0]
         heap[0] = lastelt
         _siftup_max(heap, 0)
         return returnitem
@@ -90,7 +90,7 @@ def _heappop_max(heap):
 
 def _heapreplace_max(heap, item):
     "Maxheap version of a heappop followed by a heappush."
-    var returnitem = heap[0]
+    returnitem = heap[0]
     heap[0] = item
     _siftup_max(heap, 0)
     return returnitem
@@ -98,7 +98,7 @@ def _heapreplace_max(heap, item):
 
 def _heapify_max(x):
     "Transform list into a maxheap, in-place, in O(len(x)) time."
-    var i = len(x) // 2 - 1
+    i = len(x) // 2 - 1
     while i >= 0:
         _siftup_max(x, i)
         i -= 1
@@ -107,10 +107,10 @@ def _heapify_max(x):
 # heap[startpos..pos] is a heap except possibly at pos: move the item at
 # pos up towards startpos until it is no smaller than its parent.
 def _siftdown(heap, startpos, pos):
-    var newitem = heap[pos]
+    newitem = heap[pos]
     while pos > startpos:
-        var parentpos = (pos - 1) >> 1
-        var parent = heap[parentpos]
+        parentpos = (pos - 1) >> 1
+        parent = heap[parentpos]
         if newitem < parent:
             heap[pos] = parent
             pos = parentpos
@@ -122,12 +122,12 @@ def _siftdown(heap, startpos, pos):
 # Move the smaller child up until hitting a leaf, put the item there, then
 # sift it down (fewer comparisons than stopping early, as CPython does).
 def _siftup(heap, pos):
-    var endpos = len(heap)
-    var startpos = pos
-    var newitem = heap[pos]
-    var childpos = 2 * pos + 1
+    endpos = len(heap)
+    startpos = pos
+    newitem = heap[pos]
+    childpos = 2 * pos + 1
     while childpos < endpos:
-        var rightpos = childpos + 1
+        rightpos = childpos + 1
         if rightpos < endpos and not (heap[childpos] < heap[rightpos]):
             childpos = rightpos
         heap[pos] = heap[childpos]
@@ -139,10 +139,10 @@ def _siftup(heap, pos):
 
 def _siftdown_max(heap, startpos, pos):
     "Maxheap variant of _siftdown"
-    var newitem = heap[pos]
+    newitem = heap[pos]
     while pos > startpos:
-        var parentpos = (pos - 1) >> 1
-        var parent = heap[parentpos]
+        parentpos = (pos - 1) >> 1
+        parent = heap[parentpos]
         if parent < newitem:
             heap[pos] = parent
             pos = parentpos
@@ -153,12 +153,12 @@ def _siftdown_max(heap, startpos, pos):
 
 def _siftup_max(heap, pos):
     "Maxheap variant of _siftup"
-    var endpos = len(heap)
-    var startpos = pos
-    var newitem = heap[pos]
-    var childpos = 2 * pos + 1
+    endpos = len(heap)
+    startpos = pos
+    newitem = heap[pos]
+    childpos = 2 * pos + 1
     while childpos < endpos:
-        var rightpos = childpos + 1
+        rightpos = childpos + 1
         if rightpos < endpos and not (heap[rightpos] < heap[childpos]):
             childpos = rightpos
         heap[pos] = heap[childpos]
@@ -187,13 +187,13 @@ def merge(*iterables, key=None, reverse=False):
     # Each heap entry is [key, order, value, iterator]: `order` (the input's
     # position, negated when reversed) breaks ties, so equal items come out
     # in input order and iterators are never compared.
-    var h = []
-    var direction = -1 if reverse else 1
-    var order = 0
+    h = []
+    direction = -1 if reverse else 1
+    order = 0
     for src in iterables:
-        var it = iter(src)
+        it = iter(src)
         try:
-            var value = next(it)
+            value = next(it)
             h.append([value if key is None else key(value), order * direction, value, it])
         except StopIteration:
             pass
@@ -203,10 +203,10 @@ def merge(*iterables, key=None, reverse=False):
     else:
         heapify(h)
     while len(h) > 1:
-        var s = h[0]
+        s = h[0]
         yield s[2]
         try:
-            var nv = next(s[3])
+            nv = next(s[3])
             s[0] = nv if key is None else key(nv)
             s[2] = nv
             if reverse:
@@ -220,7 +220,7 @@ def merge(*iterables, key=None, reverse=False):
                 heappop(h)
     if len(h) > 0:
         # one input left: the rest of it as it is
-        var last = h[0]
+        last = h[0]
         yield last[2]
         for v in last[3]:
             yield v
@@ -232,17 +232,17 @@ def nsmallest(n, iterable, key=None):
     Equivalent to:  sorted(iterable, key=key)[:n]
     """
     if n == 1:
-        var found = False
-        var best = None
-        var bestk = None
+        found = False
+        best = None
+        bestk = None
         for elem in iterable:
-            var k = elem if key is None else key(elem)
+            k = elem if key is None else key(elem)
             if not found or k < bestk:
                 best = elem
                 bestk = k
                 found = True
         return [best] if found else []
-    var size = -1
+    size = -1
     try:
         size = len(iterable)
     except TypeError:
@@ -251,15 +251,15 @@ def nsmallest(n, iterable, key=None):
         pass
     if size >= 0 and n >= size:
         return sorted(iterable, key=key)[:n]
-    var it = iter(iterable)
+    it = iter(iterable)
     # the first n items, decorated with their position (so equal items keep
     # their order and the items themselves are compared only when the keys
     # are equal... never, as positions differ)
-    var result = []
-    var i = 0
+    result = []
+    i = 0
     while i < n:
         try:
-            var e = next(it)
+            e = next(it)
         except StopIteration:
             break
         if key is None:
@@ -270,10 +270,10 @@ def nsmallest(n, iterable, key=None):
     if len(result) == 0:
         return result
     _heapify_max(result)
-    var top = result[0][0]
-    var order = n
+    top = result[0][0]
+    order = n
     for elem in it:
-        var k = elem if key is None else key(elem)
+        k = elem if key is None else key(elem)
         if k < top:
             if key is None:
                 _heapreplace_max(result, (elem, order))
@@ -293,17 +293,17 @@ def nlargest(n, iterable, key=None):
     Equivalent to:  sorted(iterable, key=key, reverse=True)[:n]
     """
     if n == 1:
-        var found = False
-        var best = None
-        var bestk = None
+        found = False
+        best = None
+        bestk = None
         for elem in iterable:
-            var k = elem if key is None else key(elem)
+            k = elem if key is None else key(elem)
             if not found or bestk < k:
                 best = elem
                 bestk = k
                 found = True
         return [best] if found else []
-    var size = -1
+    size = -1
     try:
         size = len(iterable)
     except TypeError:
@@ -312,12 +312,12 @@ def nlargest(n, iterable, key=None):
         pass
     if size >= 0 and n >= size:
         return sorted(iterable, key=key, reverse=True)[:n]
-    var it = iter(iterable)
-    var result = []
-    var i = 0
+    it = iter(iterable)
+    result = []
+    i = 0
     while i < n:
         try:
-            var e = next(it)
+            e = next(it)
         except StopIteration:
             break
         if key is None:
@@ -328,10 +328,10 @@ def nlargest(n, iterable, key=None):
     if len(result) == 0:
         return result
     heapify(result)
-    var top = result[0][0]
-    var order = -n
+    top = result[0][0]
+    order = -n
     for elem in it:
-        var k = elem if key is None else key(elem)
+        k = elem if key is None else key(elem)
         if top < k:
             if key is None:
                 heapreplace(result, (elem, order))

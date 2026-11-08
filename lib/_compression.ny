@@ -200,7 +200,7 @@ class _BufferedReader(io.BufferedIOBase):
 
     def _fill(self, n):
         while len(self._buf) < n:
-            var chunk = self.raw.read(max(self._bufsize, n - len(self._buf)))
+            chunk = self.raw.read(max(self._bufsize, n - len(self._buf)))
             if not chunk:
                 return False
             self._buf += chunk
@@ -208,26 +208,26 @@ class _BufferedReader(io.BufferedIOBase):
 
     def read(self, size=-1):
         if size is None or size < 0:
-            var rest = self.raw.read()
-            var out = self._buf + (rest or b"")
+            rest = self.raw.read()
+            out = self._buf + (rest or b"")
             self._buf = b""
             return out
         if size == 0:
             return b""
         self._fill(size)
-        var out = self._buf[:size]
+        out = self._buf[:size]
         self._buf = self._buf[size:]
         return out
 
     def read1(self, size=-1):
         if not self._buf:
-            var chunk = self.raw.read(self._bufsize if size is None or size < 0 else max(size, 1))
+            chunk = self.raw.read(self._bufsize if size is None or size < 0 else max(size, 1))
             if not chunk:
                 return b""
             self._buf = chunk
         if size is None or size < 0:
             size = len(self._buf)
-        var out = self._buf[:size]
+        out = self._buf[:size]
         self._buf = self._buf[size:]
         return out
 
@@ -237,7 +237,7 @@ class _BufferedReader(io.BufferedIOBase):
         return self._buf
 
     def readinto(self, b):
-        var data = self.read(len(b))
+        data = self.read(len(b))
         b[:len(data)] = data
         return len(data)
 
@@ -245,18 +245,18 @@ class _BufferedReader(io.BufferedIOBase):
         if size is None:
             size = -1
         while True:
-            var i = self._buf.find(b"\n")
+            i = self._buf.find(b"\n")
             if i >= 0 and (size < 0 or i < size):
-                var out = self._buf[:i + 1]
+                out = self._buf[:i + 1]
                 self._buf = self._buf[i + 1:]
                 return out
             if size >= 0 and len(self._buf) >= size:
-                var out2 = self._buf[:size]
+                out2 = self._buf[:size]
                 self._buf = self._buf[size:]
                 return out2
-            var chunk = self.raw.read(self._bufsize)
+            chunk = self.raw.read(self._bufsize)
             if not chunk:
-                var out3 = self._buf
+                out3 = self._buf
                 self._buf = b""
                 return out3
             self._buf += chunk

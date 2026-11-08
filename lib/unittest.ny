@@ -98,8 +98,8 @@ class _UnexpectedSuccess(Exception):
 # ── util ─────────────────────────────────────────────────────────────────────
 
 def _is_class(obj):
-    var t = type(obj)
-    var n = t.__name__ if hasattr(t, "__name__") else ""
+    t = type(obj)
+    n = t.__name__ if hasattr(t, "__name__") else ""
     return n == "class" or n == "type" or isinstance(obj, type)
 
 
@@ -114,8 +114,8 @@ def _obj_id(x):
 
 def _same_class(a, b):
     # type(a) is type(b): classes by identity, builtin types by kind
-    var ha = hasattr(a, "__class__")
-    var hb = hasattr(b, "__class__")
+    ha = hasattr(a, "__class__")
+    hb = hasattr(b, "__class__")
     if ha and hb:
         return id(a.__class__) == id(b.__class__)
     if ha or hb:
@@ -138,7 +138,7 @@ def _py_repr(obj):
         return "None"
     if isinstance(obj, bool):
         return "True" if obj else "False"
-    var k = _kind_of(obj)
+    k = _kind_of(obj)
     if k == "list":
         return "[" + ", ".join([_py_repr(x) for x in obj]) + "]"
     if k == "tuple":
@@ -150,7 +150,7 @@ def _py_repr(obj):
     if k == "set" or k == "frozenset":
         if len(obj) == 0:
             return k + "()"
-        var body = "{" + ", ".join([_py_repr(x) for x in obj]) + "}"
+        body = "{" + ", ".join([_py_repr(x) for x in obj]) + "}"
         return body if k == "set" else "frozenset(" + body + ")"
     return repr(obj)
 
@@ -159,11 +159,11 @@ def _exc_str(value):
     # str(exception) as CPython gives it: a KeyError shows its key's repr
     # (Nython's KeyError("k") reads k; the runtime's own already carry the
     # quotes)
-    var s = str(value)
+    s = str(value)
     if isinstance(value, KeyError):
-        var a = getattr(value, "args", ())
+        a = getattr(value, "args", ())
         if len(a) == 1:
-            var a0 = a[0]
+            a0 = a[0]
             if not isinstance(a0, str):
                 return _py_repr(a0)
             if not (len(a0) >= 2 and a0[0] == a0[-1] and (a0[0] == "'" or a0[0] == "\"")):
@@ -172,7 +172,7 @@ def _exc_str(value):
 
 
 def safe_repr(obj, short=False):
-    var result = ""
+    result = ""
     try:
         result = _py_repr(obj)
     except Exception:
@@ -183,10 +183,10 @@ def safe_repr(obj, short=False):
 
 
 def strclass(cls):
-    var mod = getattr(cls, "__module__", None)
+    mod = getattr(cls, "__module__", None)
     if not mod or not isinstance(mod, str):
         mod = "__main__"
-    var q = getattr(cls, "__qualname__", None)
+    q = getattr(cls, "__qualname__", None)
     if not q or not isinstance(q, str):
         q = cls.__name__
     return mod + "." + q
@@ -195,10 +195,10 @@ def strclass(cls):
 def _commonprefix(m):
     if not m:
         return ""
-    var s1 = min(m)
-    var s2 = max(m)
-    var i = 0
-    var n = min(len(s1), len(s2))
+    s1 = min(m)
+    s2 = max(m)
+    i = 0
+    n = min(len(s1), len(s2))
     while i < n:
         if s1[i] != s2[i]:
             return s1[:i]
@@ -207,20 +207,20 @@ def _commonprefix(m):
 
 
 def _shorten(s, prefixlen, suffixlen):
-    var skip = len(s) - prefixlen - suffixlen
+    skip = len(s) - prefixlen - suffixlen
     if skip > _PLACEHOLDER_LEN:
         s = s[:prefixlen] + "[" + str(skip) + " chars]" + s[len(s) - suffixlen:]
     return s
 
 
 def _common_shorten_repr(*args):
-    var reps = [safe_repr(a) for a in args]
-    var maxlen = max([len(r) for r in reps])
+    reps = [safe_repr(a) for a in args]
+    maxlen = max([len(r) for r in reps])
     if maxlen <= _MAX_LENGTH:
         return tuple(reps)
-    var prefix = _commonprefix(reps)
-    var prefixlen = len(prefix)
-    var common_len = _MAX_LENGTH - (maxlen - prefixlen + _MIN_BEGIN_LEN + _PLACEHOLDER_LEN)
+    prefix = _commonprefix(reps)
+    prefixlen = len(prefix)
+    common_len = _MAX_LENGTH - (maxlen - prefixlen + _MIN_BEGIN_LEN + _PLACEHOLDER_LEN)
     if common_len > _MIN_COMMON_LEN:
         prefix = _shorten(prefix, _MIN_BEGIN_LEN, common_len)
         return tuple([prefix + s[prefixlen:] for s in reps])
@@ -236,7 +236,7 @@ def three_way_cmp(x, y):
 # The kind a value's exact type stands for, for the type-specific
 # assertEqual messages (Nython's type names: map, string, none...).
 def _kind_of(x):
-    var n = _class_of(x).__name__
+    n = _class_of(x).__name__
     if n == "map":
         return "dict"
     if n == "string":
@@ -245,7 +245,7 @@ def _kind_of(x):
 
 
 def _kind_of_type(t):
-    var n = t.__name__
+    n = t.__name__
     if n == "map":
         return "dict"
     if n == "string":
@@ -257,11 +257,11 @@ def _re_search(pattern, text):
     # A compiled pattern (with .search) or a pattern string, searched with
     # the runtime's regex engine. Returns the matched text or none.
     if hasattr(pattern, "search"):
-        var m = pattern.search(text)
+        m = pattern.search(text)
         if m is None:
             return None
         return m.group(0) if hasattr(m, "group") else str(m)
-    var r = re_search(pattern, text)
+    r = re_search(pattern, text)
     if r is None:
         return None
     if isinstance(r, str):
@@ -303,27 +303,27 @@ class _UtSequenceMatcher:
         self._chain_b()
 
     def _chain_b(self):
-        var b = self.b
-        var b2j = {}
-        var i = 0
+        b = self.b
+        b2j = {}
+        i = 0
         for elt in b:
-            var indices = b2j.get(elt)
+            indices = b2j.get(elt)
             if indices is None:
                 indices = []
                 b2j[elt] = indices
             indices.append(i)
             i = i + 1
-        var junk = set()
+        junk = set()
         if self.isjunk:
             for elt2 in list(b2j.keys()):
                 if self.isjunk(elt2):
                     junk.add(elt2)
             for elt3 in junk:
                 del b2j[elt3]
-        var popular = set()
-        var n = len(b)
+        popular = set()
+        n = len(b)
         if self.autojunk and n >= 200:
-            var ntest = n // 100 + 1
+            ntest = n // 100 + 1
             for elt4 in list(b2j.keys()):
                 if len(b2j[elt4]) > ntest:
                     popular.add(elt4)
@@ -334,25 +334,25 @@ class _UtSequenceMatcher:
         self.bpopular = popular
 
     def find_longest_match(self, alo, ahi, blo, bhi):
-        var a = self.a
-        var b = self.b
-        var b2j = self.b2j
-        var bjunk = self.bjunk
-        var besti = alo
-        var bestj = blo
-        var bestsize = 0
-        var j2len = {}
-        var i = alo
+        a = self.a
+        b = self.b
+        b2j = self.b2j
+        bjunk = self.bjunk
+        besti = alo
+        bestj = blo
+        bestsize = 0
+        j2len = {}
+        i = alo
         while i < ahi:
-            var newj2len = {}
-            var js = b2j.get(a[i])
+            newj2len = {}
+            js = b2j.get(a[i])
             if js is not None:
                 for j in js:
                     if j < blo:
                         continue
                     if j >= bhi:
                         break
-                    var k = j2len.get(j - 1, 0) + 1
+                    k = j2len.get(j - 1, 0) + 1
                     newj2len[j] = k
                     if k > bestsize:
                         besti = i - k + 1
@@ -377,20 +377,20 @@ class _UtSequenceMatcher:
     def get_matching_blocks(self):
         if self.matching_blocks is not None:
             return self.matching_blocks
-        var la = len(self.a)
-        var lb = len(self.b)
-        var queue = [[0, la, 0, lb]]
-        var matching_blocks = []
+        la = len(self.a)
+        lb = len(self.b)
+        queue = [[0, la, 0, lb]]
+        matching_blocks = []
         while queue:
-            var q = queue.pop()
-            var alo = q[0]
-            var ahi = q[1]
-            var blo = q[2]
-            var bhi = q[3]
-            var x = self.find_longest_match(alo, ahi, blo, bhi)
-            var i = x[0]
-            var j = x[1]
-            var k = x[2]
+            q = queue.pop()
+            alo = q[0]
+            ahi = q[1]
+            blo = q[2]
+            bhi = q[3]
+            x = self.find_longest_match(alo, ahi, blo, bhi)
+            i = x[0]
+            j = x[1]
+            k = x[2]
             if k:
                 matching_blocks.append(x)
                 if alo < i and blo < j:
@@ -398,14 +398,14 @@ class _UtSequenceMatcher:
                 if i + k < ahi and j + k < bhi:
                     queue.append([i + k, ahi, j + k, bhi])
         matching_blocks.sort()
-        var i1 = 0
-        var j1 = 0
-        var k1 = 0
-        var non_adjacent = []
+        i1 = 0
+        j1 = 0
+        k1 = 0
+        non_adjacent = []
         for blk in matching_blocks:
-            var i2 = blk[0]
-            var j2 = blk[1]
-            var k2 = blk[2]
+            i2 = blk[0]
+            j2 = blk[1]
+            k2 = blk[2]
             if i1 + k1 == i2 and j1 + k1 == j2:
                 k1 = k1 + k2
             else:
@@ -423,14 +423,14 @@ class _UtSequenceMatcher:
     def get_opcodes(self):
         if self.opcodes is not None:
             return self.opcodes
-        var i = 0
-        var j = 0
-        var answer = []
+        i = 0
+        j = 0
+        answer = []
         for blk in self.get_matching_blocks():
-            var ai = blk[0]
-            var bj = blk[1]
-            var size = blk[2]
-            var tag = ""
+            ai = blk[0]
+            bj = blk[1]
+            size = blk[2]
+            tag = ""
             if i < ai and j < bj:
                 tag = "replace"
             elif i < ai:
@@ -447,22 +447,22 @@ class _UtSequenceMatcher:
         return answer
 
     def ratio(self):
-        var matches = 0
+        matches = 0
         for blk in self.get_matching_blocks():
             matches = matches + blk[2]
         return _calculate_ratio(matches, len(self.a) + len(self.b))
 
     def quick_ratio(self):
         if self.fullbcount is None:
-            var fb = {}
+            fb = {}
             for elt in self.b:
                 fb[elt] = fb.get(elt, 0) + 1
             self.fullbcount = fb
-        var fullbcount = self.fullbcount
-        var avail = {}
-        var matches = 0
+        fullbcount = self.fullbcount
+        avail = {}
+        matches = 0
         for elt2 in self.a:
-            var numb = 0
+            numb = 0
             if elt2 in avail:
                 numb = avail[elt2]
             else:
@@ -473,8 +473,8 @@ class _UtSequenceMatcher:
         return _calculate_ratio(matches, len(self.a) + len(self.b))
 
     def real_quick_ratio(self):
-        var la = len(self.a)
-        var lb = len(self.b)
+        la = len(self.a)
+        lb = len(self.b)
         return _calculate_ratio(min(la, lb), la + lb)
 
 
@@ -489,12 +489,12 @@ def _is_character_junk(ch):
 
 
 def _keep_original_ws(s, tag_s):
-    var out = []
-    var i = 0
-    var n = min(len(s), len(tag_s))
+    out = []
+    i = 0
+    n = min(len(s), len(tag_s))
     while i < n:
-        var c = s[i]
-        var tag_c = tag_s[i]
+        c = s[i]
+        tag_c = tag_s[i]
         if tag_c == " " and c.isspace():
             out.append(c)
         else:
@@ -510,10 +510,10 @@ class _UtDiffer:
         self.charjunk = charjunk
 
     def compare(self, a, b):
-        var out = []
-        var cruncher = _UtSequenceMatcher(self.linejunk, a, b)
+        out = []
+        cruncher = _UtSequenceMatcher(self.linejunk, a, b)
         for op in cruncher.get_opcodes():
-            var tag = op[0]
+            tag = op[0]
             if tag == "replace":
                 self._fancy_replace(a, op[1], op[2], b, op[3], op[4], out)
             elif tag == "delete":
@@ -525,7 +525,7 @@ class _UtDiffer:
         return out
 
     def _dump(self, tag, x, lo, hi, out):
-        var i = lo
+        i = lo
         while i < hi:
             out.append(tag + " " + x[i])
             i = i + 1
@@ -539,20 +539,20 @@ class _UtDiffer:
             self._dump("+", b, blo, bhi, out)
 
     def _fancy_replace(self, a, alo, ahi, b, blo, bhi, out):
-        var best_ratio = 0.74
-        var cutoff = 0.75
-        var cruncher = _UtSequenceMatcher(self.charjunk)
-        var eqi = None
-        var eqj = None
-        var best_i = 0
-        var best_j = 0
-        var j = blo
+        best_ratio = 0.74
+        cutoff = 0.75
+        cruncher = _UtSequenceMatcher(self.charjunk)
+        eqi = None
+        eqj = None
+        best_i = 0
+        best_j = 0
+        j = blo
         while j < bhi:
-            var bj = b[j]
+            bj = b[j]
             cruncher.set_seq2(bj)
-            var i = alo
+            i = alo
             while i < ahi:
-                var ai = a[i]
+                ai = a[i]
                 if ai == bj:
                     if eqi is None:
                         eqi = i
@@ -576,16 +576,16 @@ class _UtDiffer:
         else:
             eqi = None
         self._fancy_helper(a, alo, best_i, b, blo, best_j, out)
-        var aelt = a[best_i]
-        var belt = b[best_j]
+        aelt = a[best_i]
+        belt = b[best_j]
         if eqi is None:
-            var atags = ""
-            var btags = ""
+            atags = ""
+            btags = ""
             cruncher.set_seqs(aelt, belt)
             for op in cruncher.get_opcodes():
-                var tag = op[0]
-                var la = op[2] - op[1]
-                var lb = op[4] - op[3]
+                tag = op[0]
+                la = op[2] - op[1]
+                lb = op[4] - op[3]
                 if tag == "replace":
                     atags = atags + "^" * la
                     btags = btags + "^" * lb
@@ -626,15 +626,15 @@ def _ndiff(a, b):
 
 
 def _splitlines(s, keepends=False):
-    var out = []
-    var cur = []
-    var i = 0
-    var n = len(s)
-    var start = 0
+    out = []
+    cur = []
+    i = 0
+    n = len(s)
+    start = 0
     while i < n:
-        var c = s[i]
+        c = s[i]
         if c == "\n" or c == "\r":
-            var end = i + 1
+            end = i + 1
             if c == "\r" and i + 1 < n and s[i + 1] == "\n":
                 end = i + 2
             out.append(s[start:end] if keepends else s[start:i])
@@ -654,8 +654,8 @@ def _pp_repr(obj):
     if isinstance(obj, dict):
         if not obj:
             return "{}"
-        var keys = _pp_sorted_keys(obj)
-        var parts = []
+        keys = _pp_sorted_keys(obj)
+        parts = []
         for k in keys:
             parts.append(_pp_repr(k) + ": " + _pp_repr(obj[k]))
         return "{" + ", ".join(parts) + "}"
@@ -673,7 +673,7 @@ def _pp_repr(obj):
 
 
 def _pp_sorted_keys(d):
-    var keys = list(d.keys())
+    keys = list(d.keys())
     try:
         return sorted(keys)
     except Exception:
@@ -681,24 +681,24 @@ def _pp_sorted_keys(d):
 
 
 def _pformat(obj):
-    var out = []
+    out = []
     _pp_format(obj, out, 0, 0)
     return "".join(out)
 
 
 def _pp_format(obj, out, indent, allowance):
-    var rep = _pp_repr(obj)
-    var max_width = 80 - indent - allowance
+    rep = _pp_repr(obj)
+    max_width = 80 - indent - allowance
     if len(rep) > max_width:
         if isinstance(obj, dict) and len(obj) > 0:
             out.append("{")
-            var keys = _pp_sorted_keys(obj)
-            var ind = indent + 1
-            var last_index = len(keys) - 1
-            var i = 0
+            keys = _pp_sorted_keys(obj)
+            ind = indent + 1
+            last_index = len(keys) - 1
+            i = 0
             for k in keys:
-                var last = i == last_index
-                var krep = _pp_repr(k)
+                last = i == last_index
+                krep = _pp_repr(k)
                 out.append(krep)
                 out.append(": ")
                 _pp_format(obj[k], out, ind + len(krep) + 2, allowance + 1 if last else 1)
@@ -708,14 +708,14 @@ def _pp_format(obj, out, indent, allowance):
             out.append("}")
             return
         if (isinstance(obj, list) or isinstance(obj, tuple)) and len(obj) > 0:
-            var is_list = isinstance(obj, list)
-            var endchar = "]" if is_list else (",)" if len(obj) == 1 else ")")
+            is_list = isinstance(obj, list)
+            endchar = "]" if is_list else (",)" if len(obj) == 1 else ")")
             out.append("[" if is_list else "(")
             _pp_items(obj, out, indent, allowance + len(endchar))
             out.append(endchar)
             return
         if (isinstance(obj, set) or isinstance(obj, frozenset)) and len(obj) > 0:
-            var items = list(obj)
+            items = list(obj)
             try:
                 items = sorted(items)
             except Exception:
@@ -733,12 +733,12 @@ def _pp_format(obj, out, indent, allowance):
 
 
 def _pp_items(items, out, indent, allowance):
-    var ind = indent + 1
-    var delim = ""
-    var n = len(items)
-    var i = 0
+    ind = indent + 1
+    delim = ""
+    n = len(items)
+    i = 0
     while i < n:
-        var last = i == n - 1
+        last = i == n - 1
         out.append(delim)
         delim = ",\n" + " " * ind
         _pp_format(items[i], out, ind, allowance if last else 1)
@@ -750,23 +750,23 @@ def _pp_items(items, out, indent, allowance):
 def _exc_text(err):
     # "Traceback (most recent call last):" and the exception line (Nython
     # keeps no frames).
-    var etype = err[0]
-    var value = err[1]
-    var tname = "Exception"
+    etype = err[0]
+    value = err[1]
+    tname = "Exception"
     if etype is not None:
         tname = etype.__name__
     elif value is not None:
         tname = _class_of(value).__name__
-    var mod = getattr(etype, "__module__", None) if etype is not None else None
+    mod = getattr(etype, "__module__", None) if etype is not None else None
     if mod is not None and isinstance(mod, str) and mod not in ["__main__", "builtins"]:
         tname = mod + "." + tname
-    var msg = ""
+    msg = ""
     if value is not None:
         try:
             msg = _exc_str(value)
         except Exception:
             msg = "<exception str() failed>"
-    var line = tname if msg == "" else tname + ": " + msg
+    line = tname if msg == "" else tname + ": " + msg
     return "Traceback (most recent call last):\n" + line + "\n"
 
 
@@ -947,10 +947,10 @@ class TestResult:
     def _is_relevant_tb_level(self, tb):
         # (Nython: a module's "__x" names are not in its globals() view,
         # so the module's name tells unittest's own frames too)
-        var g = tb.tb_frame.f_globals
+        g = tb.tb_frame.f_globals
         if '__unittest' in g:
             return True
-        var n = g.get("__name__", "")
+        n = g.get("__name__", "")
         return n == "unittest" or (isinstance(n, str) and n.startswith("unittest."))
 
     def _remove_unittest_tb_frames(self, tb):
@@ -1011,7 +1011,7 @@ class TextTestResult(TestResult):
         self.durations = durations
 
     def getDescription(self, test):
-        var doc_first_line = test.shortDescription()
+        doc_first_line = test.shortDescription()
         if self.descriptions and doc_first_line:
             return str(test) + "\n" + doc_first_line
         return str(test)
@@ -1025,7 +1025,7 @@ class TextTestResult(TestResult):
             self._newline = False
 
     def _write_status(self, test, status):
-        var is_subtest = isinstance(test, _SubTest)
+        is_subtest = isinstance(test, _SubTest)
         if is_subtest or self._newline:
             if not self._newline:
                 self.stream.writeln()
@@ -1161,13 +1161,13 @@ class TextTestRunner:
     def _printDurations(self, result):
         if not result.collectedDurations:
             return
-        var ls = sorted(result.collectedDurations, key=lambda x: x[1], reverse=True)
+        ls = sorted(result.collectedDurations, key=lambda x: x[1], reverse=True)
         if self.durations > 0:
             ls = ls[:self.durations]
         self.stream.writeln("Slowest test durations")
         if hasattr(result, "separator2"):
             self.stream.writeln(result.separator2)
-        var hidden = False
+        hidden = False
         for pair in ls:
             if self.verbosity < 2 and pair[1] < 0.001:
                 hidden = True
@@ -1180,38 +1180,38 @@ class TextTestRunner:
 
     def run(self, test):
         "Run the given test case or test suite."
-        var result = self._makeResult()
+        result = self._makeResult()
         result.failfast = self.failfast
         result.buffer = self.buffer
         result.tb_locals = self.tb_locals
-        var startTime = perf_counter()
-        var startTestRun = getattr(result, "startTestRun", None)
+        startTime = perf_counter()
+        startTestRun = getattr(result, "startTestRun", None)
         if startTestRun is not None:
             startTestRun()
         try:
             test(result)
         finally:
-            var stopTestRun = getattr(result, "stopTestRun", None)
+            stopTestRun = getattr(result, "stopTestRun", None)
             if stopTestRun is not None:
                 stopTestRun()
-        var stopTime = perf_counter()
-        var timeTaken = stopTime - startTime
+        stopTime = perf_counter()
+        timeTaken = stopTime - startTime
         result.printErrors()
         if self.durations is not None:
             self._printDurations(result)
         if hasattr(result, "separator2"):
             self.stream.writeln(result.separator2)
-        var run = result.testsRun
+        run = result.testsRun
         self.stream.writeln("Ran %d test%s in %.3fs" % (run, "s" if run != 1 else "", timeTaken))
         self.stream.writeln()
-        var expectedFails = len(result.expectedFailures)
-        var unexpectedSuccesses = len(result.unexpectedSuccesses)
-        var skipped = len(result.skipped)
-        var infos = []
+        expectedFails = len(result.expectedFailures)
+        unexpectedSuccesses = len(result.unexpectedSuccesses)
+        skipped = len(result.skipped)
+        infos = []
         if not result.wasSuccessful():
             self.stream.write("FAILED")
-            var failed = len(result.failures)
-            var errored = len(result.errors)
+            failed = len(result.failures)
+            errored = len(result.errors)
             if failed:
                 infos.append("failures=%d" % failed)
             if errored:
@@ -1247,7 +1247,7 @@ class _Outcome:
     # testPartExecutor: run fn(), recording how it ended (CPython's context
     # manager of the same name, as a call).
     def run_part(self, test_case, fn, subTest=False):
-        var old_success = self.success
+        old_success = self.success
         self.success = True
         try:
             fn()
@@ -1261,7 +1261,7 @@ class _Outcome:
         except _ShouldStop as _stop:      # `as`: a bare lowercase name would catch everything
             pass
         except BaseException as e2:
-            var exc_info = _exc_info_of(e2)
+            exc_info = _exc_info_of(e2)
             if self.expecting_failure:
                 self.expectedFailure = exc_info
             else:
@@ -1274,7 +1274,7 @@ class _Outcome:
 
 
 def _addSkip(result, test_case, reason):
-    var addSkip = getattr(result, "addSkip", None)
+    addSkip = getattr(result, "addSkip", None)
     if addSkip is not None:
         addSkip(test_case, reason)
     else:
@@ -1299,7 +1299,7 @@ def skip(reason):
     """
     def decorator(test_item):
         if not _is_class(test_item):
-            var inner = test_item
+            inner = test_item
             def skip_wrapper(*args, **kwargs):
                 raise SkipTest(reason)
             skip_wrapper.__name__ = getattr(inner, "__name__", "skip_wrapper")
@@ -1309,7 +1309,7 @@ def skip(reason):
         test_item.__unittest_skip_why__ = reason
         return test_item
     if callable(reason) and not isinstance(reason, str):
-        var item = reason
+        item = reason
         reason = ""
         return decorator(item)
     return decorator
@@ -1343,7 +1343,7 @@ class _BaseTestCaseContext:
         self.test_case = test_case
 
     def _raiseFailure(self, standardMsg):
-        var msg = self.test_case._formatMessage(self.msg, standardMsg)
+        msg = self.test_case._formatMessage(self.msg, standardMsg)
         raise self.test_case.failureException(msg)
 
 
@@ -1365,7 +1365,7 @@ class _AssertRaisesContext(_BaseTestCaseContext):
         If args is not empty, call a callable passing positional and keyword
         arguments.
         """
-        var ok = True
+        ok = True
         if isinstance(self.expected, tuple):
             for t in self.expected:
                 if not (_is_class(t) and issubclass(t, BaseException)):
@@ -1379,12 +1379,12 @@ class _AssertRaisesContext(_BaseTestCaseContext):
             if kwargs:
                 raise TypeError(repr(list(kwargs.keys())[0]) + " is an invalid keyword argument for this function")
             return self
-        var callable_obj = args[0]
-        var rest = list(args[1:])
+        callable_obj = args[0]
+        rest = list(args[1:])
         self.obj_name = getattr(callable_obj, "__name__", None)
         if self.obj_name is None:
             self.obj_name = str(callable_obj)
-        var raised = None
+        raised = None
         try:
             callable_obj(*rest, **kwargs)
         except BaseException as e:
@@ -1400,7 +1400,7 @@ class _AssertRaisesContext(_BaseTestCaseContext):
 
     def __exit__(self, exc_type, exc_value, tb):
         if exc_type is None:
-            var exc_name = getattr(self.expected, "__name__", None)
+            exc_name = getattr(self.expected, "__name__", None)
             if exc_name is None:
                 exc_name = str(self.expected)
             if self.obj_name:
@@ -1414,7 +1414,7 @@ class _AssertRaisesContext(_BaseTestCaseContext):
         self.exception = exc_value
         if self.expected_regex is None:
             return True
-        var expected_regex = self.expected_regex
+        expected_regex = self.expected_regex
         if _re_search(expected_regex, str(exc_value)) is None:
             self._raiseFailure("\"" + _pattern_text(expected_regex) + "\" does not match \"" + str(exc_value) + "\"")
         return True
@@ -1449,16 +1449,16 @@ class _AssertLogsContext(_BaseTestCaseContext):
         self.no_logs = no_logs
 
     def __enter__(self):
-        var logging = self._logging
-        var logger = None
+        logging = self._logging
+        logger = None
         if isinstance(self.logger_name, logging.Logger):
             logger = self.logger_name
         else:
             logger = logging.getLogger(self.logger_name)
         self.logger = logger
-        var formatter = logging.Formatter(self.LOGGING_FORMAT)
-        var watcher = _UtLoggingWatcher([], [])
-        var handler = logging.Handler()
+        formatter = logging.Formatter(self.LOGGING_FORMAT)
+        watcher = _UtLoggingWatcher([], [])
+        handler = logging.Handler()
         def _emit(record):
             watcher.records.append(record)
             watcher.output.append(handler.format(record))
@@ -1505,12 +1505,12 @@ class _SubTestCM:
         self.active = False
 
     def __enter__(self):
-        var case = self.case
+        case = self.case
         if case._outcome is None or not case._outcome.result_supports_subtests:
             return None
         self.active = True
         self.parent = case._subtest
-        var params_map = {}
+        params_map = {}
         if self.parent is not None:
             for k in self.parent.params:
                 params_map[k] = self.parent.params[k]
@@ -1524,10 +1524,10 @@ class _SubTestCM:
     def __exit__(self, exc_type, exc_value, tb):
         if not self.active:
             return False
-        var case = self.case
-        var outcome = case._outcome
-        var sub = case._subtest
-        var suppress = True
+        case = self.case
+        outcome = case._outcome
+        sub = case._subtest
+        suppress = True
         try:
             if exc_type is None:
                 if outcome.success:
@@ -1547,7 +1547,7 @@ class _SubTestCM:
             outcome.success = outcome.success and self.old_success
             if suppress:
                 if not outcome.success:
-                    var result = outcome.result
+                    result = outcome.result
                     if result is not None and result.failfast:
                         raise _ShouldStop()
                 elif outcome.expectedFailure:
@@ -1596,7 +1596,7 @@ class TestCase:
         self._testMethodName = methodName
         self._outcome = None
         self._testMethodDoc = "No test"
-        var cls = _class_of(self)
+        cls = _class_of(self)
         if not hasattr(cls, methodName):
             if methodName != "runTest":
                 # we allow instantiation with no explicit method name
@@ -1639,7 +1639,7 @@ class TestCase:
         If successful, also adds its __exit__ method as a cleanup
         function and returns the result of the __enter__ method.
         """
-        var result = cm.__enter__()
+        result = cm.__enter__()
         self.addCleanup(cm.__exit__, None, None, None)
         return result
 
@@ -1652,7 +1652,7 @@ class TestCase:
     @classmethod
     def enterClassContext(cls, cm):
         """Same as enterContext, but class-wide."""
-        var result = cm.__enter__()
+        result = cm.__enter__()
         cls.addClassCleanup(cm.__exit__, None, None, None)
         return result
 
@@ -1687,7 +1687,7 @@ class TestCase:
         The default implementation of this method returns the first line of
         the specified test method's docstring.
         """
-        var doc = self._testMethodDoc
+        doc = self._testMethodDoc
         if not doc or not isinstance(doc, str):
             return None
         return doc.strip().split("\n")[0].strip()
@@ -1719,14 +1719,14 @@ class TestCase:
         return _SubTestCM(self, msg, params)
 
     def _addExpectedFailure(self, result, exc_info):
-        var addExpectedFailure = getattr(result, "addExpectedFailure", None)
+        addExpectedFailure = getattr(result, "addExpectedFailure", None)
         if addExpectedFailure is not None:
             addExpectedFailure(self, exc_info)
         else:
             result.addSuccess(self)
 
     def _addUnexpectedSuccess(self, result):
-        var addUnexpectedSuccess = getattr(result, "addUnexpectedSuccess", None)
+        addUnexpectedSuccess = getattr(result, "addUnexpectedSuccess", None)
         if addUnexpectedSuccess is not None:
             addUnexpectedSuccess(self)
         else:
@@ -1749,27 +1749,27 @@ class TestCase:
         function(*args, **kwargs)
 
     def run(self, result=None):
-        var stopTestRun = None
+        stopTestRun = None
         if result is None:
             result = self.defaultTestResult()
-            var startTestRun = getattr(result, "startTestRun", None)
+            startTestRun = getattr(result, "startTestRun", None)
             stopTestRun = getattr(result, "stopTestRun", None)
             if startTestRun is not None:
                 startTestRun()
         result.startTest(self)
-        var start_time = perf_counter()
+        start_time = perf_counter()
         try:
-            var cls = _class_of(self)
-            var classMethod = getattr(cls, self._testMethodName, None)
-            var testMethod = getattr(self, self._testMethodName)
+            cls = _class_of(self)
+            classMethod = getattr(cls, self._testMethodName, None)
+            testMethod = getattr(self, self._testMethodName)
             if getattr(cls, "__unittest_skip__", False) or getattr(classMethod, "__unittest_skip__", False):
                 # If the class or method was skipped.
-                var skip_why = getattr(cls, "__unittest_skip_why__", "") or getattr(classMethod, "__unittest_skip_why__", "")
+                skip_why = getattr(cls, "__unittest_skip_why__", "") or getattr(classMethod, "__unittest_skip_why__", "")
                 _addSkip(result, self, skip_why)
                 return result
-            var expecting_failure = getattr(cls, "__unittest_expecting_failure__", False) or getattr(classMethod, "__unittest_expecting_failure__", False)
-            var outcome = _Outcome(result)
-            var me = self
+            expecting_failure = getattr(cls, "__unittest_expecting_failure__", False) or getattr(classMethod, "__unittest_expecting_failure__", False)
+            outcome = _Outcome(result)
+            me = self
             try:
                 self._outcome = outcome
                 outcome.run_part(self, lambda: me._callSetUp())
@@ -1801,10 +1801,10 @@ class TestCase:
     def doCleanups(self):
         """Execute all cleanup functions. Normally called for you after
         tearDown."""
-        var outcome = self._outcome or _Outcome()
-        var me = self
+        outcome = self._outcome or _Outcome()
+        me = self
         while self._cleanups:
-            var entry = self._cleanups.pop()
+            entry = self._cleanups.pop()
             outcome.run_part(self, lambda: me._callCleanup(entry[0], *entry[1], **entry[2]))
         # return this for backwards compatibility
         # even though we no longer use it internally
@@ -1816,7 +1816,7 @@ class TestCase:
         tearDownClass."""
         cls.tearDown_exceptions = []
         while cls._class_cleanups:
-            var entry = cls._class_cleanups.pop()
+            entry = cls._class_cleanups.pop()
             try:
                 entry[0](*entry[1], **entry[2])
             except Exception as e:
@@ -1827,17 +1827,17 @@ class TestCase:
 
     def debug(self):
         """Run the test without collecting errors in a TestResult"""
-        var cls = _class_of(self)
-        var classMethod = getattr(cls, self._testMethodName, None)
+        cls = _class_of(self)
+        classMethod = getattr(cls, self._testMethodName, None)
         if getattr(cls, "__unittest_skip__", False) or getattr(classMethod, "__unittest_skip__", False):
             # If the class or method was skipped.
-            var skip_why = getattr(cls, "__unittest_skip_why__", "") or getattr(classMethod, "__unittest_skip_why__", "")
+            skip_why = getattr(cls, "__unittest_skip_why__", "") or getattr(classMethod, "__unittest_skip_why__", "")
             raise SkipTest(skip_why)
         self._callSetUp()
         self._callTestMethod(getattr(self, self._testMethodName))
         self._callTearDown()
         while self._cleanups:
-            var entry = self._cleanups.pop()
+            entry = self._cleanups.pop()
             self._callCleanup(entry[0], *entry[1], **entry[2])
 
     def skipTest(self, reason):
@@ -1899,7 +1899,7 @@ class TestCase:
                the_exception = cm.exception
                self.assertEqual(the_exception.error_code, 3)
         """
-        var context = _AssertRaisesContext(expected_exception, self)
+        context = _AssertRaisesContext(expected_exception, self)
         return context.handle("assertRaises", args, kwargs)
 
     def assertRaisesRegex(self, expected_exception, expected_regex, *args, **kwargs):
@@ -1914,7 +1914,7 @@ class TestCase:
             msg: Optional message used in case of failure. Can only be used
                     when assertRaisesRegex is used as a context manager.
         """
-        var context = _AssertRaisesContext(expected_exception, self, expected_regex)
+        context = _AssertRaisesContext(expected_exception, self, expected_regex)
         return context.handle("assertRaisesRegex", args, kwargs)
 
     def assertLogs(self, logger=None, level=None):
@@ -1942,9 +1942,9 @@ class TestCase:
         raise a failure exception if first != second with a useful human
         readable error message for those types.
         """
-        var k1 = _kind_of(first)
+        k1 = _kind_of(first)
         if k1 == _kind_of(second) and _same_class(first, second):
-            var asserter = self._type_equality_funcs.get(k1)
+            asserter = self._type_equality_funcs.get(k1)
             if asserter is not None:
                 if isinstance(asserter, str):
                     asserter = getattr(self, asserter)
@@ -1954,8 +1954,8 @@ class TestCase:
     def _baseAssertEqual(self, first, second, msg=None):
         """The default assertEqual implementation, not type specific."""
         if not first == second:
-            var reps = _common_shorten_repr(first, second)
-            var standardMsg = reps[0] + " != " + reps[1]
+            reps = _common_shorten_repr(first, second)
+            standardMsg = reps[0] + " != " + reps[1]
             msg = self._formatMessage(msg, standardMsg)
             raise self.failureException(msg)
 
@@ -1963,7 +1963,7 @@ class TestCase:
         """Fail if the two objects are unequal as determined by the '=='
            operator.
         """
-        var assertion_func = self._getAssertEqualityFunc(first, second)
+        assertion_func = self._getAssertEqualityFunc(first, second)
         assertion_func(first, second, msg)
 
     def assertNotEqual(self, first, second, msg=None):
@@ -1986,8 +1986,8 @@ class TestCase:
             return
         if delta is not None and places is not None:
             raise TypeError("specify delta or places not both")
-        var diff = abs(first - second)
-        var standardMsg = ""
+        diff = abs(first - second)
+        standardMsg = ""
         if delta is not None:
             if diff <= delta:
                 return
@@ -2009,8 +2009,8 @@ class TestCase:
         """
         if delta is not None and places is not None:
             raise TypeError("specify delta or places not both")
-        var diff = abs(first - second)
-        var standardMsg = ""
+        diff = abs(first - second)
+        standardMsg = ""
         if delta is not None:
             if not (first == second) and diff > delta:
                 return
@@ -2030,16 +2030,16 @@ class TestCase:
         For the purposes of this function, a valid ordered sequence type is one
         which can be indexed, has a length, and has an equality operator.
         """
-        var seq_type_name = "sequence"
+        seq_type_name = "sequence"
         if seq_type is not None:
             seq_type_name = _kind_of_type(seq_type)
             if not isinstance(seq1, seq_type):
                 raise self.failureException("First sequence is not a " + seq_type_name + ": " + safe_repr(seq1))
             if not isinstance(seq2, seq_type):
                 raise self.failureException("Second sequence is not a " + seq_type_name + ": " + safe_repr(seq2))
-        var differing = None
-        var len1 = 0
-        var len2 = 0
+        differing = None
+        len1 = 0
+        len2 = 0
         try:
             len1 = len(seq1)
         except Exception:
@@ -2052,16 +2052,16 @@ class TestCase:
         if differing is None:
             if seq1 == seq2:
                 return
-            var reps = _common_shorten_repr(seq1, seq2)
+            reps = _common_shorten_repr(seq1, seq2)
             differing = seq_type_name.capitalize() + "s differ: " + reps[0] + " != " + reps[1] + "\n"
-            var found = False
-            var i = 0
-            var n = min(len1, len2)
+            found = False
+            i = 0
+            n = min(len1, len2)
             while i < n:
-                var item1 = seq1[i]
-                var item2 = seq2[i]
+                item1 = seq1[i]
+                item2 = seq2[i]
                 if item1 != item2:
-                    var r2 = _common_shorten_repr(item1, item2)
+                    r2 = _common_shorten_repr(item1, item2)
                     differing = differing + "\nFirst differing element " + str(i) + ":\n" + r2[0] + "\n" + r2[1] + "\n"
                     found = True
                     break
@@ -2076,14 +2076,14 @@ class TestCase:
             elif len1 < len2:
                 differing = differing + "\nSecond " + seq_type_name + " contains " + str(len2 - len1) + " additional elements.\n"
                 differing = differing + "First extra element " + str(len1) + ":\n" + safe_repr(seq2[len1]) + "\n"
-        var standardMsg = differing
-        var diffMsg = "\n" + "\n".join(_ndiff(_splitlines(_pformat(seq1)), _splitlines(_pformat(seq2))))
+        standardMsg = differing
+        diffMsg = "\n" + "\n".join(_ndiff(_splitlines(_pformat(seq1)), _splitlines(_pformat(seq2))))
         standardMsg = self._truncateMessage(standardMsg, diffMsg)
         msg = self._formatMessage(msg, standardMsg)
         self.fail(msg)
 
     def _truncateMessage(self, message, diff):
-        var max_diff = self.maxDiff
+        max_diff = self.maxDiff
         if max_diff is None or len(diff) <= max_diff:
             return message + diff
         return message + (DIFF_OMITTED % len(diff))
@@ -2098,8 +2098,8 @@ class TestCase:
 
     def assertSetEqual(self, set1, set2, msg=None):
         """A set-specific equality assertion."""
-        var difference1 = None
-        var difference2 = None
+        difference1 = None
+        difference2 = None
         try:
             difference1 = set1.difference(set2)
         except TypeError as e:
@@ -2114,7 +2114,7 @@ class TestCase:
             self.fail("second argument does not support set difference: " + str(e4))
         if not (difference1 or difference2):
             return
-        var lines = []
+        lines = []
         if difference1:
             lines.append("Items in the first set but not the second:")
             for item in difference1:
@@ -2123,40 +2123,40 @@ class TestCase:
             lines.append("Items in the second set but not the first:")
             for item2 in difference2:
                 lines.append(_py_repr(item2))
-        var standardMsg = "\n".join(lines)
+        standardMsg = "\n".join(lines)
         self.fail(self._formatMessage(msg, standardMsg))
 
     def assertIn(self, member, container, msg=None):
         """Just like self.assertTrue(a in b), but with a nicer default message."""
         if member not in container:
-            var standardMsg = safe_repr(member) + " not found in " + safe_repr(container)
+            standardMsg = safe_repr(member) + " not found in " + safe_repr(container)
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertNotIn(self, member, container, msg=None):
         """Just like self.assertTrue(a not in b), but with a nicer default message."""
         if member in container:
-            var standardMsg = safe_repr(member) + " unexpectedly found in " + safe_repr(container)
+            standardMsg = safe_repr(member) + " unexpectedly found in " + safe_repr(container)
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertIs(self, expr1, expr2, msg=None):
         """Just like self.assertTrue(a is b), but with a nicer default message."""
         if not _same(expr1, expr2) and not (expr1 is None and expr2 is None):
-            var standardMsg = safe_repr(expr1) + " is not " + safe_repr(expr2)
+            standardMsg = safe_repr(expr1) + " is not " + safe_repr(expr2)
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertIsNot(self, expr1, expr2, msg=None):
         """Just like self.assertTrue(a is not b), but with a nicer default message."""
         if _same(expr1, expr2) or (expr1 is None and expr2 is None):
-            var standardMsg = "unexpectedly identical: " + safe_repr(expr1)
+            standardMsg = "unexpectedly identical: " + safe_repr(expr1)
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertDictEqual(self, d1, d2, msg=None):
         self.assertIsInstance(d1, dict, "First argument is not a dictionary")
         self.assertIsInstance(d2, dict, "Second argument is not a dictionary")
         if d1 != d2:
-            var reps = _common_shorten_repr(d1, d2)
-            var standardMsg = reps[0] + " != " + reps[1]
-            var diff = "\n" + "\n".join(_ndiff(_splitlines(_pformat(d1)), _splitlines(_pformat(d2))))
+            reps = _common_shorten_repr(d1, d2)
+            standardMsg = reps[0] + " != " + reps[1]
+            diff = "\n" + "\n".join(_ndiff(_splitlines(_pformat(d1)), _splitlines(_pformat(d2))))
             standardMsg = self._truncateMessage(standardMsg, diff)
             self.fail(self._formatMessage(msg, standardMsg))
 
@@ -2171,13 +2171,13 @@ class TestCase:
             - [0, 1, 1] and [1, 0, 1] compare equal.
             - [0, 0, 1] and [0, 1] compare unequal.
         """
-        var differences = _count_diff_all_purpose(list(first), list(second))
+        differences = _count_diff_all_purpose(list(first), list(second))
         if differences:
-            var standardMsg = "Element counts were not equal:\n"
-            var lines = []
+            standardMsg = "Element counts were not equal:\n"
+            lines = []
             for d in differences:
                 lines.append("First has " + str(d[0]) + ", Second has " + str(d[1]) + ":  " + _py_repr(d[2]))
-            var diffMsg = "\n".join(lines)
+            diffMsg = "\n".join(lines)
             standardMsg = self._truncateMessage(standardMsg, diffMsg)
             msg = self._formatMessage(msg, standardMsg)
             self.fail(msg)
@@ -2194,8 +2194,8 @@ class TestCase:
             # This allows the final ndiff to show the \n difference. The
             # exception here is if the string is empty, in which case no
             # \n should be added
-            var first_presplit = first
-            var second_presplit = second
+            first_presplit = first
+            second_presplit = second
             if first and second:
                 if first[-1] != "\n" or second[-1] != "\n":
                     first_presplit = first_presplit + "\n"
@@ -2204,76 +2204,76 @@ class TestCase:
                 second_presplit = second_presplit + "\n"
             elif first and first[-1] != "\n":
                 first_presplit = first_presplit + "\n"
-            var firstlines = _splitlines(first_presplit, True)
-            var secondlines = _splitlines(second_presplit, True)
+            firstlines = _splitlines(first_presplit, True)
+            secondlines = _splitlines(second_presplit, True)
             # Generate the message and diff, then raise the exception
-            var reps = _common_shorten_repr(first, second)
-            var standardMsg = reps[0] + " != " + reps[1]
-            var diff = "\n" + "".join(_ndiff(firstlines, secondlines))
+            reps = _common_shorten_repr(first, second)
+            standardMsg = reps[0] + " != " + reps[1]
+            diff = "\n" + "".join(_ndiff(firstlines, secondlines))
             standardMsg = self._truncateMessage(standardMsg, diff)
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertLess(self, a, b, msg=None):
         """Just like self.assertTrue(a < b), but with a nicer default message."""
         if not a < b:
-            var standardMsg = safe_repr(a) + " not less than " + safe_repr(b)
+            standardMsg = safe_repr(a) + " not less than " + safe_repr(b)
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertLessEqual(self, a, b, msg=None):
         """Just like self.assertTrue(a <= b), but with a nicer default message."""
         if not a <= b:
-            var standardMsg = safe_repr(a) + " not less than or equal to " + safe_repr(b)
+            standardMsg = safe_repr(a) + " not less than or equal to " + safe_repr(b)
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertGreater(self, a, b, msg=None):
         """Just like self.assertTrue(a > b), but with a nicer default message."""
         if not a > b:
-            var standardMsg = safe_repr(a) + " not greater than " + safe_repr(b)
+            standardMsg = safe_repr(a) + " not greater than " + safe_repr(b)
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertGreaterEqual(self, a, b, msg=None):
         """Just like self.assertTrue(a >= b), but with a nicer default message."""
         if not a >= b:
-            var standardMsg = safe_repr(a) + " not greater than or equal to " + safe_repr(b)
+            standardMsg = safe_repr(a) + " not greater than or equal to " + safe_repr(b)
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertIsNone(self, obj, msg=None):
         """Same as self.assertTrue(obj is None), with a nicer default message."""
         if obj is not None:
-            var standardMsg = safe_repr(obj) + " is not None"
+            standardMsg = safe_repr(obj) + " is not None"
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertIsNotNone(self, obj, msg=None):
         """Included for symmetry with assertIsNone."""
         if obj is None:
-            var standardMsg = "unexpectedly None"
+            standardMsg = "unexpectedly None"
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertIsInstance(self, obj, cls, msg=None):
         """Same as self.assertTrue(isinstance(obj, cls)), with a nicer
         default message."""
         if not isinstance(obj, cls):
-            var standardMsg = safe_repr(obj) + " is not an instance of " + _type_repr(cls)
+            standardMsg = safe_repr(obj) + " is not an instance of " + _type_repr(cls)
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertNotIsInstance(self, obj, cls, msg=None):
         """Included for symmetry with assertIsInstance."""
         if isinstance(obj, cls):
-            var standardMsg = safe_repr(obj) + " is an instance of " + _type_repr(cls)
+            standardMsg = safe_repr(obj) + " is an instance of " + _type_repr(cls)
             self.fail(self._formatMessage(msg, standardMsg))
 
     def assertRegex(self, text, expected_regex, msg=None):
         """Fail the test unless the text matches the regular expression."""
         if _re_search(expected_regex, text) is None:
-            var standardMsg = "Regex didn't match: " + repr(_pattern_text(expected_regex)) + " not found in " + repr(text)
+            standardMsg = "Regex didn't match: " + repr(_pattern_text(expected_regex)) + " not found in " + repr(text)
             msg = self._formatMessage(msg, standardMsg)
             raise self.failureException(msg)
 
     def assertNotRegex(self, text, unexpected_regex, msg=None):
         """Fail the test if the text matches the regular expression."""
-        var m = _re_search(unexpected_regex, text)
+        m = _re_search(unexpected_regex, text)
         if m is not None:
-            var standardMsg = "Regex matched: " + repr(m) + " matches " + repr(_pattern_text(unexpected_regex)) + " in " + repr(text)
+            standardMsg = "Regex matched: " + repr(m) + " matches " + repr(_pattern_text(unexpected_regex)) + " in " + repr(text)
             msg = self._formatMessage(msg, standardMsg)
             raise self.failureException(msg)
 
@@ -2284,12 +2284,12 @@ def _type_repr(cls):
         if len(cls) == 1:
             return "(" + _type_repr(cls[0]) + ",)"
         return "(" + ", ".join([_type_repr(c) for c in cls]) + ")"
-    var name = getattr(cls, "__name__", None)
+    name = getattr(cls, "__name__", None)
     if name is None:
         return repr(cls)
     if name in ["int", "str", "float", "bool", "list", "tuple", "dict", "set", "frozenset", "bytes", "bytearray", "complex", "object", "type", "map"]:
         return "<class '" + ("dict" if name == "map" else name) + "'>"
-    var mod = getattr(cls, "__module__", None)
+    mod = getattr(cls, "__module__", None)
     if not mod or not isinstance(mod, str):
         mod = "__main__"
     if mod == "builtins" or (mod == "__main__" and _is_builtin_exc_name(name)):
@@ -2314,28 +2314,28 @@ def _is_builtin_exc_name(name):
 def _count_diff_all_purpose(actual, expected):
     "Returns list of (cnt_act, cnt_exp, elem) triples where the counts differ"
     # elements need not be hashable
-    var s = list(actual)
-    var t = list(expected)
-    var m = len(s)
-    var n = len(t)
-    var used_s = [False] * m
-    var used_t = [False] * n
-    var result = []
-    var i = 0
+    s = list(actual)
+    t = list(expected)
+    m = len(s)
+    n = len(t)
+    used_s = [False] * m
+    used_t = [False] * n
+    result = []
+    i = 0
     while i < m:
         if used_s[i]:
             i = i + 1
             continue
-        var elem = s[i]
-        var cnt_s = 0
-        var cnt_t = 0
-        var j = i
+        elem = s[i]
+        cnt_s = 0
+        cnt_t = 0
+        j = i
         while j < m:
             if not used_s[j] and s[j] == elem:
                 cnt_s = cnt_s + 1
                 used_s[j] = True
             j = j + 1
-        var k = 0
+        k = 0
         while k < n:
             if not used_t[k] and t[k] == elem:
                 cnt_t = cnt_t + 1
@@ -2349,9 +2349,9 @@ def _count_diff_all_purpose(actual, expected):
         if used_t[i]:
             i = i + 1
             continue
-        var elem2 = t[i]
-        var cnt = 0
-        var j2 = i
+        elem2 = t[i]
+        cnt = 0
+        j2 = i
         while j2 < n:
             if not used_t[j2] and t[j2] == elem2:
                 cnt = cnt + 1
@@ -2412,7 +2412,7 @@ class FunctionTestCase(TestCase):
     def shortDescription(self):
         if self._description is not None:
             return self._description
-        var doc = getattr(self._testFunc, "__doc__", None)
+        doc = getattr(self._testFunc, "__doc__", None)
         if doc and isinstance(doc, str):
             return doc.split("\n")[0].strip()
         return None
@@ -2430,11 +2430,11 @@ class _SubTest(TestCase):
         raise NotImplementedError("subtests cannot be run directly")
 
     def _subDescription(self):
-        var parts = []
+        parts = []
         if not _same(self._message, _subtest_msg_sentinel):
             parts.append("[" + str(self._message) + "]")
         if self.params:
-            var descs = []
+            descs = []
             for k in self.params:
                 descs.append(str(k) + "=" + _py_repr(self.params[k]))
             parts.append("(" + ", ".join(descs) + ")")
@@ -2477,7 +2477,7 @@ class BaseTestSuite:
         return iter(self._tests)
 
     def countTestCases(self):
-        var cases = self._removed_tests
+        cases = self._removed_tests
         for test in self:
             if test:
                 cases = cases + test.countTestCases()
@@ -2498,7 +2498,7 @@ class BaseTestSuite:
             self.addTest(test)
 
     def run(self, result):
-        var index = 0
+        index = 0
         for test in list(self._tests):
             if result.shouldStop:
                 break
@@ -2509,7 +2509,7 @@ class BaseTestSuite:
     def _removeTestAtIndex(self, index):
         """Stop holding a reference to the TestCase at index."""
         try:
-            var test = self._tests[index]
+            test = self._tests[index]
             if hasattr(test, "countTestCases"):
                 self._removed_tests = self._removed_tests + test.countTestCases()
             self._tests[index] = None
@@ -2579,7 +2579,7 @@ class TestSuite(BaseTestSuite):
     subclassing, do not forget to call the base class constructor.
     """
     def run(self, result, debug=False):
-        var topLevel = False
+        topLevel = False
         if not getattr(result, "_testRunEntered", False):
             result._testRunEntered = True
             topLevel = True
@@ -2605,27 +2605,27 @@ class TestSuite(BaseTestSuite):
 
     def debug(self):
         """Run the tests without collecting errors in a TestResult"""
-        var debug = _DebugResult()
+        debug = _DebugResult()
         self.run(debug, True)
 
     def _handleClassSetUp(self, test, result):
-        var previousClass = getattr(result, "_previousTestClass", None)
-        var currentClass = _class_of(test)
+        previousClass = getattr(result, "_previousTestClass", None)
+        currentClass = _class_of(test)
         if previousClass is not None and _same(currentClass, previousClass):
             return
         if result._moduleSetUpFailed:
             return
         if getattr(currentClass, "__unittest_skip__", False):
             return
-        var failed = False
+        failed = False
         try:
             currentClass._classSetupFailed = False
         except Exception:
             pass
-        var setUpClass = getattr(currentClass, "setUpClass", None)
-        var doClassCleanups = getattr(currentClass, "doClassCleanups", None)
+        setUpClass = getattr(currentClass, "setUpClass", None)
+        doClassCleanups = getattr(currentClass, "doClassCleanups", None)
         if setUpClass is not None:
-            var className = strclass(currentClass)
+            className = strclass(currentClass)
             try:
                 setUpClass()
             except Exception as e:
@@ -2643,12 +2643,12 @@ class TestSuite(BaseTestSuite):
                     self._createClassOrModuleLevelException(result, exc_info[1], "setUpClass", className, exc_info)
 
     def _createClassOrModuleLevelException(self, result, exc, method_name, parent, info=None):
-        var errorName = method_name + " (" + parent + ")"
+        errorName = method_name + " (" + parent + ")"
         self._addClassOrModuleLevelException(result, exc, errorName, info)
 
     def _addClassOrModuleLevelException(self, result, exception, errorName, info=None):
-        var error = _ErrorHolder(errorName)
-        var addSkip = getattr(result, "addSkip", None)
+        error = _ErrorHolder(errorName)
+        addSkip = getattr(result, "addSkip", None)
         if addSkip is not None and isinstance(exception, SkipTest):
             addSkip(error, str(exception))
         else:
@@ -2658,7 +2658,7 @@ class TestSuite(BaseTestSuite):
                 result.addError(error, info)
 
     def _tearDownPreviousClass(self, test, result):
-        var previousClass = getattr(result, "_previousTestClass", None)
+        previousClass = getattr(result, "_previousTestClass", None)
         if previousClass is None:
             return
         if test is not None and _same(_class_of(test), previousClass):
@@ -2669,11 +2669,11 @@ class TestSuite(BaseTestSuite):
             return
         if getattr(previousClass, "__unittest_skip__", False):
             return
-        var tearDownClass = getattr(previousClass, "tearDownClass", None)
-        var doClassCleanups = getattr(previousClass, "doClassCleanups", None)
+        tearDownClass = getattr(previousClass, "tearDownClass", None)
+        doClassCleanups = getattr(previousClass, "doClassCleanups", None)
         if tearDownClass is None and doClassCleanups is None:
             return
-        var className = strclass(previousClass)
+        className = strclass(previousClass)
         if tearDownClass is not None:
             try:
                 tearDownClass()
@@ -2707,7 +2707,7 @@ class _DebugResult:
 def _module_items(module):
     # [name, value] pairs of a module: a globals dict, a module namespace,
     # or any object with attributes.
-    var out = []
+    out = []
     if isinstance(module, dict):
         for k in module:
             out.append([k, module[k]])
@@ -2744,29 +2744,29 @@ class TestLoader:
         """Return a suite of all test cases contained in testCaseClass"""
         if issubclass(testCaseClass, TestSuite):
             raise TypeError("Test cases should not be derived from TestSuite. Maybe you meant to derive from TestCase?")
-        var testCaseNames = []
+        testCaseNames = []
         if not (_same(testCaseClass, TestCase) or _same(testCaseClass, FunctionTestCase)):
             testCaseNames = self.getTestCaseNames(testCaseClass)
             if not testCaseNames and hasattr(testCaseClass, "runTest"):
                 testCaseNames = ["runTest"]
-        var tests = []
+        tests = []
         for name in testCaseNames:
             tests.append(testCaseClass(name))
         return self.suiteClass(tests)
 
     def loadTestsFromModule(self, module, pattern=None):
         """Return a suite of all test cases contained in the given module"""
-        var tests = []
+        tests = []
         for item in _module_items(module):
-            var obj = item[1]
+            obj = item[1]
             if _is_class(obj) and issubclass(obj, TestCase) and not (_same(obj, TestCase) or _same(obj, FunctionTestCase) or _same(obj, _SubTest)):
                 tests.append(self.loadTestsFromTestCase(obj))
-        var load_tests = None
+        load_tests = None
         if isinstance(module, dict):
             load_tests = module.get("load_tests")
         else:
             load_tests = getattr(module, "load_tests", None)
-        var suite = self.suiteClass(tests)
+        suite = self.suiteClass(tests)
         if load_tests is not None and callable(load_tests):
             return load_tests(self, suite, pattern)
         return suite
@@ -2783,9 +2783,9 @@ class TestLoader:
         """
         if module is None:
             module = _ny_main_globals()
-        var parts = name.split(".")
-        var parent = None
-        var obj = module
+        parts = name.split(".")
+        parent = None
+        obj = module
         for part in parts:
             parent = obj
             try:
@@ -2797,13 +2797,13 @@ class TestLoader:
         if isinstance(obj, TestSuite):
             return obj
         if parent is not None and _is_class(parent) and issubclass(parent, TestCase):
-            var mname = parts[-1]
-            var inst = parent(mname)
+            mname = parts[-1]
+            inst = parent(mname)
             return self.suiteClass([inst])
         if isinstance(obj, TestCase):
             return obj
         if callable(obj):
-            var test = obj()
+            test = obj()
             if isinstance(test, TestSuite) or isinstance(test, TestCase):
                 return test
             raise TypeError("calling " + repr(obj) + " returned " + repr(test) + ", not a test")
@@ -2813,7 +2813,7 @@ class TestLoader:
         """Return a suite of all test cases found using the given sequence
         of string specifiers. See 'loadTestsFromName()'.
         """
-        var suites = []
+        suites = []
         for name in names:
             suites.append(self.loadTestsFromName(name, module))
         return self.suiteClass(suites)
@@ -2821,19 +2821,19 @@ class TestLoader:
     def getTestCaseNames(self, testCaseClass):
         """Return a sorted sequence of method names found within testCaseClass
         """
-        var prefix = self.testMethodPrefix
-        var patterns = self.testNamePatterns
-        var names = []
+        prefix = self.testMethodPrefix
+        patterns = self.testNamePatterns
+        names = []
         for attrname in dir(testCaseClass):
             if not attrname.startswith(prefix):
                 continue
-            var testFunc = getattr(testCaseClass, attrname, None)
+            testFunc = getattr(testCaseClass, attrname, None)
             if not callable(testFunc):
                 continue
             if patterns is not None:
-                var fullName = strclass(testCaseClass) + "." + attrname
+                fullName = strclass(testCaseClass) + "." + attrname
                 import fnmatch
-                var hit = False
+                hit = False
                 for p in patterns:
                     if fnmatch.fnmatchcase(fullName, p):
                         hit = True
@@ -2843,18 +2843,18 @@ class TestLoader:
             if attrname not in names:
                 names.append(attrname)
         if self.sortTestMethodsUsing:
-            var cmp = self.sortTestMethodsUsing
+            cmp = self.sortTestMethodsUsing
             names = _sort_cmp(names, cmp)
         return names
 
 
 def _sort_cmp(items, cmp):
     # sort with a three-way comparison function (functools.cmp_to_key)
-    var out = list(items)
-    var i = 1
+    out = list(items)
+    i = 1
     while i < len(out):
-        var x = out[i]
-        var j = i - 1
+        x = out[i]
+        j = i - 1
         while j >= 0 and cmp(out[j], x) > 0:
             out[j + 1] = out[j]
             j = j - 1
@@ -2867,7 +2867,7 @@ defaultTestLoader = TestLoader()
 
 
 def getTestCaseNames(testCaseClass, prefix, sortUsing=three_way_cmp, testNamePatterns=None):
-    var loader = TestLoader()
+    loader = TestLoader()
     loader.testMethodPrefix = prefix
     loader.sortTestMethodsUsing = sortUsing
     loader.testNamePatterns = testNamePatterns
@@ -2875,7 +2875,7 @@ def getTestCaseNames(testCaseClass, prefix, sortUsing=three_way_cmp, testNamePat
 
 
 def makeSuite(testCaseClass, prefix="test", sortUsing=three_way_cmp, suiteClass=TestSuite):
-    var loader = TestLoader()
+    loader = TestLoader()
     loader.testMethodPrefix = prefix
     loader.sortTestMethodsUsing = sortUsing
     loader.suiteClass = suiteClass
@@ -2883,7 +2883,7 @@ def makeSuite(testCaseClass, prefix="test", sortUsing=three_way_cmp, suiteClass=
 
 
 def findTestCases(module, prefix="test", sortUsing=three_way_cmp, suiteClass=TestSuite):
-    var loader = TestLoader()
+    loader = TestLoader()
     loader.testMethodPrefix = prefix
     loader.sortTestMethodsUsing = sortUsing
     loader.suiteClass = suiteClass
@@ -2903,7 +2903,7 @@ def addModuleCleanup(function, *args, **kwargs):
 
 def enterModuleContext(cm):
     """Same as enterContext, but module-wide."""
-    var result = cm.__enter__()
+    result = cm.__enter__()
     addModuleCleanup(cm.__exit__, None, None, None)
     return result
 
@@ -2911,9 +2911,9 @@ def enterModuleContext(cm):
 def doModuleCleanups():
     """Execute all module cleanup functions. Normally called for you after
     tearDownModule."""
-    var exceptions = []
+    exceptions = []
     while _module_cleanups:
-        var entry = _module_cleanups.pop()
+        entry = _module_cleanups.pop()
         try:
             entry[0](*entry[1], **entry[2])
         except Exception as exc:
@@ -2993,12 +2993,12 @@ class TestProgram:
         raise SystemExit(2)
 
     def parseArgs(self, argv):
-        var names = []
-        var patterns = []
-        var args = list(argv[1:])
-        var i = 0
+        names = []
+        patterns = []
+        args = list(argv[1:])
+        i = 0
         while i < len(args):
-            var a = args[i]
+            a = args[i]
             if a in ["-h", "--help"]:
                 self.usageExit()
             elif a in ["-v", "--verbose"]:
@@ -3054,7 +3054,7 @@ class TestProgram:
     def runTests(self):
         if self.catchbreak:
             installHandler()
-        var testRunner = self.testRunner
+        testRunner = self.testRunner
         if testRunner is None:
             testRunner = TextTestRunner
         if _is_class(testRunner):
@@ -3064,12 +3064,12 @@ class TestProgram:
                 testRunner = testRunner()
         # The __main__ module's fixtures run inside the run, around its tests,
         # as TestSuite runs them in CPython (before the summary is printed).
-        var setUpModule = self._module_hook("setUpModule")
-        var tearDownModule = self._module_hook("tearDownModule")
-        var tests = self.test
-        var holder = TestSuite([])
+        setUpModule = self._module_hook("setUpModule")
+        tearDownModule = self._module_hook("tearDownModule")
+        tests = self.test
+        holder = TestSuite([])
         def _with_module_fixtures(result):
-            var failed = False
+            failed = False
             if setUpModule is not None and callable(setUpModule):
                 try:
                     setUpModule()
@@ -3113,14 +3113,14 @@ def _ny_unittest_cli(argv):
     # import: their TestCase is that module's, so its loader and runner are
     # used (CPython's unittest/__main__.py does the same)
     import unittest as _ut
-    var verbosity = 1
-    var failfast = False
-    var names = []
-    var patterns = []
-    var args = list(argv[1:])
-    var i = 0
+    verbosity = 1
+    failfast = False
+    names = []
+    patterns = []
+    args = list(argv[1:])
+    i = 0
     while i < len(args):
-        var a = args[i]
+        a = args[i]
         if a in ["-v", "--verbose"]:
             verbosity = 2
         elif a in ["-q", "--quiet"]:
@@ -3144,44 +3144,44 @@ def _ny_unittest_cli(argv):
         else:
             names.append(a)
         i = i + 1
-    var cwd = os.getcwd()
+    cwd = os.getcwd()
     if cwd not in sys.path:
         sys.path.insert(0, cwd)
     if len(names) == 0 or names[0] == "discover":
         names = []
         for fn in sorted(os.listdir(cwd)):
             if fn.startswith("test") and (fn.endswith(".py") or fn.endswith(".ny")):
-                var stem = fn[0:len(fn) - 3]
+                stem = fn[0:len(fn) - 3]
                 if stem not in names:
                     names.append(stem)
-    var loader = _ut.TestLoader()
+    loader = _ut.TestLoader()
     if len(patterns) > 0:
         loader.testNamePatterns = [("*" + p + "*") if "*" not in p else p for p in patterns]
-    var suite = _ut.TestSuite([])
+    suite = _ut.TestSuite([])
     for name in names:
-        var nm = name
+        nm = name
         if nm.endswith(".py") or nm.endswith(".ny"):
-            var d = os.path.dirname(nm)
+            d = os.path.dirname(nm)
             if d != "" and os.path.abspath(d) not in sys.path:
                 sys.path.insert(0, os.path.abspath(d))
             nm = os.path.basename(nm)[0:len(os.path.basename(nm)) - 3]
-        var parts = nm.split(".")
-        var mod = None
-        var k = len(parts)
+        parts = nm.split(".")
+        mod = None
+        k = len(parts)
         while k > 0 and mod is None:
             try:
                 mod = importlib.import_module(".".join(parts[0:k]))
             except ImportError:
                 # a test_x.py: Nython imports .ny files by name, so a .py
                 # module is loaded from its path
-                var py = None
+                py = None
                 for d in sys.path:
-                    var cand = os.path.join(d if d != "" else cwd, parts[0] + ".py")
+                    cand = os.path.join(d if d != "" else cwd, parts[0] + ".py")
                     if k == 1 and py is None and os.path.isfile(cand):
                         py = cand
                 if py is not None:
                     import importlib.util as _ilu
-                    var spec = _ilu.spec_from_file_location(parts[0], py)
+                    spec = _ilu.spec_from_file_location(parts[0], py)
                     mod = _ilu.module_from_spec(spec)
                     sys.modules[parts[0]] = mod
                     spec.loader.exec_module(mod)
@@ -3189,12 +3189,12 @@ def _ny_unittest_cli(argv):
                     raise
                 else:
                     k = k - 1
-        var rest = ".".join(parts[k:])
+        rest = ".".join(parts[k:])
         if rest == "":
             suite.addTest(loader.loadTestsFromModule(mod))
         else:
             suite.addTest(loader.loadTestsFromName(rest, mod))
-    var result = _ut.TextTestRunner(None, True, verbosity, failfast).run(suite)
+    result = _ut.TextTestRunner(None, True, verbosity, failfast).run(suite)
     if result.testsRun == 0 and len(result.skipped) == 0:
         raise SystemExit(_NO_TESTS_EXITCODE)
     raise SystemExit(0 if result.wasSuccessful() else 1)

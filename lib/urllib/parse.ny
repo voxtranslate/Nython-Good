@@ -40,59 +40,59 @@ class _Result:
         return hash(tuple(self._values))
 
     def _hostinfo(self):
-        var netloc = self.netloc
-        var at = netloc.rfind("@")
+        netloc = self.netloc
+        at = netloc.rfind("@")
         if at >= 0:
             netloc = netloc[at + 1:]
         if netloc.startswith("["):
-            var close = netloc.find("]")
-            var host = netloc[1:close]
-            var rest = netloc[close + 1:]
+            close = netloc.find("]")
+            host = netloc[1:close]
+            rest = netloc[close + 1:]
             if rest.startswith(":"):
                 return [host, rest[1:]]
             return [host, None]
-        var colon = netloc.rfind(":")
+        colon = netloc.rfind(":")
         if colon >= 0:
             return [netloc[0:colon], netloc[colon + 1:]]
         return [netloc, None]
 
     @property
     def hostname(self):
-        var h = self._hostinfo()[0]
+        h = self._hostinfo()[0]
         if h == "":
             return None
         return h.lower()
 
     @property
     def port(self):
-        var p = self._hostinfo()[1]
+        p = self._hostinfo()[1]
         if p == None or p == "":
             return None
         if not p.isdigit():
             raise ValueError("Port could not be cast to integer value as " + repr(p))
-        var n = int(p)
+        n = int(p)
         if n > 65535:
             raise ValueError("Port out of range 0-65535")
         return n
 
     @property
     def username(self):
-        var at = self.netloc.rfind("@")
+        at = self.netloc.rfind("@")
         if at < 0:
             return None
-        var info = self.netloc[0:at]
-        var c = info.find(":")
+        info = self.netloc[0:at]
+        c = info.find(":")
         if c >= 0:
             return info[0:c]
         return info
 
     @property
     def password(self):
-        var at = self.netloc.rfind("@")
+        at = self.netloc.rfind("@")
         if at < 0:
             return None
-        var info = self.netloc[0:at]
-        var c = info.find(":")
+        info = self.netloc[0:at]
+        c = info.find(":")
         if c >= 0:
             return info[c + 1:]
         return None
@@ -103,19 +103,19 @@ class _Result:
         return urlunsplit(self._values)
 
     def _replace(self, **kw):
-        var vals = list(self._values)
+        vals = list(self._values)
         for i in range(len(self._names)):
             if self._names[i] in kw:
                 vals[i] = kw[self._names[i]]
         return _Result(self._names, tuple(vals))
 
     def __repr__(self):
-        var kind = "SplitResult"
+        kind = "SplitResult"
         if len(self._names) == 6:
             kind = "ParseResult"
         elif len(self._names) == 2:
             kind = "DefragResult"
-        var parts = []
+        parts = []
         for i in range(len(self._names)):
             parts.append(self._names[i] + "=" + repr(self._values[i]))
         return kind + "(" + ", ".join(parts) + ")"
@@ -129,29 +129,29 @@ def _scheme_ok(s):
     return True
 
 def urlsplit(url, scheme="", allow_fragments=True):
-    var rest = url.strip()
-    var sch = scheme
-    var c = rest.find(":")
+    rest = url.strip()
+    sch = scheme
+    c = rest.find(":")
     if c > 0 and _scheme_ok(rest[0:c]):
         sch = rest[0:c].lower()
         rest = rest[c + 1:]
-    var netloc = ""
+    netloc = ""
     if rest.startswith("//"):
-        var end = len(rest)
+        end = len(rest)
         for d in "/?#":
-            var k = rest.find(d, 2)
+            k = rest.find(d, 2)
             if k >= 0 and k < end:
                 end = k
         netloc = rest[2:end]
         rest = rest[end:]
-    var fragment = ""
+    fragment = ""
     if allow_fragments:
-        var h = rest.find("#")
+        h = rest.find("#")
         if h >= 0:
             fragment = rest[h + 1:]
             rest = rest[0:h]
-    var query = ""
-    var q = rest.find("?")
+    query = ""
+    q = rest.find("?")
     if q >= 0:
         query = rest[q + 1:]
         rest = rest[0:q]
@@ -164,11 +164,11 @@ def urlparse(url, scheme="", allow_fragments=True):
     # round 79: ;params are split off only for the schemes in uses_params,
     # at the first ';' after the last '/' (CPython's _splitparams) - a data:
     # URL ("data:text/html;base64,...") keeps its whole path
-    var s = urlsplit(url, scheme, allow_fragments)
-    var path = s.path
-    var params = ""
+    s = urlsplit(url, scheme, allow_fragments)
+    path = s.path
+    params = ""
     if s.scheme in uses_params and ";" in path:
-        var semi = -1
+        semi = -1
         if "/" in path:
             semi = path.find(";", path.rfind("/"))
         else:
@@ -179,11 +179,11 @@ def urlparse(url, scheme="", allow_fragments=True):
     return _Result(["scheme", "netloc", "path", "params", "query", "fragment"], (s.scheme, s.netloc, path, params, s.query, s.fragment))
 
 def urlunsplit(parts):
-    var scheme = parts[0]
-    var netloc = parts[1]
-    var url = parts[2]
-    var query = parts[3]
-    var fragment = parts[4]
+    scheme = parts[0]
+    netloc = parts[1]
+    url = parts[2]
+    query = parts[3]
+    fragment = parts[4]
     if netloc or (scheme in uses_netloc and url.startswith("//")):
         if url and not url.startswith("/"):
             url = "/" + url
@@ -199,17 +199,17 @@ def urlunsplit(parts):
     return url
 
 def urlunparse(parts):
-    var path = parts[2]
+    path = parts[2]
     if parts[3]:
         path = path + ";" + parts[3]
     return urlunsplit((parts[0], parts[1], path, parts[4], parts[5]))
 
 def _remove_dots(path):
     # RFC 3986 5.2.4
-    var out = []
-    var segs = path.split("/")
+    out = []
+    segs = path.split("/")
     for i in range(len(segs)):
-        var s = segs[i]
+        s = segs[i]
         if s == ".":
             if i == len(segs) - 1:
                 out.append("")
@@ -221,7 +221,7 @@ def _remove_dots(path):
                 out.append("")
             continue
         out.append(s)
-    var r = "/".join(out)
+    r = "/".join(out)
     if path.startswith("/") and not r.startswith("/"):
         r = "/" + r
     return r
@@ -231,21 +231,21 @@ def urljoin(base, url, allow_fragments=True):
         return url
     if url == "":
         return base
-    var b = urlsplit(base, "", allow_fragments)
-    var r = urlsplit(url, b.scheme, allow_fragments)
+    b = urlsplit(base, "", allow_fragments)
+    r = urlsplit(url, b.scheme, allow_fragments)
     if r.scheme != b.scheme or not (r.scheme in uses_netloc):
         return url
     if r.netloc:
         return urlunsplit((r.scheme, r.netloc, _remove_dots(r.path), r.query, r.fragment))
     if r.path == "":
-        var q = r.query
+        q = r.query
         if q == "":
             q = b.query
         return urlunsplit((b.scheme, b.netloc, b.path, q, r.fragment))
-    var path = r.path
+    path = r.path
     if not path.startswith("/"):
-        var cut = b.path.rfind("/")
-        var dirpath = ""
+        cut = b.path.rfind("/")
+        dirpath = ""
         if cut >= 0:
             dirpath = b.path[0:cut + 1]
         elif b.netloc:
@@ -254,18 +254,18 @@ def urljoin(base, url, allow_fragments=True):
     return urlunsplit((b.scheme, b.netloc, _remove_dots(path), r.query, r.fragment))
 
 def urldefrag(url):
-    var h = url.find("#")
+    h = url.find("#")
     if h < 0:
         return _Result(["url", "fragment"], (url, ""))
     return _Result(["url", "fragment"], (url[0:h], url[h + 1:]))
 
 def quote(string, safe="/", encoding="utf-8", errors="strict"):
-    var data = string
+    data = string
     if isinstance(string, "str"):
         data = string.encode(encoding, errors)
-    var out = []
+    out = []
     for b in data:
-        var ch = chr(b)
+        ch = chr(b)
         if b < 128 and (ch in _ALWAYS_SAFE or ch in safe):
             out.append(ch)
         else:
@@ -281,17 +281,17 @@ def quote_from_bytes(bs, safe="/"):
     return quote(bs, safe)
 
 def unquote_to_bytes(string):
-    var data = string
+    data = string
     if isinstance(string, "str"):
         data = string.encode("utf-8")
-    var out = bytearray()
-    var i = 0
-    var n = len(data)
+    out = bytearray()
+    i = 0
+    n = len(data)
     while i < n:
-        var b = data[i]
+        b = data[i]
         if b == 37 and i + 2 < n + 0 and i + 2 <= n - 1:
-            var h = chr(data[i + 1]) + chr(data[i + 2])
-            var ok = True
+            h = chr(data[i + 1]) + chr(data[i + 2])
+            ok = True
             for c in h:
                 if not (c in "0123456789abcdefABCDEF"):
                     ok = False
@@ -314,16 +314,16 @@ def unquote_plus(string, encoding="utf-8", errors="replace"):
 def urlencode(query, doseq=False, safe="", encoding="utf-8", errors="strict", quote_via=None):
     if quote_via == None:
         quote_via = quote_plus
-    var pairs = query
+    pairs = query
     if isinstance(query, "dict"):
         pairs = query.items()
-    var out = []
+    out = []
     for kv in pairs:
-        var k = kv[0]
-        var v = kv[1]
+        k = kv[0]
+        v = kv[1]
         if not isinstance(k, "str") and not isinstance(k, "bytes"):
             k = str(k)
-        var ks = quote_via(k, safe)
+        ks = quote_via(k, safe)
         if doseq and (isinstance(v, "list") or isinstance(v, "tuple")):
             for x in v:
                 if not isinstance(x, "str") and not isinstance(x, "bytes"):
@@ -336,15 +336,15 @@ def urlencode(query, doseq=False, safe="", encoding="utf-8", errors="strict", qu
     return "&".join(out)
 
 def parse_qsl(qs, keep_blank_values=False, strict_parsing=False, encoding="utf-8", errors="replace", max_num_fields=None, separator="&"):
-    var out = []
+    out = []
     if qs == "" or qs == None:
         return out
     for part in qs.split(separator):
         if part == "":
             continue
-        var eq = part.find("=")
-        var k = part
-        var v = ""
+        eq = part.find("=")
+        k = part
+        v = ""
         if eq >= 0:
             k = part[0:eq]
             v = part[eq + 1:]
@@ -355,7 +355,7 @@ def parse_qsl(qs, keep_blank_values=False, strict_parsing=False, encoding="utf-8
     return out
 
 def parse_qs(qs, keep_blank_values=False, strict_parsing=False, encoding="utf-8", errors="replace", max_num_fields=None, separator="&"):
-    var d = {}
+    d = {}
     for kv in parse_qsl(qs, keep_blank_values, strict_parsing, encoding, errors, max_num_fields, separator):
         if kv[0] in d:
             d[kv[0]].append(kv[1])

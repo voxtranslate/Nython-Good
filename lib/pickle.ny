@@ -208,9 +208,9 @@ _NAME_MAPPING = {("__builtin__", "xrange"): ("builtins", "range"),
 
 
 def _hex_lower(n, width):
-    var h = "0123456789abcdef"
-    var s = ""
-    var i = 0
+    h = "0123456789abcdef"
+    s = ""
+    i = 0
     while i < width:
         s = h[n & 15] + s
         n = n >> 4
@@ -219,9 +219,9 @@ def _hex_lower(n, width):
 
 
 def _raw_unicode_escape(s):
-    var out = bytearray()
+    out = bytearray()
     for ch in s:
-        var c = ord(ch)
+        c = ord(ch)
         if c >= 0x10000:
             out.extend(("\\U" + _hex_lower(c, 8)).encode("ascii"))
         elif c >= 256 or c == 92 or c == 0 or c == 10 or c == 13 or c == 26:
@@ -232,19 +232,19 @@ def _raw_unicode_escape(s):
 
 
 def _raw_unicode_unescape(b):
-    var out = []
-    var i = 0
-    var n = len(b)
-    var run = bytearray()
+    out = []
+    i = 0
+    n = len(b)
+    run = bytearray()
     while i < n:
-        var c = b[i]
+        c = b[i]
         if c == 92 and i + 1 < n and (b[i + 1] == 117 or b[i + 1] == 85):
             # an odd number of backslashes before u/U starts an escape
-            var k = i
+            k = i
             while k > 0 and b[k - 1] == 92:
                 k = k - 1
             if (i - k) % 2 == 0:
-                var width = 4 if b[i + 1] == 117 else 8
+                width = 4 if b[i + 1] == 117 else 8
                 if i + 2 + width > n:
                     raise UnicodeDecodeError("rawunicodeescape", bytes(b), i, n, "truncated \\uXXXX escape")
                 out.append(bytes(run).decode("latin-1"))
@@ -260,16 +260,16 @@ def _raw_unicode_unescape(b):
 
 def _escape_decode(b):
     # Python 2 str's repr body (codecs.escape_decode)
-    var out = bytearray()
-    var i = 0
-    var n = len(b)
+    out = bytearray()
+    i = 0
+    n = len(b)
     while i < n:
-        var c = b[i]
+        c = b[i]
         if c != 92 or i + 1 >= n:
             out.append(c)
             i = i + 1
             continue
-        var d = b[i + 1]
+        d = b[i + 1]
         i = i + 2
         if d == 110:
             out.append(10)
@@ -297,8 +297,8 @@ def _escape_decode(b):
             out.append(int(bytes(b[i:i + 2]).decode("ascii"), 16))
             i = i + 2
         elif 48 <= d <= 55:
-            var v = d - 48
-            var k = 0
+            v = d - 48
+            k = 0
             while k < 2 and i < n and 48 <= b[i] <= 55:
                 v = v * 8 + (b[i] - 48)
                 i = i + 1
@@ -315,15 +315,15 @@ def _u32le(n):
 
 
 def _u64le(n):
-    var b = bytearray()
+    b = bytearray()
     for i in range(8):
         b.append((n >> (8 * i)) & 255)
     return bytes(b)
 
 
 def _le_int(b):
-    var v = 0
-    var i = len(b) - 1
+    v = 0
+    i = len(b) - 1
     while i >= 0:
         v = (v << 8) | b[i]
         i = i - 1
@@ -335,8 +335,8 @@ def _encode_long(x):
     # possible (CPython's save_long)
     if x == 0:
         return b""
-    var nbytes = (x.bit_length() >> 3) + 1
-    var result = x.to_bytes(nbytes, "little", signed=True)
+    nbytes = (x.bit_length() >> 3) + 1
+    result = x.to_bytes(nbytes, "little", signed=True)
     if x < 0 and nbytes > 1:
         if result[-1] == 0xff and (result[-2] & 0x80) != 0:
             result = result[:-1]
@@ -362,7 +362,7 @@ class PickleBuffer:
 
     def raw(self):
         """Return a memoryview of the raw memory underlying this buffer."""
-        var v = self._ny_live()
+        v = self._ny_live()
         if not v.contiguous:
             raise BufferError("cannot extract raw buffer from non-contiguous buffer")
         return _ny_mv_make(v._ny_mb, v._ny_a, "B", 1, (v.nbytes,), (1,), v.readonly)
@@ -374,7 +374,7 @@ class PickleBuffer:
             self._view = None
 
     def __buffer__(self, flags):
-        var v = self._ny_live()
+        v = self._ny_live()
         return _ny_mv_copy(v, v.readonly)
 
     def __release_buffer__(self, view):
@@ -449,10 +449,10 @@ def _import(module):
         # here, as the VM's exec("import os", ns) binds no name in ns
         import os
         return os
-    var m = _module_cache.get(module)
+    m = _module_cache.get(module)
     if m is not None:
         return m
-    var ns = {}
+    ns = {}
     exec("import " + module + " as _ny_mod", ns)
     m = ns["_ny_mod"]
     _module_cache[module] = m
@@ -476,9 +476,9 @@ def _attr_of(mod, name):
 
 
 def _getattribute(mod, name):
-    var parent = None
-    var obj = mod
-    var first = True
+    parent = None
+    obj = mod
+    first = True
     for subpath in name.split("."):
         if subpath == "<locals>":
             raise AttributeError("Can't get local attribute " + repr(name) + " on " + repr(mod))
@@ -498,7 +498,7 @@ _BUILTIN_TYPE_NAMES = {"int": int, "float": float, "str": str, "bytes": bytes, "
 
 
 def _whichmodule(obj, name):
-    var m = getattr(obj, "__module__", None)
+    m = getattr(obj, "__module__", None)
     if m is not None:
         return m
     return "__main__"
@@ -523,16 +523,16 @@ def _global_name(obj):
     for k in _BUILTIN_TYPE_NAMES:
         if _BUILTIN_TYPE_NAMES[k] is obj:
             return "builtins", k
-    var name = getattr(obj, "__qualname__", None)
+    name = getattr(obj, "__qualname__", None)
     if name is None:
         name = getattr(obj, "__name__", None)
     if name is None:
         raise PicklingError("Can't pickle " + repr(obj) + ": it has no __name__")
-    var module = _whichmodule(obj, name)
+    module = _whichmodule(obj, name)
     if module == "builtins" or module == "__builtin__":
         module = "builtins"
         if type(obj).__name__ == "builtin_function_or_method" and (name.startswith("os_") or name not in _BUILTINS):
-            var osname = _os_function_name(obj)
+            osname = _os_function_name(obj)
             if osname is not None:
                 import os
                 return ("nt" if os.name == "nt" else "posix"), osname
@@ -554,7 +554,7 @@ def _is_type_object(x):
 
 
 def _is_function(x):
-    var tn = type(x).__name__
+    tn = type(x).__name__
     return tn == "function" or tn == "builtin_function_or_method"
 
 
@@ -599,8 +599,8 @@ class Pickler:
     def _commit_frame(self):
         if not self._framing or self._frame_start == -1:
             return
-        var fs = self._frame_start
-        var flen = len(self._out) - fs - _FRAME_HEADER_SIZE
+        fs = self._frame_start
+        flen = len(self._out) - fs - _FRAME_HEADER_SIZE
         if flen >= _FRAME_SIZE_MIN:
             self._out[fs:fs + _FRAME_HEADER_SIZE] = FRAME + _u64le(flen)
         else:
@@ -615,8 +615,8 @@ class Pickler:
 
     def _write_bytes(self, header, data):
         # large payloads go outside frames
-        var bypass = len(data) >= _FRAME_SIZE_TARGET
-        var framing = self._framing
+        bypass = len(data) >= _FRAME_SIZE_TARGET
+        framing = self._framing
         if bypass:
             self._commit_frame()
             self._framing = False
@@ -644,7 +644,7 @@ class Pickler:
 
     # ── the memo ───────────────────────────────────────────────────────────
     def _memo_key(self, obj):
-        var t = type(obj)
+        t = type(obj)
         if t is str:
             return ("s", obj)
         if t is bytes:
@@ -654,7 +654,7 @@ class Pickler:
     def _memoize(self, obj, key=None):
         if self.fast:
             return
-        var idx = len(self.memo)
+        idx = len(self.memo)
         self.memo[self._memo_key(obj) if key is None else key] = (idx, obj)
         if self.proto >= 4:
             self._write(MEMOIZE)
@@ -683,14 +683,14 @@ class Pickler:
     def save(self, obj, save_persistent_id=True):
         self._boundary()
         if save_persistent_id and self._pers_func is not None:
-            var pid = self._pers_func(obj)
+            pid = self._pers_func(obj)
             if pid is not None:
                 self._save_pers(pid)
                 return
         if obj is None:
             self._write(NONE)
             return
-        var t = type(obj)
+        t = type(obj)
         if t is bool:
             if self.proto >= 2:
                 self._write(NEWTRUE if obj else NEWFALSE)
@@ -703,7 +703,7 @@ class Pickler:
         if t is float:
             self._save_float(obj)
             return
-        var key = self._memo_key(obj)
+        key = self._memo_key(obj)
         if key in self.memo:
             self._get(self.memo[key][0])
             return
@@ -739,7 +739,7 @@ class Pickler:
         if t is PickleBuffer:
             self._save_picklebuffer(obj)
             return
-        var rv = NotImplemented
+        rv = NotImplemented
         if self._reducer_override is not None:
             rv = self._reducer_override(obj)
         if rv is NotImplemented:
@@ -749,8 +749,8 @@ class Pickler:
             if _is_function(obj):
                 self.save_global(obj)
                 return
-            var reduce = None
-            var dt = getattr(self, "dispatch_table", copyreg.dispatch_table)
+            reduce = None
+            dt = getattr(self, "dispatch_table", copyreg.dispatch_table)
             try:
                 reduce = dt.get(t)
             except TypeError:
@@ -760,7 +760,7 @@ class Pickler:
             else:
                 # a class's own __reduce_ex__, else its own __reduce__,
                 # else object.__reduce_ex__ (copyreg)
-                var found = False
+                found = False
                 for c in t.__mro__:
                     if c is object:
                         break
@@ -793,7 +793,7 @@ class Pickler:
             self.save(pid, False)
             self._write(BINPERSID)
         else:
-            var s = str(pid)
+            s = str(pid)
             for ch in s:
                 if ord(ch) > 127:
                     raise PicklingError("persistent IDs in protocol 0 must be ASCII strings")
@@ -812,8 +812,8 @@ class Pickler:
                 self._write(INT + str(obj).encode("ascii") + b"\n")
             return
         if self.proto >= 2:
-            var enc = _encode_long(obj)
-            var n = len(enc)
+            enc = _encode_long(obj)
+            n = len(enc)
             if n < 256:
                 self._write(LONG1 + bytes([n]) + enc)
             else:
@@ -837,7 +837,7 @@ class Pickler:
         self._save_bytes_data(obj, obj)
 
     def _save_bytes_data(self, obj, data):
-        var n = len(data)
+        n = len(data)
         if n <= 0xff:
             self._write_bytes(SHORT_BINBYTES + bytes([n]), data)
         elif n <= 0xffffffff:
@@ -861,11 +861,11 @@ class Pickler:
     def _save_picklebuffer(self, obj):
         if self.proto < 5:
             raise PicklingError("PickleBuffer can only be pickled with protocol >= 5")
-        var in_band = True
+        in_band = True
         if self._buffer_callback is not None:
             in_band = bool(self._buffer_callback(obj))
         if in_band:
-            var raw = obj._ny_live().tobytes()
+            raw = obj._ny_live().tobytes()
             if obj.readonly:
                 self._save_bytes_data(obj, raw)
             else:
@@ -878,8 +878,8 @@ class Pickler:
 
     def _save_str(self, obj, key=None):
         if self.bin:
-            var enc = obj.encode("utf-8")
-            var n = len(enc)
+            enc = obj.encode("utf-8")
+            n = len(enc)
             if n <= 0xff and self.proto >= 4:
                 self._write_bytes(SHORT_BINUNICODE + bytes([n]), enc)
             elif n <= 0xffffffff:
@@ -893,7 +893,7 @@ class Pickler:
         self._memoize(obj, key)
 
     def _save_tuple(self, obj):
-        var n = len(obj)
+        n = len(obj)
         if n == 0:
             if self.proto:
                 self._write(EMPTY_TUPLE)
@@ -938,15 +938,15 @@ class Pickler:
             self._batch_list(iter(obj))
 
     def _batch_list_exact(self, obj):
-        var n = len(obj)
+        n = len(obj)
         if n == 1:
             self.save(obj[0])
             self._write(APPEND)
             return
-        var total = 0
+        total = 0
         while True:
             self._write(MARK)
-            var this_batch = 0
+            this_batch = 0
             while total < len(obj):
                 self.save(obj[total])
                 total = total + 1
@@ -963,20 +963,20 @@ class Pickler:
                 self.save(x)
                 self._write(APPEND)
             return
-        var sentinel = []
+        sentinel = []
         while True:
-            var first = next(it, sentinel)
+            first = next(it, sentinel)
             if first is sentinel:
                 break
-            var second = next(it, sentinel)
+            second = next(it, sentinel)
             if second is sentinel:
                 self.save(first)
                 self._write(APPEND)
                 break
             self._write(MARK)
             self.save(first)
-            var n = 1
-            var x = second
+            n = 1
+            x = second
             while x is not sentinel:
                 self.save(x)
                 n = n + 1
@@ -1001,19 +1001,19 @@ class Pickler:
             self._batch_dict(iter(obj.items()))
 
     def _batch_dict_exact(self, obj):
-        var size = len(obj)
-        var keys = list(obj)
+        size = len(obj)
+        keys = list(obj)
         if size == 1:
             self.save(keys[0])
             self.save(obj[keys[0]])
             self._write(SETITEM)
             return
-        var pos = 0
+        pos = 0
         while True:
             self._write(MARK)
-            var i = 0
+            i = 0
             while pos < len(keys):
-                var k = keys[pos]
+                k = keys[pos]
                 pos = pos + 1
                 self.save(k)
                 self.save(obj[k])
@@ -1035,12 +1035,12 @@ class Pickler:
                 self.save(kv[1])
                 self._write(SETITEM)
             return
-        var sentinel = []
+        sentinel = []
         while True:
-            var first = next(it, sentinel)
+            first = next(it, sentinel)
             if first is sentinel:
                 break
-            var second = next(it, sentinel)
+            second = next(it, sentinel)
             if second is sentinel:
                 self.save(first[0])
                 self.save(first[1])
@@ -1049,8 +1049,8 @@ class Pickler:
             self._write(MARK)
             self.save(first[0])
             self.save(first[1])
-            var n = 1
-            var kv = second
+            n = 1
+            kv = second
             while kv is not sentinel:
                 self.save(kv[0])
                 self.save(kv[1])
@@ -1068,14 +1068,14 @@ class Pickler:
             return
         self._write(EMPTY_SET)
         self._memoize(obj)
-        var items = list(obj)
-        var size = len(items)
+        items = list(obj)
+        size = len(items)
         if size == 0:
             return
-        var pos = 0
+        pos = 0
         while True:
             self._write(MARK)
-            var i = 0
+            i = 0
             while pos < size:
                 self.save(items[pos])
                 pos = pos + 1
@@ -1112,19 +1112,19 @@ class Pickler:
         return self.save_global(obj)
 
     def save_global(self, obj, name=None):
-        var module_name = None
+        module_name = None
         if name is None:
-            var mn = _global_name(obj)
+            mn = _global_name(obj)
             module_name = mn[0]
             name = mn[1]
         else:
             module_name = _whichmodule(obj, name)
-        var parent = None
-        var module = None
+        parent = None
+        module = None
         if module_name == "builtins":
             module = "builtins"
             try:
-                var found = _builtin(name)
+                found = _builtin(name)
             except Exception:
                 raise PicklingError("Can't pickle " + repr(obj) + ": attribute lookup " + name
                                     + " on builtins failed") from None
@@ -1138,9 +1138,9 @@ class Pickler:
             except Exception:
                 raise PicklingError("Can't pickle " + repr(obj) + ": import of module " + repr(module_name)
                                     + " failed") from None
-            var got = None
+            got = None
             try:
-                var r = _getattribute(module, name)
+                r = _getattribute(module, name)
                 got = r[0]
                 parent = r[1]
             except AttributeError:
@@ -1150,7 +1150,7 @@ class Pickler:
                 raise PicklingError("Can't pickle " + repr(obj) + ": it's not the same object as "
                                     + module_name + "." + name)
         if self.proto >= 2:
-            var code = copyreg._extension_registry.get((module_name, name))
+            code = copyreg._extension_registry.get((module_name, name))
             if code:
                 if code <= 0xff:
                     self._write(EXT1 + bytes([code]))
@@ -1159,7 +1159,7 @@ class Pickler:
                 else:
                     self._write(EXT4 + _u32le(code))
                 return
-        var lastname = name.rpartition(".")[2]
+        lastname = name.rpartition(".")[2]
         if parent is module:
             name = lastname
         if self.proto >= 4:
@@ -1177,16 +1177,16 @@ class Pickler:
         elif parent is not module:
             self._save_reduce((getattr, (parent, lastname)), None)
         else:
-            var mn = module_name
-            var nm = name
+            mn = module_name
+            nm = name
             if self.proto < 3 and self.fix_imports:
-                var r2 = _REVERSE_NAME_MAPPING.get((mn, nm))
+                r2 = _REVERSE_NAME_MAPPING.get((mn, nm))
                 if r2 is not None:
                     mn = r2[0]
                     nm = r2[1]
                 elif mn in _REVERSE_IMPORT_MAPPING:
                     mn = _REVERSE_IMPORT_MAPPING[mn]
-            var enc = "utf-8" if self.proto == 3 else "ascii"
+            enc = "utf-8" if self.proto == 3 else "ascii"
             try:
                 self._write(GLOBAL + mn.encode(enc) + b"\n" + nm.encode(enc) + b"\n")
             except UnicodeEncodeError:
@@ -1195,15 +1195,15 @@ class Pickler:
         self._memoize(obj)
 
     def _save_reduce(self, rv, obj):
-        var size = len(rv)
+        size = len(rv)
         if size < 2 or size > 6:
             raise PicklingError("tuple returned by __reduce__ must contain 2 through 6 elements")
-        var func = rv[0]
-        var args = rv[1]
-        var state = rv[2] if size > 2 else None
-        var listitems = rv[3] if size > 3 else None
-        var dictitems = rv[4] if size > 4 else None
-        var state_setter = rv[5] if size > 5 else None
+        func = rv[0]
+        args = rv[1]
+        state = rv[2] if size > 2 else None
+        listitems = rv[3] if size > 3 else None
+        dictitems = rv[4] if size > 4 else None
+        state_setter = rv[5] if size > 5 else None
         if not callable(func):
             raise PicklingError("first item of the tuple returned by __reduce__ must be callable")
         if not isinstance(args, tuple):
@@ -1217,12 +1217,12 @@ class Pickler:
         if state_setter is not None and not callable(state_setter):
             raise PicklingError("sixth element of the tuple returned by __reduce__ must be a function, not "
                                 + type(state_setter).__name__)
-        var fname = getattr(func, "__name__", "") if self.proto >= 2 else ""
+        fname = getattr(func, "__name__", "") if self.proto >= 2 else ""
         if fname == "__newobj_ex__":
             if len(args) != 3:
                 raise PicklingError("length of the NEWOBJ_EX argument tuple must be exactly 3, not "
                                     + str(len(args)))
-            var cls = args[0]
+            cls = args[0]
             if not _is_type_object(cls):
                 raise PicklingError("first item from NEWOBJ_EX argument tuple must be a class, not "
                                     + type(cls).__name__)
@@ -1239,14 +1239,14 @@ class Pickler:
                 self._write(NEWOBJ_EX)
             else:
                 import functools
-                var p = functools.partial(cls.__new__, cls, *args[1], **args[2])
+                p = functools.partial(cls.__new__, cls, *args[1], **args[2])
                 self.save(p)
                 self.save(())
                 self._write(REDUCE)
         elif fname == "__newobj__":
             if len(args) < 1:
                 raise PicklingError("__newobj__ arglist is empty")
-            var cls = args[0]
+            cls = args[0]
             if not _is_type_object(cls):
                 raise PicklingError("args[0] from __newobj__ args is not a type")
             if obj is not None and type(obj) is not cls:
@@ -1310,16 +1310,16 @@ class Unpickler:
 
     def _read_raw(self, n):
         if self._data is not None:
-            var p = self._pos
-            var b = self._data[p:p + n]
+            p = self._pos
+            b = self._data[p:p + n]
             self._pos = p + len(b)
             return b
         return self._file.read(n)
 
     def _readline_raw(self):
         if self._data is not None:
-            var p = self._pos
-            var i = self._data.find(b"\n", p)
+            p = self._pos
+            i = self._data.find(b"\n", p)
             if i < 0:
                 self._pos = len(self._data)
                 return self._data[p:]
@@ -1329,29 +1329,29 @@ class Unpickler:
 
     def _read(self, n):
         if self._frame is not None:
-            var fp = self._fpos
+            fp = self._fpos
             if fp + n <= len(self._frame):
                 self._fpos = fp + n
                 return self._frame[fp:fp + n]
             if fp < len(self._frame):
                 raise UnpicklingError("pickle exhausted before end of frame")
             self._frame = None
-        var b = self._read_raw(n)
+        b = self._read_raw(n)
         if len(b) < n:
             raise UnpicklingError("pickle data was truncated")
         return b
 
     def _readline(self):
         if self._frame is not None:
-            var fp = self._fpos
-            var i = self._frame.find(b"\n", fp)
+            fp = self._fpos
+            i = self._frame.find(b"\n", fp)
             if i >= 0:
                 self._fpos = i + 1
                 return self._frame[fp:i + 1]
             if fp < len(self._frame):
                 raise UnpicklingError("pickle exhausted before end of frame")
             self._frame = None
-        var line = self._readline_raw()
+        line = self._readline_raw()
         if not line.endswith(b"\n"):
             raise UnpicklingError("pickle data was truncated")
         return line
@@ -1363,16 +1363,16 @@ class Unpickler:
         self.metastack = []
         self.proto = 0
         self._frame = None
-        var first = True
+        first = True
         while True:
-            var key = None
+            key = None
             if self._frame is not None and self._fpos < len(self._frame):
                 key = self._frame[self._fpos]
                 self._fpos = self._fpos + 1
             else:
                 if self._frame is not None:
                     self._frame = None
-                var b = self._read_raw(1)
+                b = self._read_raw(1)
                 if not b:
                     raise EOFError("Ran out of input")
                 key = b[0]
@@ -1385,7 +1385,7 @@ class Unpickler:
     def _pop_mark(self):
         if not self.metastack:
             raise UnpicklingError("could not find MARK")
-        var items = self.stack
+        items = self.stack
         self.stack = self.metastack.pop()
         return items
 
@@ -1421,13 +1421,13 @@ class Unpickler:
     def find_class(self, module, name):
         _ny_sys_audit("pickle.find_class", module, name)   # round 86: CPython's event
         if self.proto < 3 and self.fix_imports:
-            var r = _NAME_MAPPING.get((module, name))
+            r = _NAME_MAPPING.get((module, name))
             if r is not None:
                 module = r[0]
                 name = r[1]
             elif module in _IMPORT_MAPPING:
                 module = _IMPORT_MAPPING[module]
-        var mod = None
+        mod = None
         try:
             mod = _import(module)
         except Exception:
@@ -1448,14 +1448,14 @@ class Unpickler:
         return copyreg._ny_new(klass, ())
 
     def _op(self, key):
-        var st = self.stack
+        st = self.stack
         if key == 0x80:                        # PROTO
-            var p = self._read(1)[0]
+            p = self._read(1)[0]
             if not 0 <= p <= HIGHEST_PROTOCOL:
                 raise ValueError("unsupported pickle protocol: " + str(p))
             self.proto = p
         elif key == 0x95:                      # FRAME
-            var n = _le_int(self._read(8))
+            n = _le_int(self._read(8))
             if self._frame is not None and self._fpos < len(self._frame):
                 raise UnpicklingError("beginning of a new frame before end of current frame")
             self._frame = self._read_raw(n)
@@ -1474,7 +1474,7 @@ class Unpickler:
         elif key == 0x89:
             st.append(False)
         elif key == 0x49:                      # INT
-            var data = self._readline()
+            data = self._readline()
             if data == b"00\n":
                 st.append(False)
             elif data == b"01\n":
@@ -1488,15 +1488,15 @@ class Unpickler:
         elif key == 0x4d:
             st.append(_le_int(self._read(2)))
         elif key == 0x4c:                      # LONG
-            var v = self._readline()[:-1].decode("ascii")
+            v = self._readline()[:-1].decode("ascii")
             if v and v[-1] == "L":
                 v = v[:-1]
             st.append(int(v, 0))
         elif key == 0x8a:                      # LONG1
-            var n = self._read(1)[0]
+            n = self._read(1)[0]
             st.append(_decode_long(self._read(n)))
         elif key == 0x8b:                      # LONG4
-            var n = int.from_bytes(self._read(4), "little", signed=True)
+            n = int.from_bytes(self._read(4), "little", signed=True)
             if n < 0:
                 raise UnpicklingError("LONG pickle has negative byte count")
             st.append(_decode_long(self._read(n)))
@@ -1505,76 +1505,76 @@ class Unpickler:
         elif key == 0x47:                      # BINFLOAT
             st.append(struct.unpack(">d", self._read(8))[0])
         elif key == 0x53:                      # STRING
-            var data = self._readline()[:-1]
+            data = self._readline()[:-1]
             if len(data) >= 2 and data[0] == data[-1] and (data[0] == 34 or data[0] == 39):
                 data = data[1:-1]
             else:
                 raise UnpicklingError("the STRING opcode argument must be quoted")
             st.append(self._decode_str(_escape_decode(data)))
         elif key == 0x54:                      # BINSTRING
-            var n = int.from_bytes(self._read(4), "little", signed=True)
+            n = int.from_bytes(self._read(4), "little", signed=True)
             if n < 0:
                 raise UnpicklingError("BINSTRING pickle has negative byte count")
             st.append(self._decode_str(self._read(n)))
         elif key == 0x55:                      # SHORT_BINSTRING
-            var n = self._read(1)[0]
+            n = self._read(1)[0]
             st.append(self._decode_str(self._read(n)))
         elif key == 0x42:                      # BINBYTES
-            var n = _le_int(self._read(4))
+            n = _le_int(self._read(4))
             st.append(bytes(self._read(n)))
         elif key == 0x43:                      # SHORT_BINBYTES
-            var n = self._read(1)[0]
+            n = self._read(1)[0]
             st.append(bytes(self._read(n)))
         elif key == 0x8e:                      # BINBYTES8
-            var n = _le_int(self._read(8))
+            n = _le_int(self._read(8))
             st.append(bytes(self._read(n)))
         elif key == 0x96:                      # BYTEARRAY8
-            var n = _le_int(self._read(8))
+            n = _le_int(self._read(8))
             st.append(bytearray(self._read(n)))
         elif key == 0x97:                      # NEXT_BUFFER
             if self._buffers is None:
                 raise UnpicklingError("pickle stream refers to out-of-band data but no *buffers* argument was given")
-            var sentinel = []
-            var buf = next(self._buffers, sentinel)
+            sentinel = []
+            buf = next(self._buffers, sentinel)
             if buf is sentinel:
                 raise UnpicklingError("not enough out-of-band buffers")
             st.append(buf)
         elif key == 0x98:                      # READONLY_BUFFER
-            var b = self._top()
+            b = self._top()
             if isinstance(b, bytearray):
                 st[-1] = bytes(b)
             elif not isinstance(b, bytes):
                 # a buffer: a read-only view of it, as CPython's (round 84)
-                var m = memoryview(b)
+                m = memoryview(b)
                 if not m.readonly:
                     st[-1] = m.toreadonly()
                 m.release()
         elif key == 0x56:                      # UNICODE
             st.append(_raw_unicode_unescape(self._readline()[:-1]))
         elif key == 0x58:                      # BINUNICODE
-            var n = _le_int(self._read(4))
+            n = _le_int(self._read(4))
             st.append(bytes(self._read(n)).decode("utf-8"))
         elif key == 0x8d:                      # BINUNICODE8
-            var n = _le_int(self._read(8))
+            n = _le_int(self._read(8))
             st.append(bytes(self._read(n)).decode("utf-8"))
         elif key == 0x8c:                      # SHORT_BINUNICODE
-            var n = self._read(1)[0]
+            n = self._read(1)[0]
             st.append(bytes(self._read(n)).decode("utf-8"))
         elif key == 0x74:                      # TUPLE
-            var items = self._pop_mark()
+            items = self._pop_mark()
             self.stack.append(tuple(items))
         elif key == 0x29:                      # EMPTY_TUPLE
             st.append(())
         elif key == 0x85:
             st[-1] = (st[-1],)
         elif key == 0x86:
-            var b = st.pop()
-            var a = st.pop()
+            b = st.pop()
+            a = st.pop()
             st.append((a, b))
         elif key == 0x87:
-            var c = st.pop()
-            var b = st.pop()
-            var a = st.pop()
+            c = st.pop()
+            b = st.pop()
+            a = st.pop()
             st.append((a, b, c))
         elif key == 0x5d:                      # EMPTY_LIST
             st.append([])
@@ -1583,50 +1583,50 @@ class Unpickler:
         elif key == 0x8f:                      # EMPTY_SET
             st.append(set())
         elif key == 0x91:                      # FROZENSET
-            var items = self._pop_mark()
+            items = self._pop_mark()
             self.stack.append(frozenset(items))
         elif key == 0x6c:                      # LIST
-            var items = self._pop_mark()
+            items = self._pop_mark()
             self.stack.append(list(items))
         elif key == 0x64:                      # DICT
-            var items = self._pop_mark()
-            var d = {}
-            var i = 0
+            items = self._pop_mark()
+            d = {}
+            i = 0
             while i < len(items):
                 d[items[i]] = items[i + 1]
                 i = i + 2
             self.stack.append(d)
         elif key == 0x69:                      # INST
-            var module = self._readline()[:-1].decode("ascii")
-            var name = self._readline()[:-1].decode("ascii")
-            var klass = self.find_class(module, name)
-            var args = self._pop_mark()
+            module = self._readline()[:-1].decode("ascii")
+            name = self._readline()[:-1].decode("ascii")
+            klass = self.find_class(module, name)
+            args = self._pop_mark()
             self.stack.append(self._instantiate(klass, tuple(args)))
         elif key == 0x6f:                      # OBJ
-            var args = self._pop_mark()
-            var cls = args.pop(0)
+            args = self._pop_mark()
+            cls = args.pop(0)
             self.stack.append(self._instantiate(cls, tuple(args)))
         elif key == 0x81:                      # NEWOBJ
-            var args = st.pop()
-            var cls = st.pop()
+            args = st.pop()
+            cls = st.pop()
             st.append(copyreg._ny_new(cls, args))
         elif key == 0x92:                      # NEWOBJ_EX
-            var kwargs = st.pop()
-            var args = st.pop()
-            var cls = st.pop()
+            kwargs = st.pop()
+            args = st.pop()
+            cls = st.pop()
             st.append(copyreg._ny_new(cls, args, kwargs))
         elif key == 0x63:                      # GLOBAL
-            var module = self._readline()[:-1].decode("utf-8")
-            var name = self._readline()[:-1].decode("utf-8")
+            module = self._readline()[:-1].decode("utf-8")
+            name = self._readline()[:-1].decode("utf-8")
             st.append(self.find_class(module, name))
         elif key == 0x93:                      # STACK_GLOBAL
-            var name = st.pop()
-            var module = st.pop()
+            name = st.pop()
+            module = st.pop()
             if type(name) is not str or type(module) is not str:
                 raise UnpicklingError("STACK_GLOBAL requires str")
             st.append(self.find_class(module, name))
         elif key == 0x82 or key == 0x83 or key == 0x84:   # EXT1/2/4
-            var code = 0
+            code = 0
             if key == 0x82:
                 code = self._read(1)[0]
             elif key == 0x83:
@@ -1635,8 +1635,8 @@ class Unpickler:
                 code = int.from_bytes(self._read(4), "little", signed=True)
             self._get_extension(code)
         elif key == 0x52:                      # REDUCE
-            var args = st.pop()
-            var func = st[-1]
+            args = st.pop()
+            func = st[-1]
             st[-1] = func(*args)
         elif key == 0x30:                      # POP
             if self.stack:
@@ -1654,61 +1654,61 @@ class Unpickler:
         elif key == 0x6a:                      # LONG_BINGET
             self._memo_get(_le_int(self._read(4)))
         elif key == 0x70:                      # PUT
-            var i = int(self._readline()[:-1].decode("ascii"))
+            i = int(self._readline()[:-1].decode("ascii"))
             self._memo_put(i, self._top())
         elif key == 0x71:                      # BINPUT
             self._memo_put(self._read(1)[0], self._top())
         elif key == 0x72:                      # LONG_BINPUT
-            var i = _le_int(self._read(4))
+            i = _le_int(self._read(4))
             if i > 0x7fffffff:
                 raise ValueError("negative LONG_BINPUT argument")
             self._memo_put(i, self._top())
         elif key == 0x94:                      # MEMOIZE
             self.memo[len(self.memo)] = self._top()
         elif key == 0x61:                      # APPEND
-            var v = st.pop()
-            var lst = st[-1]
+            v = st.pop()
+            lst = st[-1]
             lst.append(v)
         elif key == 0x65:                      # APPENDS
-            var items = self._pop_mark()
-            var lst = self.stack[-1]
+            items = self._pop_mark()
+            lst = self.stack[-1]
             if type(lst) is list:
                 lst.extend(items)
             else:
-                var ext = getattr(lst, "extend", None)
+                ext = getattr(lst, "extend", None)
                 if ext is not None:
                     ext(items)
                 else:
                     for x in items:
                         lst.append(x)
         elif key == 0x73:                      # SETITEM
-            var v = st.pop()
-            var k = st.pop()
+            v = st.pop()
+            k = st.pop()
             st[-1][k] = v
         elif key == 0x75:                      # SETITEMS
-            var items = self._pop_mark()
-            var d = self.stack[-1]
-            var i = 0
+            items = self._pop_mark()
+            d = self.stack[-1]
+            i = 0
             while i < len(items):
                 d[items[i]] = items[i + 1]
                 i = i + 2
         elif key == 0x90:                      # ADDITEMS
-            var items = self._pop_mark()
-            var s = self.stack[-1]
+            items = self._pop_mark()
+            s = self.stack[-1]
             if isinstance(s, set):
                 s.update(items)
             else:
                 for x in items:
                     s.add(x)
         elif key == 0x62:                      # BUILD
-            var state = st.pop()
-            var inst = st[-1]
+            state = st.pop()
+            inst = st[-1]
             self._build(inst, state)
         elif key == 0x50:                      # PERSID
-            var pid = self._readline()[:-1].decode("ascii")
+            pid = self._readline()[:-1].decode("ascii")
             st.append(self.persistent_load(pid))
         elif key == 0x51:                      # BINPERSID
-            var pid = st.pop()
+            pid = st.pop()
             st.append(self.persistent_load(pid))
         else:
             # (as _pickle.c: printable ASCII as itself, anything else as \xNN)
@@ -1717,16 +1717,16 @@ class Unpickler:
             raise UnpicklingError("invalid load key, '\\x%02x'." % key)
 
     def _build(self, inst, state):
-        var setstate = getattr(inst, "__setstate__", None)
+        setstate = getattr(inst, "__setstate__", None)
         if setstate is not None:
             setstate(state)
             return
-        var slotstate = None
+        slotstate = None
         if isinstance(state, tuple) and len(state) == 2:
             slotstate = state[1]
             state = state[0]
         if state:
-            var d = inst.__dict__
+            d = inst.__dict__
             for k in state:
                 d[k] = state[k]
         if slotstate:
@@ -1734,11 +1734,11 @@ class Unpickler:
                 setattr(inst, k, slotstate[k])
 
     def _get_extension(self, code):
-        var obj = copyreg._extension_cache.get(code)
+        obj = copyreg._extension_cache.get(code)
         if obj is not None:
             self.stack.append(obj)
             return
-        var key = copyreg._inverted_registry.get(code)
+        key = copyreg._inverted_registry.get(code)
         if not key:
             if code <= 0:
                 raise UnpicklingError("EXT specifies code <= 0")
@@ -1766,12 +1766,12 @@ def dumps(obj, protocol=None, fix_imports=True, buffer_callback=None):
     # plain data at protocols 4 and 5: the same bytes, natively (round 80,
     # src/builtins/nypickle.cpp; none when obj holds anything else)
     if buffer_callback is None:
-        var p = DEFAULT_PROTOCOL if protocol is None else protocol
+        p = DEFAULT_PROTOCOL if protocol is None else protocol
         if p == 4 or p == 5:
-            var fast = _ny_pickle_dumps(obj, p)
+            fast = _ny_pickle_dumps(obj, p)
             if fast is not None:
                 return fast
-    var sink = _BytesSink()
+    sink = _BytesSink()
     Pickler(sink, protocol, fix_imports, buffer_callback).dump(obj)
     return sink.data
 
@@ -1785,9 +1785,9 @@ def loads(data, fix_imports=True, encoding="ASCII", errors="strict", buffers=Non
         raise TypeError("a bytes-like object is required, not 'str'")
     if buffers is None:
         # plain data, natively (round 80; (False, None) for anything else)
-        var r = _ny_pickle_loads(bytes(data))
+        r = _ny_pickle_loads(bytes(data))
         if r[0]:
             return r[1]
-    var u = Unpickler(None, fix_imports, encoding, errors, buffers)
+    u = Unpickler(None, fix_imports, encoding, errors, buffers)
     u._set_bytes(bytes(data))
     return u.load()

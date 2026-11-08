@@ -44,7 +44,7 @@ class StatisticsError(ValueError):
 
 
 def _tn(x):
-    var n = type(x).__name__
+    n = type(x).__name__
     if n == "string":
         return "str"
     if n == "map":
@@ -96,15 +96,15 @@ def _exact_ratio(x):
 
 def _sum(data):
     # (type, exact total as a Fraction - or an inf/nan float -, count)
-    var count = 0
-    var kinds = []
-    var partials = {}
-    var special = None
-    var have_special = False
-    var last_kind = None
+    count = 0
+    kinds = []
+    partials = {}
+    special = None
+    have_special = False
+    last_kind = None
     for x in data:
-        var r = _exact_ratio(x)
-        var k = _kind(x)
+        r = _exact_ratio(x)
+        k = _kind(x)
         if k != last_kind:
             last_kind = k
             if k not in kinds:
@@ -115,14 +115,14 @@ def _sum(data):
             have_special = True
         else:
             partials[r[1]] = partials.get(r[1], 0) + r[0]
-    var T = _coerce_all(kinds)
+    T = _coerce_all(kinds)
     if have_special:
         return (T, special, count)
     return (T, _total(partials), count)
 
 
 def _coerce_all(kinds):
-    var T = "int"
+    T = "int"
     for k in kinds:
         T = _coerce(T, k)
     return T
@@ -130,11 +130,11 @@ def _coerce_all(kinds):
 
 def _total(partials):
     # sum(Fraction(n, d) for d, n in partials.items()), on integers
-    var num = 0
-    var den = 1
+    num = 0
+    den = 1
     for d in partials:
-        var n = partials[d]
-        var g = math.gcd(den, d)
+        n = partials[d]
+        g = math.gcd(den, d)
         num = num * (d // g) + n * (den // g)
         den = den * (d // g)
     return Fraction(num, den)
@@ -143,21 +143,21 @@ def _total(partials):
 def _ss(data, c=None):
     # (type, exact sum of squared deviations, exact mean, count)
     if c is not None:
-        var devs = []
+        devs = []
         for x in data:
-            var dx = x - c
+            dx = x - c
             devs.append(dx * dx)
-        var r = _sum(devs)
+        r = _sum(devs)
         return (r[0], r[1], c, r[2])
-    var count = 0
-    var kinds = []
-    var last_kind = None
-    var sx = {}
-    var sxx = {}
-    var special = None
+    count = 0
+    kinds = []
+    last_kind = None
+    sx = {}
+    sxx = {}
+    special = None
     for x in data:
-        var r2 = _exact_ratio(x)
-        var k = _kind(x)
+        r2 = _exact_ratio(x)
+        k = _kind(x)
         if k != last_kind:
             last_kind = k
             if k not in kinds:
@@ -168,17 +168,17 @@ def _ss(data, c=None):
             continue
         sx[r2[1]] = sx.get(r2[1], 0) + r2[0]
         sxx[r2[1]] = sxx.get(r2[1], 0) + r2[0] * r2[0]
-    var T = _coerce_all(kinds)
+    T = _coerce_all(kinds)
     if count == 0:
         return (T, Fraction(0), Fraction(0), 0)
     if special is not None:
         return (T, special, special, count)
-    var tx = _total(sx)
-    var sq = {}
+    tx = _total(sx)
+    sq = {}
     for d in sxx:
         sq[d * d] = sq.get(d * d, 0) + sxx[d]
-    var txx = _total(sq)
-    var ssd = (count * txx - tx * tx) / count
+    txx = _total(sq)
+    ssd = (count * txx - tx * tx) / count
     return (T, ssd, tx / count, count)
 
 
@@ -198,9 +198,9 @@ def _convert(value, T):
 def _float_sqrt_of_frac(n, m):
     # the correctly rounded square root of n/m (round to odd, then once to
     # a float)
-    var q = (n.bit_length() - m.bit_length() - 109) // 2
-    var numerator = 0
-    var denominator = 1
+    q = (n.bit_length() - m.bit_length() - 109) // 2
+    numerator = 0
+    denominator = 1
     if q >= 0:
         numerator = _isqrt_frac_rto(n, m << (2 * q)) << q
     else:
@@ -210,7 +210,7 @@ def _float_sqrt_of_frac(n, m):
 
 
 def _isqrt_frac_rto(n, m):
-    var a = math.isqrt(n // m)
+    a = math.isqrt(n // m)
     if a * a * m != n:
         a = a | 1
     return a
@@ -224,7 +224,7 @@ def _fail_neg(values, errmsg):
 
 
 def mean(data):
-    var r = _sum(data)
+    r = _sum(data)
     if r[2] < 1:
         raise StatisticsError("mean requires at least one data point")
     return _convert(r[1] / r[2], r[0])
@@ -232,17 +232,17 @@ def mean(data):
 
 def fmean(data, weights=None):
     if weights is None:
-        var items = list(data)
-        var n = len(items)
+        items = list(data)
+        n = len(items)
         if not n:
             raise StatisticsError("fmean requires at least one data point")
         return math.fsum(items) / n
-    var xs = list(data)
-    var ws = list(weights)
+    xs = list(data)
+    ws = list(weights)
     if len(xs) != len(ws):
         raise StatisticsError("data and weights must be the same length")
-    var num = math.sumprod(xs, ws)
-    var den = math.fsum(ws)
+    num = math.sumprod(xs, ws)
+    den = math.fsum(ws)
     if not den:
         raise StatisticsError("sum of weights must be non-zero")
     return num / den
@@ -257,18 +257,18 @@ def geometric_mean(data):
 
 def harmonic_mean(data, weights=None):
     data = list(data)
-    var errmsg = "harmonic mean does not support negative values"
-    var n = len(data)
+    errmsg = "harmonic mean does not support negative values"
+    n = len(data)
     if n < 1:
         raise StatisticsError("harmonic_mean requires at least one data point")
     if n == 1 and weights is None:
-        var x = data[0]
+        x = data[0]
         if isinstance(x, (int, float, Fraction)):
             if x < 0:
                 raise StatisticsError(errmsg)
             return x
         raise TypeError("unsupported type")
-    var sum_weights = n
+    sum_weights = n
     if weights is None:
         weights = [1] * n
     else:
@@ -276,10 +276,10 @@ def harmonic_mean(data, weights=None):
         if len(weights) != n:
             raise StatisticsError("Number of weights does not match data size")
         sum_weights = _sum(_fail_neg(weights, errmsg))[1]
-    var terms = []
+    terms = []
     for k in range(n):
-        var w = weights[k]
-        var x2 = data[k]
+        w = weights[k]
+        x2 = data[k]
         if x2 < 0:
             raise StatisticsError(errmsg)
         if w:
@@ -288,7 +288,7 @@ def harmonic_mean(data, weights=None):
             terms.append(w / x2)
         else:
             terms.append(0)
-    var r = _sum(terms)
+    r = _sum(terms)
     if r[1] <= 0:
         raise StatisticsError("Weighted sum must be positive")
     return _convert(sum_weights / r[1], r[0])
@@ -296,18 +296,18 @@ def harmonic_mean(data, weights=None):
 
 def median(data):
     data = sorted(data)
-    var n = len(data)
+    n = len(data)
     if n == 0:
         raise StatisticsError("no median for empty data")
     if n % 2 == 1:
         return data[n // 2]
-    var i = n // 2
+    i = n // 2
     return (data[i - 1] + data[i]) / 2
 
 
 def median_low(data):
     data = sorted(data)
-    var n = len(data)
+    n = len(data)
     if n == 0:
         raise StatisticsError("no median for empty data")
     if n % 2 == 1:
@@ -317,7 +317,7 @@ def median_low(data):
 
 def median_high(data):
     data = sorted(data)
-    var n = len(data)
+    n = len(data)
     if n == 0:
         raise StatisticsError("no median for empty data")
     return data[n // 2]
@@ -325,14 +325,14 @@ def median_high(data):
 
 def median_grouped(data, interval=1.0):
     data = sorted(data)
-    var n = len(data)
+    n = len(data)
     if not n:
         raise StatisticsError("no median for empty data")
-    var x = data[n // 2]
-    var i = 0
+    x = data[n // 2]
+    i = 0
     while i < n and data[i] < x:
         i = i + 1
-    var j = i
+    j = i
     while j < n and not (x < data[j]):
         j = j + 1
     try:
@@ -340,25 +340,25 @@ def median_grouped(data, interval=1.0):
         x = float(x)
     except ValueError:
         raise TypeError("Value cannot be converted to a float")
-    var L = x - interval / 2.0
-    var cf = i
-    var f = j - i
+    L = x - interval / 2.0
+    cf = i
+    f = j - i
     return L + interval * (n / 2 - cf) / f
 
 
 def _counts(data):
-    var counts = {}
+    counts = {}
     for x in data:
         counts[x] = counts.get(x, 0) + 1
     return counts
 
 
 def mode(data):
-    var counts = _counts(data)
+    counts = _counts(data)
     if not counts:
         raise StatisticsError("no mode for empty data")
-    var best = None
-    var bestn = 0
+    best = None
+    bestn = 0
     for k in counts:
         if counts[k] > bestn:
             best = k
@@ -367,10 +367,10 @@ def mode(data):
 
 
 def multimode(data):
-    var counts = _counts(data)
+    counts = _counts(data)
     if not counts:
         return []
-    var maxcount = max(counts.values())
+    maxcount = max(counts.values())
     return [k for k in counts if counts[k] == maxcount]
 
 
@@ -378,41 +378,41 @@ def quantiles(data, *, n=4, method="exclusive"):
     if n < 1:
         raise StatisticsError("n must be at least 1")
     data = sorted(data)
-    var ld = len(data)
+    ld = len(data)
     if ld < 2:
         raise StatisticsError("must have at least two data points")
-    var result = []
+    result = []
     if method == "inclusive":
-        var m = ld - 1
+        m = ld - 1
         for i in range(1, n):
-            var jd = divmod(i * m, n)
-            var j = jd[0]
-            var delta = jd[1]
+            jd = divmod(i * m, n)
+            j = jd[0]
+            delta = jd[1]
             result.append((data[j] * (n - delta) + data[j + 1] * delta) / n)
         return result
     if method == "exclusive":
-        var m2 = ld + 1
+        m2 = ld + 1
         for i in range(1, n):
-            var j2 = i * m2 // n
+            j2 = i * m2 // n
             if j2 < 1:
                 j2 = 1
             elif j2 > ld - 1:
                 j2 = ld - 1
-            var delta2 = i * m2 - j2 * n
+            delta2 = i * m2 - j2 * n
             result.append((data[j2 - 1] * (n - delta2) + data[j2] * delta2) / n)
         return result
     raise ValueError("Unknown method: " + repr(method))
 
 
 def variance(data, xbar=None):
-    var r = _ss(data, xbar)
+    r = _ss(data, xbar)
     if r[3] < 2:
         raise StatisticsError("variance requires at least two data points")
     return _convert(r[1] / (r[3] - 1), r[0])
 
 
 def pvariance(data, mu=None):
-    var r = _ss(data, mu)
+    r = _ss(data, mu)
     if r[3] < 1:
         raise StatisticsError("pvariance requires at least one data point")
     return _convert(r[1] / r[3], r[0])
@@ -425,54 +425,54 @@ def _sqrt_of(mss):
 
 
 def stdev(data, xbar=None):
-    var r = _ss(data, xbar)
+    r = _ss(data, xbar)
     if r[3] < 2:
         raise StatisticsError("stdev requires at least two data points")
     return _sqrt_of(r[1] / (r[3] - 1))
 
 
 def pstdev(data, mu=None):
-    var r = _ss(data, mu)
+    r = _ss(data, mu)
     if r[3] < 1:
         raise StatisticsError("pstdev requires at least one data point")
     return _sqrt_of(r[1] / r[3])
 
 
 def _mean_stdev(data):
-    var r = _ss(data)
+    r = _ss(data)
     if r[3] < 2:
         raise StatisticsError("stdev requires at least two data points")
-    var mss = r[1] / (r[3] - 1)
+    mss = r[1] / (r[3] - 1)
     if isinstance(mss, float):
         return (float(r[2]), float(r[2]) / float(r[1]))
     return (float(r[2]), _float_sqrt_of_frac(mss.numerator, mss.denominator))
 
 
 def covariance(x, y, /):
-    var n = len(x)
+    n = len(x)
     if len(y) != n:
         raise StatisticsError("covariance requires that both inputs have same number of data points")
     if n < 2:
         raise StatisticsError("covariance requires at least two data points")
-    var xbar = math.fsum(x) / n
-    var ybar = math.fsum(y) / n
-    var sxy = math.sumprod([xi - xbar for xi in x], [yi - ybar for yi in y])
+    xbar = math.fsum(x) / n
+    ybar = math.fsum(y) / n
+    sxy = math.sumprod([xi - xbar for xi in x], [yi - ybar for yi in y])
     return sxy / (n - 1)
 
 
 def _rank(data, start=1):
     # ranks, ties averaged (Python's statistics._rank)
-    var val_pos = sorted([(data[k], k) for k in range(len(data))])
-    var i = start - 1
-    var result = [0] * len(val_pos)
-    var a = 0
-    var n = len(val_pos)
+    val_pos = sorted([(data[k], k) for k in range(len(data))])
+    i = start - 1
+    result = [0] * len(val_pos)
+    a = 0
+    n = len(val_pos)
     while a < n:
-        var b = a
+        b = a
         while b + 1 < n and val_pos[b + 1][0] == val_pos[a][0]:
             b = b + 1
-        var size = b - a + 1
-        var rank = i + (size + 1) / 2
+        size = b - a + 1
+        rank = i + (size + 1) / 2
         for k in range(a, b + 1):
             result[val_pos[k][1]] = rank
         i = i + size
@@ -481,7 +481,7 @@ def _rank(data, start=1):
 
 
 def correlation(x, y, /, *, method="linear"):
-    var n = len(x)
+    n = len(x)
     if len(y) != n:
         raise StatisticsError("correlation requires that both inputs have same number of data points")
     if n < 2:
@@ -489,18 +489,18 @@ def correlation(x, y, /, *, method="linear"):
     if method != "linear" and method != "ranked":
         raise ValueError("Unknown method: " + repr(method))
     if method == "ranked":
-        var start = (n - 1) / -2
+        start = (n - 1) / -2
         x = _rank(list(x), start)
         y = _rank(list(y), start)
     else:
-        var xbar = math.fsum(x) / n
-        var ybar = math.fsum(y) / n
+        xbar = math.fsum(x) / n
+        ybar = math.fsum(y) / n
         x = [xi - xbar for xi in x]
         y = [yi - ybar for yi in y]
-    var sxy = math.sumprod(x, y)
-    var sxx = math.sumprod(x, x)
-    var syy = math.sumprod(y, y)
-    var den = math.sqrt(sxx * syy)
+    sxy = math.sumprod(x, y)
+    sxx = math.sumprod(x, x)
+    syy = math.sumprod(y, y)
+    den = math.sqrt(sxx * syy)
     if den == 0:
         raise StatisticsError("at least one of the inputs is constant")
     return sxy / den
@@ -543,24 +543,24 @@ class LinearRegression:
 
 
 def linear_regression(x, y, /, *, proportional=False):
-    var n = len(x)
+    n = len(x)
     if len(y) != n:
         raise StatisticsError("linear regression requires that both inputs have same number of data points")
     if n < 2:
         raise StatisticsError("linear regression requires at least two data points")
-    var xbar = 0.0
-    var ybar = 0.0
+    xbar = 0.0
+    ybar = 0.0
     if not proportional:
         xbar = math.fsum(x) / n
         ybar = math.fsum(y) / n
         x = [xi - xbar for xi in x]
         y = [yi - ybar for yi in y]
-    var sxy = math.sumprod(x, y) + 0.0
-    var sxx = math.sumprod(x, x)
+    sxy = math.sumprod(x, y) + 0.0
+    sxx = math.sumprod(x, x)
     if sxx == 0:
         raise StatisticsError("x is constant")
-    var slope = sxy / sxx
-    var intercept = 0.0 if proportional else ybar - slope * xbar
+    slope = sxy / sxx
+    intercept = 0.0 if proportional else ybar - slope * xbar
     return LinearRegression(slope, intercept)
 
 
@@ -570,10 +570,10 @@ _SQRT2 = math.sqrt(2.0)
 
 def _normal_dist_inv_cdf(p, mu, sigma):
     # Wichura's algorithm AS241 (as Python's)
-    var q = p - 0.5
-    var r = 0.0
-    var num = 0.0
-    var den = 0.0
+    q = p - 0.5
+    r = 0.0
+    num = 0.0
+    den = 0.0
     if math.fabs(q) <= 0.425:
         r = 0.180625 - q * q
         num = (((((((2509.0809287301227 * r + 33430.57558358813) * r + 67265.7709270087) * r +
@@ -601,7 +601,7 @@ def _normal_dist_inv_cdf(p, mu, sigma):
         den = (((((((2.0442631033899397e-15 * r + 1.421511758316446e-07) * r + 1.8463183175100548e-05) * r +
                    0.0007868691311456133) * r + 0.014875361290850615) * r + 0.1369298809227358) * r +
                 0.599832206555888) * r + 1.0)
-    var x = num / den
+    x = num / den
     if q < 0.0:
         x = -x
     return mu + x * sigma
@@ -620,18 +620,18 @@ class _StatsGauss:
         if not self._seeded:
             return (int.from_bytes(os_urandom(7), "big") >> 3) / 9007199254740992.0
         self._state = (self._state + 0x9e3779b97f4a7c15) & 0xffffffffffffffff
-        var z = self._state
+        z = self._state
         z = ((z ^ (z >> 30)) * 0xbf58476d1ce4e5b9) & 0xffffffffffffffff
         z = ((z ^ (z >> 27)) * 0x94d049bb133111eb) & 0xffffffffffffffff
         z = z ^ (z >> 31)
         return (z >> 11) / 9007199254740992.0
 
     def gauss(self, mu=0.0, sigma=1.0):
-        var z = self._next
+        z = self._next
         self._next = None
         if z is None:
-            var x2pi = self._random() * math.tau
-            var g2rad = math.sqrt(-2.0 * math.log(1.0 - self._random()))
+            x2pi = self._random() * math.tau
+            g2rad = math.sqrt(-2.0 * math.log(1.0 - self._random()))
             z = math.cos(x2pi) * g2rad
             self._next = math.sin(x2pi) * g2rad
         return mu + z * sigma
@@ -659,18 +659,18 @@ class NormalDist:
 
     @classmethod
     def from_samples(cls, data):
-        var ms = _mean_stdev(data)
+        ms = _mean_stdev(data)
         return cls(ms[0], ms[1])
 
     def samples(self, n, *, seed=None):
-        var gauss = _gauss_source(seed)
+        gauss = _gauss_source(seed)
         return [gauss(self._mu, self._sigma) for _ in range(n)]
 
     def pdf(self, x):
-        var variance = self._sigma * self._sigma
+        variance = self._sigma * self._sigma
         if not variance:
             raise StatisticsError("pdf() not defined when sigma is zero")
-        var diff = x - self._mu
+        diff = x - self._mu
         return math.exp(diff * diff / (-2.0 * variance)) / math.sqrt(math.tau * variance)
 
     def cdf(self, x):
@@ -689,23 +689,23 @@ class NormalDist:
     def overlap(self, other):
         if not isinstance(other, NormalDist):
             raise TypeError("Expected another NormalDist instance")
-        var X = self
-        var Y = other
+        X = self
+        Y = other
         if (Y._sigma, Y._mu) < (X._sigma, X._mu):
             X = other
             Y = self
-        var X_var = X.variance
-        var Y_var = Y.variance
+        X_var = X.variance
+        Y_var = Y.variance
         if not X_var or not Y_var:
             raise StatisticsError("overlap() not defined when sigma is zero")
-        var dv = Y_var - X_var
-        var dm = math.fabs(Y._mu - X._mu)
+        dv = Y_var - X_var
+        dm = math.fabs(Y._mu - X._mu)
         if not dv:
             return 1.0 - math.erf(dm / (2.0 * X._sigma * _SQRT2))
-        var a = X._mu * Y_var - Y._mu * X_var
-        var b = X._sigma * Y._sigma * math.sqrt(dm * dm + dv * math.log(Y_var / X_var))
-        var x1 = (a + b) / dv
-        var x2 = (a - b) / dv
+        a = X._mu * Y_var - Y._mu * X_var
+        b = X._sigma * Y._sigma * math.sqrt(dm * dm + dv * math.log(Y_var / X_var))
+        x1 = (a + b) / dv
+        x2 = (a - b) / dv
         return 1.0 - (math.fabs(Y.cdf(x1) - X.cdf(x1)) + math.fabs(Y.cdf(x2) - X.cdf(x2)))
 
     def zscore(self, x):

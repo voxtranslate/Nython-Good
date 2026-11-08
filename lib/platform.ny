@@ -93,7 +93,7 @@ class uname_result:
                 ", machine=" + repr(self.machine) + ")")
 
     def _replace(self, **kw):
-        var d = {"system": self.system, "node": self.node, "release": self.release,
+        d = {"system": self.system, "node": self.node, "release": self.release,
                  "version": self.version, "machine": self.machine}
         for k in kw:
             d[k] = kw[k]
@@ -106,7 +106,7 @@ def _unknown_as_blank(val):
 
 def _run_text(cmd):
     try:
-        var r = os_run(cmd)
+        r = os_run(cmd)
         if r["code"] != 0:
             return None
         return r["stdout"].strip()
@@ -116,11 +116,11 @@ def _run_text(cmd):
 
 def _processor_get():
     if _WINDOWS:
-        var p = os_getenv("PROCESSOR_IDENTIFIER")
+        p = os_getenv("PROCESSOR_IDENTIFIER")
         if p:
             return p
         return ""
-    var out = _run_text(["uname", "-p"])
+    out = _run_text(["uname", "-p"])
     if out is None:
         return ""
     return out
@@ -128,21 +128,21 @@ def _processor_get():
 
 def _windows_ver():
     # "Microsoft Windows [Version 10.0.19045.3803]" -> ["10", "10.0.19045"]
-    var out = _run_text("ver")
+    out = _run_text("ver")
     if not out:
         return ["", ""]
-    var i = out.find("[Version ")
+    i = out.find("[Version ")
     if i < 0:
         return ["", ""]
-    var v = out[i + 9:]
-    var j = v.find("]")
+    v = out[i + 9:]
+    j = v.find("]")
     if j >= 0:
         v = v[:j]
-    var parts = v.split(".")
-    var release = parts[0]
-    var version = ".".join(parts[:3])
+    parts = v.split(".")
+    release = parts[0]
+    version = ".".join(parts[:3])
     if release == "6":
-        var minor = parts[1] if len(parts) > 1 else ""
+        minor = parts[1] if len(parts) > 1 else ""
         release = {"0": "Vista", "1": "7", "2": "8", "3": "8.1"}.get(minor, release)
     elif release == "10" and len(parts) > 2:
         try:
@@ -163,14 +163,14 @@ def uname():
     global _uname_cache
     if _uname_cache is not None:
         return _uname_cache
-    var u = os_uname()
-    var system = u["sysname"]
-    var node = u["nodename"]
-    var release = u["release"]
-    var version = u["version"]
-    var machine = u["machine"]
+    u = os_uname()
+    system = u["sysname"]
+    node = u["nodename"]
+    release = u["release"]
+    version = u["version"]
+    machine = u["machine"]
     if _WINDOWS:
-        var rv = _windows_ver()
+        rv = _windows_ver()
         release = rv[0]
         version = rv[1]
         machine = os_getenv("PROCESSOR_ARCHITEW6432") or os_getenv("PROCESSOR_ARCHITECTURE") or ""
@@ -245,10 +245,10 @@ def system_alias(system, release, version):
             # These releases use the old name SunOS
             return (system, release, version)
         # Modify release (marketing release = SunOS release - 3)
-        var l = release.split(".")
+        l = release.split(".")
         if l:
             try:
-                var major = int(l[0])
+                major = int(l[0])
                 major = major - 3
                 l[0] = str(major)
                 release = ".".join(l)
@@ -276,10 +276,10 @@ def libc_ver(executable=None, lib="", version="", chunksize=16384):
     if _WINDOWS:
         return (lib, version)
     if _libc_cache is None:
-        var out = _run_text(["getconf", "GNU_LIBC_VERSION"])
+        out = _run_text(["getconf", "GNU_LIBC_VERSION"])
         _libc_cache = ["", ""]
         if out:
-            var parts = out.split()
+            parts = out.split()
             if len(parts) == 2:
                 _libc_cache = [parts[0], parts[1]]
     if _libc_cache[0]:
@@ -296,13 +296,13 @@ def architecture(executable=None, bits="", linkage=""):
         executable. Both values are returned as strings.
     """
     if not bits:
-        var m = machine().lower()
+        m = machine().lower()
         if m in ["i386", "i486", "i586", "i686", "x86", "armv7l", "armv6l", "arm"]:
             bits = "32bit"
         else:
             bits = "64bit"
     if not linkage:
-        var s = system()
+        s = system()
         if s == "Windows":
             linkage = "WindowsPE"
         elif s in ["Linux", "FreeBSD", "OpenBSD", "NetBSD", "SunOS"]:
@@ -313,7 +313,7 @@ def architecture(executable=None, bits="", linkage=""):
 def win32_ver(release="", version="", csd="", ptype=""):
     if not _WINDOWS:
         return (release, version, csd, ptype)
-    var u = uname()
+    u = uname()
     return (u.release, u.version, csd or "SP0", ptype or "Multiprocessor Free")
 
 
@@ -328,7 +328,7 @@ def win32_is_iot():
 def mac_ver(release="", versioninfo=("", "", ""), machine=""):
     if system() != "Darwin":
         return (release, versioninfo, machine)
-    var out = _run_text(["sw_vers", "-productVersion"])
+    out = _run_text(["sw_vers", "-productVersion"])
     if out:
         release = out
     return (release, versioninfo, uname().machine)
@@ -339,21 +339,21 @@ def freedesktop_os_release():
     """
     global _os_release_cache
     if _os_release_cache is None:
-        var found = None
+        found = None
         for candidate in ["/etc/os-release", "/usr/lib/os-release"]:
             if os_isfile(candidate):
                 found = candidate
                 break
         if found is None:
             raise OSError("[Errno 2] Unable to read files /etc/os-release, /usr/lib/os-release")
-        var info = {"NAME": "Linux", "ID": "linux", "PRETTY_NAME": "Linux"}
-        var f = open(found)
+        info = {"NAME": "Linux", "ID": "linux", "PRETTY_NAME": "Linux"}
+        f = open(found)
         for line in f:
             line = line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
-            var k = line[:line.find("=")]
-            var v = line[line.find("=") + 1:]
+            k = line[:line.find("=")]
+            v = line[line.find("=") + 1:]
             if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
                 v = v[1:-1]
             info[k] = v
@@ -366,11 +366,11 @@ def _platform(*args):
     """ Helper to format the platform string in a filename
         compatible format e.g. "system-version-machine".
     """
-    var keep = []
+    keep = []
     for x in args:
         if len(x):
             keep.append(x.strip())
-    var platform = "-".join(keep)
+    platform = "-".join(keep)
     for ch in [" "]:
         platform = platform.replace(ch, "_")
     for ch in ["/", "\\", ":", ";", "\"", "(", ")"]:
@@ -379,7 +379,7 @@ def _platform(*args):
     platform = platform.replace("unknown", "")
     # Fold '--'s and remove trailing '-'
     while True:
-        var cleaned = platform.replace("--", "-")
+        cleaned = platform.replace("--", "-")
         if cleaned == platform:
             break
         platform = cleaned
@@ -405,43 +405,43 @@ def platform(aliased=False, terse=False):
         Setting terse to true causes the function to return only the
         absolute minimum information needed to identify the platform.
     """
-    var key = str(bool(aliased)) + str(bool(terse))
-    var cached = _platform_cache.get(key)
+    key = str(bool(aliased)) + str(bool(terse))
+    cached = _platform_cache.get(key)
     if cached is not None:
         return cached
-    var u = uname()
-    var system = u.system
-    var release = u.release
-    var version = u.version
-    var machine = u.machine
-    var processor = u.processor
+    u = uname()
+    system = u.system
+    release = u.release
+    version = u.version
+    machine = u.machine
+    processor = u.processor
     if machine == processor:
         processor = ""
     if aliased:
-        var a = system_alias(system, release, version)
+        a = system_alias(system, release, version)
         system = a[0]
         release = a[1]
         version = a[2]
     if system == "Darwin":
-        var macos_release = mac_ver()[0]
+        macos_release = mac_ver()[0]
         if macos_release:
             system = "macOS"
             release = macos_release
-    var result = ""
+    result = ""
     if system == "Windows":
-        var w = win32_ver(version)
+        w = win32_ver(version)
         if terse:
             result = _platform(system, release)
         else:
             result = _platform(system, release, version, w[2])
     elif system == "Linux":
-        var lc = libc_ver()
+        lc = libc_ver()
         result = _platform(system, release, machine, processor, "with", lc[0] + lc[1])
     else:
         if terse:
             result = _platform(system, release)
         else:
-            var ar = architecture()
+            ar = architecture()
             result = _platform(system, release, machine, processor, ar[0], ar[1])
     _platform_cache[key] = result
     return result
@@ -458,7 +458,7 @@ def python_version():
     """ Returns the interpreter's version as string 'major.minor.patchlevel'
         - Nython's own version (sys.version), not a CPython release.
     """
-    var v = sys.version if hasattr(sys, "version") else _NYTHON_VERSION
+    v = sys.version if hasattr(sys, "version") else _NYTHON_VERSION
     if not isinstance(v, str):
         v = _NYTHON_VERSION
     return v.split()[0]
@@ -468,7 +468,7 @@ def python_version_tuple():
     """ Returns the Python version as tuple (major, minor, patchlevel)
         of strings.
     """
-    var parts = python_version().split(".")
+    parts = python_version().split(".")
     while len(parts) < 3:
         parts.append("0")
     return (parts[0], parts[1], parts[2])

@@ -98,8 +98,8 @@ def _u64(v):
 
 
 def _le(b, off, n):
-    var v = 0
-    var i = n - 1
+    v = 0
+    i = n - 1
     while i >= 0:
         v = (v << 8) | b[off + i]
         i = i - 1
@@ -135,7 +135,7 @@ _CP437_HIGH = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒ
 def _decode_name(b, encoding):
     if encoding is not None:
         return bytes(b).decode(encoding)
-    var out = []
+    out = []
     for c in b:
         out.append(chr(c) if c < 128 else _CP437_HIGH[c - 128])
     return "".join(out)
@@ -157,7 +157,7 @@ class ZipInfo:
 
     def __init__(self, filename="NoName", date_time=(1980, 1, 1, 0, 0, 0)):
         self.orig_filename = filename
-        var null_byte = filename.find(chr(0))
+        null_byte = filename.find(chr(0))
         if null_byte >= 0:
             filename = filename[0:null_byte]
         if os.sep != "/" and os.sep in filename:
@@ -185,16 +185,16 @@ class ZipInfo:
         self._end_offset = None
 
     def __repr__(self):
-        var result = ["<" + type(self).__name__ + " filename=" + repr(self.filename)]
+        result = ["<" + type(self).__name__ + " filename=" + repr(self.filename)]
         if self.compress_type != ZIP_STORED:
             result.append(" compress_type=" + str(compressor_names.get(self.compress_type, self.compress_type)))
-        var hi = self.external_attr >> 16
-        var lo = self.external_attr & 0xFFFF
+        hi = self.external_attr >> 16
+        lo = self.external_attr & 0xFFFF
         if hi:
             result.append(" filemode=" + repr(_filemode(hi)))
         if lo:
             result.append(" external_attr=" + hex(lo))
-        var isdir = self.is_dir()
+        isdir = self.is_dir()
         if not isdir or self.file_size:
             result.append(" file_size=" + repr(self.file_size))
         if (not isdir or self.compress_size) and (self.compress_type != ZIP_STORED or self.file_size != self.compress_size):
@@ -209,23 +209,23 @@ class ZipInfo:
             return self.filename.encode("utf-8"), self.flag_bits | 0x800
 
     def _dostime(self):
-        var dt = self.date_time
-        var dosdate = (dt[0] - 1980) << 9 | dt[1] << 5 | dt[2]
-        var dostime = dt[3] << 11 | dt[4] << 5 | (dt[5] // 2)
+        dt = self.date_time
+        dosdate = (dt[0] - 1980) << 9 | dt[1] << 5 | dt[2]
+        dostime = dt[3] << 11 | dt[4] << 5 | (dt[5] // 2)
         return dosdate, dostime
 
     def FileHeader(self, zip64=None):
         """Return the per-file header as a bytes object."""
-        var dd = self._dostime()
-        var CRC = self.CRC
-        var compress_size = self.compress_size
-        var file_size = self.file_size
+        dd = self._dostime()
+        CRC = self.CRC
+        compress_size = self.compress_size
+        file_size = self.file_size
         if self.flag_bits & 0x08:
             CRC = 0
             compress_size = 0
             file_size = 0
-        var extra = self.extra
-        var min_version = 0
+        extra = self.extra
+        min_version = 0
         if zip64 is None:
             zip64 = file_size > ZIP64_LIMIT or compress_size > ZIP64_LIMIT
         if zip64:
@@ -241,25 +241,25 @@ class ZipInfo:
             min_version = max(LZMA_VERSION, min_version)
         self.extract_version = max(min_version, self.extract_version)
         self.create_version = max(min_version, self.create_version)
-        var nf = self._encoded_name()
-        var filename = nf[0]
-        var flag_bits = nf[1]
+        nf = self._encoded_name()
+        filename = nf[0]
+        flag_bits = nf[1]
         return (_LOCAL_SIG + bytes([self.extract_version, self.reserved]) + _u16(flag_bits)
                 + _u16(self.compress_type) + _u16(dd[1]) + _u16(dd[0]) + _u32(CRC) + _u32(compress_size)
                 + _u32(file_size) + _u16(len(filename)) + _u16(len(extra)) + filename + extra)
 
     def _decodeExtra(self):
         # the ZIP64 extra field: the 64-bit values of the fields set to -1
-        var extra = self.extra
-        var i = 0
+        extra = self.extra
+        i = 0
         while i + 4 <= len(extra):
-            var tp = _le(extra, i, 2)
-            var ln = _le(extra, i + 2, 2)
+            tp = _le(extra, i, 2)
+            ln = _le(extra, i + 2, 2)
             if ln + 4 > len(extra) - i:
                 raise BadZipFile("Corrupt extra field " + "%04x" % tp + " (size=" + str(ln) + ")")
             if tp == 1:
-                var data = extra[i + 4:i + 4 + ln]
-                var pos = 0
+                data = extra[i + 4:i + 4 + ln]
+                pos = 0
                 try:
                     if self.file_size == 0xFFFFFFFF:
                         self.file_size = _le(data, pos, 8)
@@ -277,10 +277,10 @@ class ZipInfo:
     @classmethod
     def from_file(cls, filename, arcname=None, strict_timestamps=True):
         filename = _fspath(filename)
-        var st = os.stat(filename)
-        var isdir = (st.st_mode & 0o170000) == 0o040000
-        var mtime = time.localtime(st.st_mtime)
-        var date_time = tuple(mtime)[0:6]
+        st = os.stat(filename)
+        isdir = (st.st_mode & 0o170000) == 0o040000
+        mtime = time.localtime(st.st_mtime)
+        date_time = tuple(mtime)[0:6]
         if not strict_timestamps and date_time[0] < 1980:
             date_time = (1980, 1, 1, 0, 0, 0)
         elif not strict_timestamps and date_time[0] > 2107:
@@ -292,7 +292,7 @@ class ZipInfo:
             arcname = arcname[1:]
         if isdir:
             arcname = arcname + "/"
-        var zinfo = cls(arcname, date_time)
+        zinfo = cls(arcname, date_time)
         zinfo.external_attr = (st.st_mode & 0xFFFF) << 16
         if isdir:
             zinfo.file_size = 0
@@ -312,15 +312,15 @@ compressor_names = {0: "store", 1: "shrink", 2: "reduce", 3: "reduce", 4: "reduc
 
 
 def _filemode(mode):
-    var perm = ""
-    var kinds = [(0o140000, "s"), (0o120000, "l"), (0o100000, "-"), (0o060000, "b"), (0o040000, "d"),
+    perm = ""
+    kinds = [(0o140000, "s"), (0o120000, "l"), (0o100000, "-"), (0o060000, "b"), (0o040000, "d"),
                  (0o020000, "c"), (0o010000, "p")]
-    var k = "?"
+    k = "?"
     for pair in kinds:
         if (mode & 0o170000) == pair[0]:
             k = pair[1]
             break
-    var bits = [(0o400, "r"), (0o200, "w"), (0o100, "x"), (0o40, "r"), (0o20, "w"), (0o10, "x"),
+    bits = [(0o400, "r"), (0o200, "w"), (0o100, "x"), (0o40, "r"), (0o20, "w"), (0o10, "x"),
                 (0o4, "r"), (0o2, "w"), (0o1, "x")]
     for b in bits:
         perm = perm + (b[1] if mode & b[0] else "-")
@@ -333,14 +333,14 @@ def _EndRecData64(fpin, offset, endrec):
         fpin.seek(offset - _SIZE_ENDREC64_LOC, 2)
     except OSError:
         return endrec
-    var data = fpin.read(_SIZE_ENDREC64_LOC)
+    data = fpin.read(_SIZE_ENDREC64_LOC)
     if len(data) != _SIZE_ENDREC64_LOC:
         return endrec
     if data[0:4] != _EOCD64_LOC_SIG:
         return endrec
-    var diskno = _le(data, 4, 4)
-    var reloff = _le(data, 8, 8)
-    var disks = _le(data, 16, 4)
+    diskno = _le(data, 4, 4)
+    reloff = _le(data, 8, 8)
+    disks = _le(data, 16, 4)
     if diskno != 0 or disks > 1:
         raise BadZipFile("zipfiles that span multiple disks are not supported")
     fpin.seek(offset - _SIZE_ENDREC64_LOC - _SIZE_ENDREC64, 2)
@@ -365,28 +365,28 @@ def _EndRecData(fpin):
     """[sig, disk, disk_cd, n_this, n_total, cd_size, cd_offset, comment_len,
     comment, offset_of_record] or None."""
     fpin.seek(0, 2)
-    var filesize = fpin.tell()
+    filesize = fpin.tell()
     try:
         fpin.seek(-_SIZE_ENDREC, 2)
     except OSError:
         return None
-    var data = fpin.read()
+    data = fpin.read()
     if len(data) == _SIZE_ENDREC and data[0:4] == _EOCD_SIG and data[-2:] == b"\x00\x00":
-        var endrec = _parse_eocd(data)
+        endrec = _parse_eocd(data)
         endrec.append(b"")
         endrec.append(filesize - _SIZE_ENDREC)
         return _EndRecData64(fpin, -_SIZE_ENDREC, endrec)
-    var maxCommentStart = max(filesize - (1 << 16) - _SIZE_ENDREC, 0)
+    maxCommentStart = max(filesize - (1 << 16) - _SIZE_ENDREC, 0)
     fpin.seek(maxCommentStart, 0)
     data = fpin.read()
-    var start = data.rfind(_EOCD_SIG)
+    start = data.rfind(_EOCD_SIG)
     if start >= 0:
-        var recData = data[start:start + _SIZE_ENDREC]
+        recData = data[start:start + _SIZE_ENDREC]
         if len(recData) != _SIZE_ENDREC:
             return None
-        var endrec = _parse_eocd(recData)
-        var commentSize = endrec[7]
-        var comment = data[start + _SIZE_ENDREC:start + _SIZE_ENDREC + commentSize]
+        endrec = _parse_eocd(recData)
+        commentSize = endrec[7]
+        comment = data[start + _SIZE_ENDREC:start + _SIZE_ENDREC + commentSize]
         endrec.append(comment)
         endrec.append(maxCommentStart + start)
         return _EndRecData64(fpin, maxCommentStart + start - filesize, endrec)
@@ -424,13 +424,13 @@ class _SharedFile:
             raise ValueError("Can't read from the ZIP file while there is an open writing handle on it. "
                              + "Close the writing handle before trying to read.")
         self._file.seek(self._pos)
-        var data = self._file.read(n)
+        data = self._file.read(n)
         self._pos = self._file.tell()
         return data
 
     def close(self):
         if self._file is not None:
-            var fileobj = self._file
+            fileobj = self._file
             self._file = None
             self._close(fileobj)
 
@@ -442,7 +442,7 @@ _CRCTABLE = []
 def _crctable():
     if not _CRCTABLE:
         for n in range(256):
-            var crc = n
+            crc = n
             for j in range(8):
                 if crc & 1:
                     crc = (crc >> 1) ^ 0xEDB88320
@@ -464,16 +464,16 @@ class _ZipDecrypter:
             self._update(p)
 
     def _update(self, c):
-        var t = self.table
+        t = self.table
         self.key0 = (self.key0 >> 8) ^ t[(self.key0 ^ c) & 0xFF]
         self.key1 = (self.key1 + (self.key0 & 0xFF)) & 0xFFFFFFFF
         self.key1 = (self.key1 * 134775813 + 1) & 0xFFFFFFFF
         self.key2 = (self.key2 >> 8) ^ t[(self.key2 ^ ((self.key1 >> 24) & 0xFF)) & 0xFF]
 
     def __call__(self, data):
-        var out = bytearray()
+        out = bytearray()
         for c in data:
-            var k = self.key2 | 2
+            k = self.key2 | 2
             c = c ^ (((k * (k ^ 1)) >> 8) & 0xFF)
             self._update(c)
             out.append(c)
@@ -507,13 +507,13 @@ class ZipExtFile(io.BufferedIOBase):
         self._closed = False
         self._decrypter = None
         if pwd:
-            var check_byte = 0
+            check_byte = 0
             if zipinfo.flag_bits & 0x08:
                 check_byte = (getattr(zipinfo, "_raw_time", 0) >> 8) & 0xff
             else:
                 check_byte = (zipinfo.CRC >> 24) & 0xff
             self._decrypter = _ZipDecrypter(pwd)
-            var header = self._decrypter(fileobj.read(12))
+            header = self._decrypter(fileobj.read(12))
             self._compress_left = self._compress_left - 12
             if header[11] != check_byte:
                 raise RuntimeError("Bad password for file " + repr(zipinfo.orig_filename))
@@ -528,7 +528,7 @@ class ZipExtFile(io.BufferedIOBase):
             pass
 
     def __repr__(self):
-        var result = ["<" + self.__class__.__module__ + "." + self.__class__.__qualname__]
+        result = ["<" + self.__class__.__module__ + "." + self.__class__.__qualname__]
         if not self._closed:
             result.append(" name=" + repr(self.name) + " mode=" + repr(self.mode))
             if self._compress_type != ZIP_STORED:
@@ -567,7 +567,7 @@ class ZipExtFile(io.BufferedIOBase):
             return b""
         n = max(n, self.MIN_READ_SIZE)
         n = min(n, self._compress_left)
-        var data = self._fileobj.read(n)
+        data = self._fileobj.read(n)
         self._compress_left = self._compress_left - len(data)
         if not data:
             raise EOFError
@@ -578,7 +578,7 @@ class ZipExtFile(io.BufferedIOBase):
     def _read1(self, n):
         if self._eof or n <= 0:
             return b""
-        var data = b""
+        data = b""
         if self._compress_type == ZIP_DEFLATED:
             data = self._decompressor.unconsumed_tail
             if n > len(data):
@@ -604,23 +604,23 @@ class ZipExtFile(io.BufferedIOBase):
         if self._closed:
             raise ValueError("read from closed file.")
         if n is None or n < 0:
-            var buf = self._readbuffer[self._offset:]
+            buf = self._readbuffer[self._offset:]
             self._readbuffer = b""
             self._offset = 0
             while not self._eof:
                 buf = buf + self._read1(self.MAX_N)
             return buf
-        var end = n + self._offset
+        end = n + self._offset
         if end < len(self._readbuffer):
-            var b0 = self._readbuffer[self._offset:end]
+            b0 = self._readbuffer[self._offset:end]
             self._offset = end
             return b0
         n = end - len(self._readbuffer)
-        var buf = self._readbuffer[self._offset:]
+        buf = self._readbuffer[self._offset:]
         self._readbuffer = b""
         self._offset = 0
         while n > 0 and not self._eof:
-            var data = self._read1(n)
+            data = self._read1(n)
             if n < len(data):
                 self._readbuffer = data
                 self._offset = n
@@ -632,27 +632,27 @@ class ZipExtFile(io.BufferedIOBase):
 
     def read1(self, n=-1):
         if n is None or n < 0:
-            var buf = self._readbuffer[self._offset:]
+            buf = self._readbuffer[self._offset:]
             self._readbuffer = b""
             self._offset = 0
             while not self._eof:
-                var data = self._read1(self.MAX_N)
+                data = self._read1(self.MAX_N)
                 if data:
                     buf = buf + data
                     break
             return buf
-        var end = n + self._offset
+        end = n + self._offset
         if end < len(self._readbuffer):
-            var b0 = self._readbuffer[self._offset:end]
+            b0 = self._readbuffer[self._offset:end]
             self._offset = end
             return b0
         n = end - len(self._readbuffer)
-        var buf = self._readbuffer[self._offset:]
+        buf = self._readbuffer[self._offset:]
         self._readbuffer = b""
         self._offset = 0
         if n > 0:
             while not self._eof:
-                var data = self._read1(n)
+                data = self._read1(n)
                 if n < len(data):
                     self._readbuffer = data
                     self._offset = n
@@ -665,7 +665,7 @@ class ZipExtFile(io.BufferedIOBase):
 
     def peek(self, n=1):
         if n > len(self._readbuffer) - self._offset:
-            var chunk = self.read(n)
+            chunk = self.read(n)
             if len(chunk) > self._offset:
                 self._readbuffer = chunk + self._readbuffer[self._offset:]
                 self._offset = 0
@@ -677,30 +677,30 @@ class ZipExtFile(io.BufferedIOBase):
         if limit is None:
             limit = -1
         if limit < 0:
-            var i = self._readbuffer.find(b"\n", self._offset) + 1
+            i = self._readbuffer.find(b"\n", self._offset) + 1
             if i > 0:
-                var line = self._readbuffer[self._offset:i]
+                line = self._readbuffer[self._offset:i]
                 self._offset = i
                 return line
-        var out = b""
+        out = b""
         while limit < 0 or len(out) < limit:
-            var readahead = self.peek(2)
+            readahead = self.peek(2)
             if readahead == b"":
                 break
-            var nl = readahead.find(b"\n")
-            var n = len(readahead) if nl < 0 else nl + 1
+            nl = readahead.find(b"\n")
+            n = len(readahead) if nl < 0 else nl + 1
             if limit >= 0:
                 n = min(n, limit - len(out))
-            var piece = self.read(n)
+            piece = self.read(n)
             out = out + piece
             if out.endswith(b"\n"):
                 break
         return out
 
     def readlines(self, hint=-1):
-        var lines = []
+        lines = []
         while True:
-            var l = self.readline()
+            l = self.readline()
             if not l:
                 break
             lines.append(l)
@@ -710,13 +710,13 @@ class ZipExtFile(io.BufferedIOBase):
         return self
 
     def __next__(self):
-        var l = self.readline()
+        l = self.readline()
         if not l:
             raise StopIteration
         return l
 
     def readinto(self, b):
-        var d = self.read(len(b))
+        d = self.read(len(b))
         b[0:len(d)] = d
         return len(d)
 
@@ -725,7 +725,7 @@ class ZipExtFile(io.BufferedIOBase):
             raise ValueError("tell on closed file.")
         if not self._seekable:
             raise io.UnsupportedOperation("underlying stream is not seekable")
-        var filepos = self._orig_file_size - self._left - len(self._readbuffer) + self._offset
+        filepos = self._orig_file_size - self._left - len(self._readbuffer) + self._offset
         return filepos
 
     def seek(self, offset, whence=0):
@@ -733,8 +733,8 @@ class ZipExtFile(io.BufferedIOBase):
             raise ValueError("seek on closed file.")
         if not self._seekable:
             raise io.UnsupportedOperation("underlying stream is not seekable")
-        var curr_pos = self.tell()
-        var new_pos = 0
+        curr_pos = self.tell()
+        new_pos = 0
         if whence == 0:
             new_pos = offset
         elif whence == 1:
@@ -747,8 +747,8 @@ class ZipExtFile(io.BufferedIOBase):
             new_pos = self._orig_file_size
         if new_pos < 0:
             new_pos = 0
-        var read_offset = new_pos - curr_pos
-        var buff_offset = read_offset + self._offset
+        read_offset = new_pos - curr_pos
+        buff_offset = read_offset + self._offset
         if buff_offset >= 0 and buff_offset < len(self._readbuffer):
             self._offset = buff_offset
             read_offset = 0
@@ -763,7 +763,7 @@ class ZipExtFile(io.BufferedIOBase):
             self._eof = False
             read_offset = new_pos
         while read_offset > 0:
-            var read_len = min(self.MAX_SEEK_READ, read_offset)
+            read_len = min(self.MAX_SEEK_READ, read_offset)
             self.read(read_len)
             read_offset = read_offset - read_len
         return self.tell()
@@ -791,7 +791,7 @@ class _ZipWriteFile(io.BufferedIOBase):
         self._zipfile = zf
         self._compressor = None
         if zinfo.compress_type == ZIP_DEFLATED:
-            var lvl = zinfo._compresslevel
+            lvl = zinfo._compresslevel
             self._compressor = zlib.compressobj(lvl if lvl is not None else -1, zlib.DEFLATED, -15)
         self._file_size = 0
         self._compress_size = 0
@@ -818,7 +818,7 @@ class _ZipWriteFile(io.BufferedIOBase):
         if isinstance(data, str):
             raise TypeError("a bytes-like object is required, not 'str'")
         data = zlib._data(data)
-        var nbytes = len(data)
+        nbytes = len(data)
         self._file_size = self._file_size + nbytes
         self._crc = zlib.crc32(data, self._crc)
         if self._compressor is not None:
@@ -832,7 +832,7 @@ class _ZipWriteFile(io.BufferedIOBase):
             return
         try:
             if self._compressor is not None:
-                var buf = self._compressor.flush()
+                buf = self._compressor.flush()
                 self._compress_size = self._compress_size + len(buf)
                 self._fileobj.write(buf)
                 self._zinfo.compress_size = self._compress_size
@@ -846,7 +846,7 @@ class _ZipWriteFile(io.BufferedIOBase):
                 if self._compress_size > ZIP64_LIMIT:
                     raise RuntimeError("Compressed size too large, try using force_zip64")
             if self._zinfo.flag_bits & 0x08:
-                var fmt = _DD_SIG + _u32(self._zinfo.CRC)
+                fmt = _DD_SIG + _u32(self._zinfo.CRC)
                 if self._zip64:
                     fmt = fmt + _u64(self._zinfo.compress_size) + _u64(self._zinfo.file_size)
                 else:
@@ -902,12 +902,12 @@ class ZipFile:
         self._seekable = True
         self._fileRefCnt = 1
         self.start_dir = 0
-        var path = _fspath(file)
+        path = _fspath(file)
         if path is not None:
             self._filePassed = 0
             self.filename = path
-            var modeDict = {"r": "rb", "w": "w+b", "x": "x+b", "a": "r+b"}
-            var filemode = modeDict[mode]
+            modeDict = {"r": "rb", "w": "w+b", "x": "x+b", "a": "r+b"}
+            filemode = modeDict[mode]
             while True:
                 try:
                     self.fp = _builtin_open(path, filemode)
@@ -946,7 +946,7 @@ class ZipFile:
                     self._didModify = True
                     self.start_dir = self.fp.tell()
         except Exception:
-            var fp = self.fp
+            fp = self.fp
             self.fp = None
             self._fpclose(fp)
             raise
@@ -959,7 +959,7 @@ class ZipFile:
         return False
 
     def __repr__(self):
-        var result = ["<" + self.__class__.__module__ + "." + self.__class__.__qualname__]
+        result = ["<" + self.__class__.__module__ + "." + self.__class__.__qualname__]
         if self.fp is not None:
             if self._filePassed:
                 result.append(" file=" + repr(self.fp))
@@ -972,57 +972,57 @@ class ZipFile:
         return "".join(result)
 
     def _RealGetContents(self):
-        var fp = self.fp
-        var endrec = None
+        fp = self.fp
+        endrec = None
         try:
             endrec = _EndRecData(fp)
         except OSError:
             raise BadZipFile("File is not a zip file") from None
         if not endrec:
             raise BadZipFile("File is not a zip file")
-        var size_cd = endrec[5]
-        var offset_cd = endrec[6]
+        size_cd = endrec[5]
+        offset_cd = endrec[6]
         self._comment = endrec[8]
         # "concat" is zero unless the zip was appended to another file
-        var concat = endrec[9] - size_cd - offset_cd
+        concat = endrec[9] - size_cd - offset_cd
         if endrec[0] == _EOCD64_SIG:
             concat = concat - (_SIZE_ENDREC64 + _SIZE_ENDREC64_LOC)
         self.start_dir = offset_cd + concat
         if self.start_dir < 0:
             raise BadZipFile("Bad offset for central directory")
         fp.seek(self.start_dir, 0)
-        var data = fp.read(size_cd)
-        var pos = 0
-        var total = 0
+        data = fp.read(size_cd)
+        pos = 0
+        total = 0
         while total < size_cd:
-            var centdir = data[pos:pos + _SIZE_CD]
+            centdir = data[pos:pos + _SIZE_CD]
             pos = pos + _SIZE_CD
             if len(centdir) != _SIZE_CD:
                 raise BadZipFile("Truncated central directory")
             if centdir[0:4] != _CD_SIG:
                 raise BadZipFile("Bad magic number for central directory")
-            var create_version = centdir[4]
-            var create_system = centdir[5]
-            var extract_version = centdir[6]
-            var reserved = centdir[7]
-            var flags = _le(centdir, 8, 2)
-            var compress_type = _le(centdir, 10, 2)
-            var t = _le(centdir, 12, 2)
-            var d = _le(centdir, 14, 2)
-            var crc = _le(centdir, 16, 4)
-            var csize = _le(centdir, 20, 4)
-            var usize = _le(centdir, 24, 4)
-            var nlen = _le(centdir, 28, 2)
-            var elen = _le(centdir, 30, 2)
-            var clen = _le(centdir, 32, 2)
-            var filename = data[pos:pos + nlen]
+            create_version = centdir[4]
+            create_system = centdir[5]
+            extract_version = centdir[6]
+            reserved = centdir[7]
+            flags = _le(centdir, 8, 2)
+            compress_type = _le(centdir, 10, 2)
+            t = _le(centdir, 12, 2)
+            d = _le(centdir, 14, 2)
+            crc = _le(centdir, 16, 4)
+            csize = _le(centdir, 20, 4)
+            usize = _le(centdir, 24, 4)
+            nlen = _le(centdir, 28, 2)
+            elen = _le(centdir, 30, 2)
+            clen = _le(centdir, 32, 2)
+            filename = data[pos:pos + nlen]
             pos = pos + nlen
-            var orig_filename_crc = crc
+            orig_filename_crc = crc
             if flags & 0x800:
                 filename = filename.decode("utf-8")
             else:
                 filename = _decode_name(filename, self.metadata_encoding)
-            var x = ZipInfo(filename)
+            x = ZipInfo(filename)
             x.extra = data[pos:pos + elen]
             pos = pos + elen
             x.comment = data[pos:pos + clen]
@@ -1049,8 +1049,8 @@ class ZipFile:
             self.filelist.append(x)
             self.NameToInfo[x.filename] = x
             total = total + _SIZE_CD + nlen + elen + clen
-        var end_offset = self.start_dir
-        var ordered = sorted(self.filelist, key=lambda zi: zi.header_offset, reverse=True)
+        end_offset = self.start_dir
+        ordered = sorted(self.filelist, key=lambda zi: zi.header_offset, reverse=True)
         for zinfo in ordered:
             zinfo._end_offset = end_offset
             end_offset = zinfo.header_offset
@@ -1067,14 +1067,14 @@ class ZipFile:
         """Print a table of contents for the zip file."""
         print("%-46s %19s %12s" % ("File Name", "Modified    ", "Size"), file=file)
         for zinfo in self.filelist:
-            var date = "%d-%02d-%02d %02d:%02d:%02d" % zinfo.date_time[:6]
+            date = "%d-%02d-%02d %02d:%02d:%02d" % zinfo.date_time[:6]
             print("%-46s %s %12d" % (zinfo.filename, date, zinfo.file_size), file=file)
 
     def testzip(self):
         """Read all the files and check the CRC. Return None if all files
         could be read successfully, or the name of the offending file
         otherwise."""
-        var chunk_size = 2 ** 20
+        chunk_size = 2 ** 20
         for zinfo in self.filelist:
             try:
                 with self.open(zinfo.filename, "r") as f:
@@ -1086,7 +1086,7 @@ class ZipFile:
 
     def getinfo(self, name):
         """Return the instance of ZipInfo given 'name'."""
-        var info = self.NameToInfo.get(name)
+        info = self.NameToInfo.get(name)
         if info is None:
             raise KeyError("There is no item named " + repr(name) + " in the archive")
         return info
@@ -1126,7 +1126,7 @@ class ZipFile:
             raise ValueError("pwd is only supported for reading files")
         if not self.fp:
             raise ValueError("Attempt to use ZIP archive that was already closed")
-        var zinfo = None
+        zinfo = None
         if isinstance(name, ZipInfo):
             zinfo = name
         elif mode == "w":
@@ -1141,23 +1141,23 @@ class ZipFile:
             raise ValueError("Can't read from the ZIP file while there is an open writing handle on it. "
                              + "Close the writing handle before trying to read.")
         self._fileRefCnt = self._fileRefCnt + 1
-        var zef_file = _SharedFile(self.fp, zinfo.header_offset, self._fpclose, lambda: self._writing)
+        zef_file = _SharedFile(self.fp, zinfo.header_offset, self._fpclose, lambda: self._writing)
         try:
-            var fheader = zef_file.read(_SIZE_LOCAL)
+            fheader = zef_file.read(_SIZE_LOCAL)
             if len(fheader) != _SIZE_LOCAL:
                 raise BadZipFile("Truncated file header")
             if fheader[0:4] != _LOCAL_SIG:
                 raise BadZipFile("Bad magic number for file header")
-            var nlen = _le(fheader, 26, 2)
-            var elen = _le(fheader, 28, 2)
-            var fname = zef_file.read(nlen)
+            nlen = _le(fheader, 26, 2)
+            elen = _le(fheader, 28, 2)
+            fname = zef_file.read(nlen)
             if elen:
                 zef_file.read(elen)
             if zinfo.flag_bits & 0x20:
                 raise NotImplementedError("compressed patched data (flag bit 5)")
             if zinfo.flag_bits & 0x40:
                 raise NotImplementedError("strong encryption (flag bit 6)")
-            var fname_str = None
+            fname_str = None
             if _le(fheader, 6, 2) & 0x800:
                 fname_str = fname.decode("utf-8")
             else:
@@ -1196,7 +1196,7 @@ class ZipFile:
             zinfo.flag_bits = zinfo.flag_bits | 0x08
         if not zinfo.external_attr:
             zinfo.external_attr = 0o600 << 16
-        var zip64 = self._allowZip64 and (force_zip64 or zinfo.file_size * 1.05 > ZIP64_LIMIT)
+        zip64 = self._allowZip64 and (force_zip64 or zinfo.file_size * 1.05 > ZIP64_LIMIT)
         if self._seekable:
             self.fp.seek(self.start_dir)
         zinfo.header_offset = self.fp.tell()
@@ -1230,17 +1230,17 @@ class ZipFile:
     def _extract_member(self, member, targetpath, pwd):
         if not isinstance(member, ZipInfo):
             member = self.getinfo(member)
-        var arcname = member.filename.replace("/", os.sep)
+        arcname = member.filename.replace("/", os.sep)
         if _ALTSEP:
             arcname = arcname.replace(_ALTSEP, os.sep)
         arcname = _splitdrive(arcname)[1]
-        var invalid = ("", _CURDIR, _PARDIR)
+        invalid = ("", _CURDIR, _PARDIR)
         arcname = os.sep.join([x for x in arcname.split(os.sep) if x not in invalid])
         if os.sep == "\\":
             arcname = self._sanitize_windows_name(arcname, os.sep)
         targetpath = os.path.join(targetpath, arcname)
         targetpath = os.path.normpath(targetpath)
-        var upperdirs = os.path.dirname(targetpath)
+        upperdirs = os.path.dirname(targetpath)
         if upperdirs and not os.path.exists(upperdirs):
             os.makedirs(upperdirs)
         if member.is_dir():
@@ -1250,7 +1250,7 @@ class ZipFile:
         with self.open(member, pwd=pwd) as source:
             with _builtin_open(targetpath, "wb") as target:
                 while True:
-                    var chunk = source.read(1 << 20)
+                    chunk = source.read(1 << 20)
                     if not chunk:
                         break
                     target.write(chunk)
@@ -1258,10 +1258,10 @@ class ZipFile:
 
     @classmethod
     def _sanitize_windows_name(cls, arcname, pathsep):
-        var illegal = ':<>|"?*'
-        var out = []
+        illegal = ':<>|"?*'
+        out = []
         for x in arcname.split(pathsep):
-            var y = ""
+            y = ""
             for ch in x:
                 y = y + ("_" if ch in illegal else ch)
             y = y.rstrip(".")
@@ -1279,7 +1279,7 @@ class ZipFile:
             raise ValueError("Attempt to write ZIP archive that was already closed")
         _check_compression(zinfo.compress_type)
         if not self._allowZip64:
-            var requires_zip64 = None
+            requires_zip64 = None
             if len(self.filelist) >= ZIP_FILECOUNT_LIMIT:
                 requires_zip64 = "Files count"
             elif zinfo.file_size > ZIP64_LIMIT:
@@ -1296,7 +1296,7 @@ class ZipFile:
             raise ValueError("Attempt to write to ZIP archive that was already closed")
         if self._writing:
             raise ValueError("Can't write to ZIP archive while an open writing handle exists")
-        var zinfo = ZipInfo.from_file(filename, arcname, self._strict_timestamps)
+        zinfo = ZipInfo.from_file(filename, arcname, self._strict_timestamps)
         if zinfo.is_dir():
             zinfo.compress_size = 0
             zinfo.CRC = 0
@@ -1307,7 +1307,7 @@ class ZipFile:
         with _builtin_open(_fspath(filename), "rb") as src:
             with self.open(zinfo, "w") as dest:
                 while True:
-                    var chunk = src.read(1024 * 8)
+                    chunk = src.read(1024 * 8)
                     if not chunk:
                         break
                     dest.write(chunk)
@@ -1317,7 +1317,7 @@ class ZipFile:
         be either a 'str' or a 'bytes' instance."""
         if isinstance(data, str):
             data = data.encode("utf-8")
-        var zinfo = None
+        zinfo = None
         if not isinstance(zinfo_or_arcname, ZipInfo):
             zinfo = ZipInfo(zinfo_or_arcname, tuple(time.localtime(time.time()))[0:6])
             zinfo.compress_type = self.compression
@@ -1343,13 +1343,13 @@ class ZipFile:
 
     def mkdir(self, zinfo_or_directory_name, mode=511):
         """Creates a directory inside the zip archive."""
-        var zinfo = None
+        zinfo = None
         if isinstance(zinfo_or_directory_name, ZipInfo):
             zinfo = zinfo_or_directory_name
             if not zinfo.is_dir():
                 raise ValueError("The given ZipInfo does not describe a directory")
         elif isinstance(zinfo_or_directory_name, str):
-            var directory_name = zinfo_or_directory_name
+            directory_name = zinfo_or_directory_name
             if not directory_name.endswith("/"):
                 directory_name = directory_name + "/"
             zinfo = ZipInfo(directory_name, tuple(time.localtime(time.time()))[0:6])
@@ -1395,17 +1395,17 @@ class ZipFile:
                     self.fp.seek(self.start_dir)
                 self._write_end_record()
         finally:
-            var fp = self.fp
+            fp = self.fp
             self.fp = None
             self._fpclose(fp)
 
     def _write_end_record(self):
         for zinfo in self.filelist:
-            var dd = zinfo._dostime()
-            var extra = []
-            var file_size = zinfo.file_size
-            var compress_size = zinfo.compress_size
-            var header_offset = zinfo.header_offset
+            dd = zinfo._dostime()
+            extra = []
+            file_size = zinfo.file_size
+            compress_size = zinfo.compress_size
+            header_offset = zinfo.header_offset
             if file_size > ZIP64_LIMIT or compress_size > ZIP64_LIMIT:
                 extra.append(file_size)
                 extra.append(compress_size)
@@ -1414,11 +1414,11 @@ class ZipFile:
             if header_offset > ZIP64_LIMIT:
                 extra.append(header_offset)
                 header_offset = 0xffffffff
-            var extra_data = zinfo.extra
-            var min_version = 0
+            extra_data = zinfo.extra
+            min_version = 0
             if extra:
                 extra_data = _strip_zip64(extra_data)
-                var packed = b""
+                packed = b""
                 for v in extra:
                     packed = packed + _u64(v)
                 extra_data = _u16(1) + _u16(8 * len(extra)) + packed + extra_data
@@ -1427,12 +1427,12 @@ class ZipFile:
                 min_version = max(BZIP2_VERSION, min_version)
             elif zinfo.compress_type == ZIP_LZMA:
                 min_version = max(LZMA_VERSION, min_version)
-            var extract_version = max(min_version, zinfo.extract_version)
-            var create_version = max(min_version, zinfo.create_version)
-            var nf = zinfo._encoded_name()
-            var filename = nf[0]
-            var flag_bits = nf[1]
-            var centdir = (_CD_SIG + bytes([create_version, zinfo.create_system, extract_version, zinfo.reserved])
+            extract_version = max(min_version, zinfo.extract_version)
+            create_version = max(min_version, zinfo.create_version)
+            nf = zinfo._encoded_name()
+            filename = nf[0]
+            flag_bits = nf[1]
+            centdir = (_CD_SIG + bytes([create_version, zinfo.create_system, extract_version, zinfo.reserved])
                            + _u16(flag_bits) + _u16(zinfo.compress_type) + _u16(dd[1]) + _u16(dd[0])
                            + _u32(zinfo.CRC) + _u32(compress_size) + _u32(file_size) + _u16(len(filename))
                            + _u16(len(extra_data)) + _u16(len(zinfo.comment)) + _u16(0)
@@ -1441,11 +1441,11 @@ class ZipFile:
             self.fp.write(filename)
             self.fp.write(extra_data)
             self.fp.write(zinfo.comment)
-        var pos2 = self.fp.tell()
-        var centDirCount = len(self.filelist)
-        var centDirSize = pos2 - self.start_dir
-        var centDirOffset = self.start_dir
-        var requires_zip64 = None
+        pos2 = self.fp.tell()
+        centDirCount = len(self.filelist)
+        centDirSize = pos2 - self.start_dir
+        centDirOffset = self.start_dir
+        requires_zip64 = None
         if centDirCount > ZIP_FILECOUNT_LIMIT:
             requires_zip64 = "Files count"
         elif centDirOffset > ZIP64_LIMIT:
@@ -1455,16 +1455,16 @@ class ZipFile:
         if requires_zip64:
             if not self._allowZip64:
                 raise LargeZipFile(requires_zip64 + " would require ZIP64 extensions")
-            var zip64endrec = (_EOCD64_SIG + _u64(44) + _u16(45) + _u16(45) + _u32(0) + _u32(0)
+            zip64endrec = (_EOCD64_SIG + _u64(44) + _u16(45) + _u16(45) + _u32(0) + _u32(0)
                                + _u64(centDirCount) + _u64(centDirCount) + _u64(centDirSize)
                                + _u64(centDirOffset))
             self.fp.write(zip64endrec)
-            var zip64locrec = _EOCD64_LOC_SIG + _u32(0) + _u64(pos2) + _u32(1)
+            zip64locrec = _EOCD64_LOC_SIG + _u32(0) + _u64(pos2) + _u32(1)
             self.fp.write(zip64locrec)
             centDirCount = min(centDirCount, 0xFFFF)
             centDirSize = min(centDirSize, 0xFFFFFFFF)
             centDirOffset = min(centDirOffset, 0xFFFFFFFF)
-        var endrec = (_EOCD_SIG + _u16(0) + _u16(0) + _u16(centDirCount) + _u16(centDirCount)
+        endrec = (_EOCD_SIG + _u16(0) + _u16(0) + _u16(centDirCount) + _u16(centDirCount)
                       + _u32(centDirSize) + _u32(centDirOffset) + _u16(len(self._comment)))
         self.fp.write(endrec)
         self.fp.write(self._comment)
@@ -1483,11 +1483,11 @@ class ZipFile:
 
 
 def _strip_zip64(extra):
-    var out = b""
-    var i = 0
+    out = b""
+    i = 0
     while i + 4 <= len(extra):
-        var tp = _le(extra, i, 2)
-        var ln = _le(extra, i + 2, 2)
+        tp = _le(extra, i, 2)
+        ln = _le(extra, i + 2, 2)
         if tp != 1:
             out = out + extra[i:i + 4 + ln]
         i = i + 4 + ln
@@ -1505,7 +1505,7 @@ def _check_zipfile(fp):
 
 def is_zipfile(filename):
     """Quickly see if a file is a ZIP file by checking the magic number."""
-    var result = False
+    result = False
     try:
         if hasattr(filename, "read"):
             result = _check_zipfile(filename)
@@ -1531,13 +1531,13 @@ class Path:
 
     def _names(self):
         # the archive's names and the directories they imply
-        var names = list(self.root.namelist())
-        var seen = set(names)
+        names = list(self.root.namelist())
+        seen = set(names)
         for n in list(names):
-            var parts = n.rstrip("/").split("/")
-            var k = 1
+            parts = n.rstrip("/").split("/")
+            k = 1
             while k < len(parts):
-                var d = "/".join(parts[:k]) + "/"
+                d = "/".join(parts[:k]) + "/"
                 if d not in seen:
                     seen.add(d)
                     names.append(d)
@@ -1547,10 +1547,10 @@ class Path:
     def open(self, mode="r", *args, pwd=None, **kwargs):
         if self.is_dir():
             raise IsADirectoryError(self.at)
-        var zip_mode = mode[0]
+        zip_mode = mode[0]
         if not self.exists() and zip_mode == "r":
             raise FileNotFoundError(self.at)
-        var stream = self.root.open(self.at, zip_mode, pwd=pwd)
+        stream = self.root.open(self.at, zip_mode, pwd=pwd)
         if "b" in mode:
             if args or kwargs:
                 raise ValueError("encoding args invalid for binary operation")
@@ -1563,13 +1563,13 @@ class Path:
 
     @property
     def suffix(self):
-        var n = self.name
-        var i = n.rfind(".")
+        n = self.name
+        i = n.rfind(".")
         return n[i:] if 0 < i < len(n) - 1 else ""
 
     @property
     def suffixes(self):
-        var n = self.name
+        n = self.name
         if n.endswith("."):
             return []
         n = n.lstrip(".")
@@ -1577,8 +1577,8 @@ class Path:
 
     @property
     def stem(self):
-        var n = self.name
-        var i = n.rfind(".")
+        n = self.name
+        i = n.rfind(".")
         return n[:i] if 0 < i < len(n) - 1 else n
 
     @property
@@ -1611,7 +1611,7 @@ class Path:
     def iterdir(self):
         if not self.is_dir():
             raise ValueError("Can't listdir a file")
-        var subs = [self._next(n) for n in self._names()]
+        subs = [self._next(n) for n in self._names()]
         return iter([p for p in subs if self._is_child(p)])
 
     def __str__(self):
@@ -1621,10 +1621,10 @@ class Path:
         return "Path(" + repr(self.root.filename) + ", " + repr(self.at) + ")"
 
     def joinpath(self, *other):
-        var at = self.at
+        at = self.at
         for o in other:
             at = (at.rstrip("/") + "/" + o) if at else o
-        var names = self._names()
+        names = self._names()
         if at not in names and (at + "/") in names:
             at = at + "/"
         return self._next(at)
@@ -1636,7 +1636,7 @@ class Path:
     def parent(self):
         if not self.at:
             return self._next("")
-        var parent_at = self.at.rstrip("/").rpartition("/")[0]
+        parent_at = self.at.rstrip("/").rpartition("/")[0]
         if parent_at:
             parent_at = parent_at + "/"
         return self._next(parent_at)
@@ -1646,9 +1646,9 @@ class Path:
 def main(args=None):
     import sys
     import argparse
-    var description = "A simple command-line interface for zipfile module."
-    var parser = argparse.ArgumentParser(description=description)
-    var group = parser.add_mutually_exclusive_group(required=True)
+    description = "A simple command-line interface for zipfile module."
+    parser = argparse.ArgumentParser(description=description)
+    group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("-l", "--list", metavar="<zipfile>", help="Show listing of a zipfile")
     group.add_argument("-e", "--extract", nargs=2, metavar=("<zipfile>", "<output_dir>"),
                        help="Extract zipfile into target dir")
@@ -1657,12 +1657,12 @@ def main(args=None):
     group.add_argument("-t", "--test", metavar="<zipfile>", help="Test if a zipfile is valid")
     parser.add_argument("--metadata-encoding", metavar="<encoding>",
                         help="Specify encoding of member names for -l, -e and -t")
-    var a = parser.parse_args(args)
-    var encoding = a.metadata_encoding
+    a = parser.parse_args(args)
+    encoding = a.metadata_encoding
     if a.test is not None:
-        var src = a.test
+        src = a.test
         with ZipFile(src, "r", metadata_encoding=encoding) as zf:
-            var badfile = zf.testzip()
+            badfile = zf.testzip()
         if badfile:
             print("The following enclosed file is corrupted: " + repr(badfile))
         print("Done testing")
@@ -1676,8 +1676,8 @@ def main(args=None):
         if encoding:
             print("Non-conforming encodings not supported with -c.", file=sys.stderr)
             sys.exit(1)
-        var zip_name = a.create.pop(0)
-        var files = a.create
+        zip_name = a.create.pop(0)
+        files = a.create
 
         def addToZip(zf, path, zippath):
             if os.path.isfile(path):
@@ -1690,7 +1690,7 @@ def main(args=None):
 
         with ZipFile(zip_name, "w") as zf:
             for path in files:
-                var zippath = os.path.basename(path)
+                zippath = os.path.basename(path)
                 if not zippath:
                     zippath = os.path.basename(os.path.dirname(path))
                 if zippath in ("", _CURDIR, _PARDIR):

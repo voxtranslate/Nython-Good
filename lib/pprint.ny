@@ -33,7 +33,7 @@ __all__ = ["pprint", "pformat", "isreadable", "isrecursive", "saferepr",
 
 def _tn(x):
     # the type's name as Python spells it
-    var n = type(x).__name__
+    n = type(x).__name__
     if n == "string":
         return "str"
     if n == "map":
@@ -57,7 +57,7 @@ class _PPOut:
 
 def pprint(object, stream=None, indent=1, width=80, depth=None, *, compact=False,
            sort_dicts=True, underscore_numbers=False):
-    var printer = PrettyPrinter(stream=stream, indent=indent, width=width, depth=depth,
+    printer = PrettyPrinter(stream=stream, indent=indent, width=width, depth=depth,
                                 compact=compact, sort_dicts=sort_dicts,
                                 underscore_numbers=underscore_numbers)
     printer.pprint(object)
@@ -108,10 +108,10 @@ def _comparable(a, b):
         return True
     if isinstance(a, (set, frozenset)) and isinstance(b, (set, frozenset)):
         return True
-    var ta = _tn(a)
+    ta = _tn(a)
     if ta not in _BUILTIN_TYPE_NAMES and hasattr(a, "__lt__"):
         return True
-    var tb = _tn(b)
+    tb = _tn(b)
     return tb not in _BUILTIN_TYPE_NAMES and hasattr(b, "__gt__")
 
 
@@ -127,8 +127,8 @@ class _safe_key:
         self.obj = obj
 
     def __lt__(self, other):
-        var a = self.obj
-        var b = other.obj
+        a = self.obj
+        b = other.obj
         if _comparable(a, b):
             try:
                 return a < b
@@ -142,14 +142,14 @@ def _safe_tuple(t):
 
 
 def _sorted_items(d):
-    var items = list(d.items())
+    items = list(d.items())
     # keys that are all strings, or all numbers, sort by themselves (dict
     # keys are distinct, so the values never decide); the general case
     # wraps both sides in _safe_key
-    var all_str = True
-    var all_num = True
+    all_str = True
+    all_num = True
     for kv in items:
-        var k = kv[0]
+        k = kv[0]
         if not isinstance(k, str):
             all_str = False
         if not _is_num(k) or k != k:
@@ -166,12 +166,12 @@ def _recursion(object):
 
 
 def _wrap_bytes_repr(object, width, allowance):
-    var out = []
-    var current = b""
-    var last = len(object) // 4 * 4
+    out = []
+    current = b""
+    last = len(object) // 4 * 4
     for i in range(0, len(object), 4):
-        var part = object[i:i + 4]
-        var candidate = current + part
+        part = object[i:i + 4]
+        candidate = current + part
         if i == last:
             width = width - allowance
         if len(repr(candidate)) > width:
@@ -187,11 +187,11 @@ def _wrap_bytes_repr(object, width, allowance):
 
 def _str_parts(line):
     # re.findall(r'\S*\s*', line) without the empty match at the end
-    var parts = []
-    var n = len(line)
-    var i = 0
+    parts = []
+    n = len(line)
+    i = 0
     while i < n:
-        var j = i
+        j = i
         while j < n and not line[j].isspace():
             j = j + 1
         while j < n and line[j].isspace():
@@ -231,12 +231,12 @@ class PrettyPrinter:
 
     def pprint(self, object):
         if self._stream is not None:
-            var out = _PPOut()
+            out = _PPOut()
             self._format(object, out, 0, 0, {}, 0)
             self._stream.write(out.getvalue() + "\n")
 
     def pformat(self, object):
-        var out = _PPOut()
+        out = _PPOut()
         self._format(object, out, 0, 0, {}, 0)
         return out.getvalue()
 
@@ -244,20 +244,20 @@ class PrettyPrinter:
         return self.format(object, {}, 0, 0)[2]
 
     def isreadable(self, object):
-        var r = self.format(object, {}, 0, 0)
+        r = self.format(object, {}, 0, 0)
         return r[1] and not r[2]
 
     def _format(self, object, stream, indent, allowance, context, level):
-        var objid = id(object)
+        objid = id(object)
         if objid in context:
             stream.write(_recursion(object))
             self._recursive = True
             self._readable = False
             return
-        var rep = self._repr(object, context, level)
-        var max_width = self._width - indent - allowance
+        rep = self._repr(object, context, level)
+        max_width = self._width - indent - allowance
         if len(rep) > max_width:
-            var p = self._printer_for(object)
+            p = self._printer_for(object)
             if p is not None:
                 context[objid] = 1
                 p(object, stream, indent, allowance, context, level + 1)
@@ -268,7 +268,7 @@ class PrettyPrinter:
     def _printer_for(self, object):
         # Python's _dispatch[type(object).__repr__]: the exact builtin types
         # and collections' classes
-        var t = _tn(object)
+        t = _tn(object)
         if t == "dict":
             return self._pprint_dict
         if t == "list":
@@ -304,7 +304,7 @@ class PrettyPrinter:
         if self._indent_per_level > 1:
             stream.write((self._indent_per_level - 1) * " ")
         if len(object):
-            var items = _sorted_items(object) if self._sort_dicts else list(object.items())
+            items = _sorted_items(object) if self._sort_dicts else list(object.items())
             self._format_dict_items(items, stream, indent, allowance + 1, context, level)
         stream.write("}")
 
@@ -312,7 +312,7 @@ class PrettyPrinter:
         if not len(object):
             stream.write(repr(object))
             return
-        var name = _tn(object)
+        name = _tn(object)
         stream.write(name + "(")
         self._format(list(object.items()), stream, indent + len(name) + 1, allowance + 1, context, level)
         stream.write(")")
@@ -324,7 +324,7 @@ class PrettyPrinter:
 
     def _pprint_tuple(self, object, stream, indent, allowance, context, level):
         stream.write("(")
-        var endchar = ",)" if len(object) == 1 else ")"
+        endchar = ",)" if len(object) == 1 else ")"
         self._format_items(object, stream, indent, allowance + len(endchar), context, level)
         stream.write(endchar)
 
@@ -332,14 +332,14 @@ class PrettyPrinter:
         if not len(object):
             stream.write(repr(object))
             return
-        var endchar = "}"
+        endchar = "}"
         if _tn(object) == "set":
             stream.write("{")
         else:
             stream.write(_tn(object) + "({")
             endchar = "})"
             indent = indent + len(_tn(object)) + 1
-        var items = sorted(object, key=_safe_key)
+        items = sorted(object, key=_safe_key)
         self._format_items(items, stream, indent, allowance + len(endchar), context, level)
         stream.write(endchar)
 
@@ -347,28 +347,28 @@ class PrettyPrinter:
         if not len(object):
             stream.write(repr(object))
             return
-        var chunks = []
-        var lines = object.splitlines(True)
+        chunks = []
+        lines = object.splitlines(True)
         if level == 1:
             indent = indent + 1
             allowance = allowance + 1
-        var max_width = self._width - indent
-        var max_width1 = max_width
-        var rep = ""
+        max_width = self._width - indent
+        max_width1 = max_width
+        rep = ""
         for i in range(len(lines)):
-            var line = lines[i]
+            line = lines[i]
             rep = repr(line)
             if i == len(lines) - 1:
                 max_width1 = max_width1 - allowance
             if len(rep) <= max_width1:
                 chunks.append(rep)
             else:
-                var parts = _str_parts(line)
-                var max_width2 = max_width
-                var current = ""
+                parts = _str_parts(line)
+                max_width2 = max_width
+                current = ""
                 for j in range(len(parts)):
-                    var part = parts[j]
-                    var candidate = current + part
+                    part = parts[j]
+                    candidate = current + part
                     if j == len(parts) - 1 and i == len(lines) - 1:
                         max_width2 = max_width2 - allowance
                     if len(repr(candidate)) > max_width2:
@@ -395,12 +395,12 @@ class PrettyPrinter:
         if len(object) <= 4:
             stream.write(repr(object))
             return
-        var parens = level == 1
+        parens = level == 1
         if parens:
             indent = indent + 1
             allowance = allowance + 1
             stream.write("(")
-        var delim = ""
+        delim = ""
         for rep in _wrap_bytes_repr(object, self._width - indent, allowance):
             stream.write(delim)
             stream.write(rep)
@@ -416,13 +416,13 @@ class PrettyPrinter:
 
     def _format_dict_items(self, items, stream, indent, allowance, context, level):
         indent = indent + self._indent_per_level
-        var delimnl = ",\n" + " " * indent
-        var last_index = len(items) - 1
+        delimnl = ",\n" + " " * indent
+        last_index = len(items) - 1
         for i in range(len(items)):
-            var key = items[i][0]
-            var ent = items[i][1]
-            var last = i == last_index
-            var rep = self._repr(key, context, level)
+            key = items[i][0]
+            ent = items[i][1]
+            last = i == last_index
+            rep = self._repr(key, context, level)
             stream.write(rep)
             stream.write(": ")
             self._format(ent, stream, indent + len(rep) + 2, allowance if last else 1, context, level)
@@ -433,21 +433,21 @@ class PrettyPrinter:
         indent = indent + self._indent_per_level
         if self._indent_per_level > 1:
             stream.write((self._indent_per_level - 1) * " ")
-        var delimnl = ",\n" + " " * indent
-        var delim = ""
-        var max_width = self._width - indent + 1
-        var width = max_width
-        var seq = list(items)
-        var n = len(seq)
+        delimnl = ",\n" + " " * indent
+        delim = ""
+        max_width = self._width - indent + 1
+        width = max_width
+        seq = list(items)
+        n = len(seq)
         for k in range(n):
-            var ent = seq[k]
-            var last = k == n - 1
+            ent = seq[k]
+            last = k == n - 1
             if last:
                 max_width = max_width - allowance
                 width = width - allowance
             if self._compact:
-                var rep = self._repr(ent, context, level)
-                var w = len(rep) + 2
+                rep = self._repr(ent, context, level)
+                w = len(rep) + 2
                 if width < w:
                     width = max_width
                     if delim:
@@ -463,7 +463,7 @@ class PrettyPrinter:
             self._format(ent, stream, indent, allowance if last else 1, context, level)
 
     def _repr(self, object, context, level):
-        var r = self.format(object, context.copy(), self._depth, level)
+        r = self.format(object, context.copy(), self._depth, level)
         if not r[1]:
             self._readable = False
         if r[2]:
@@ -477,13 +477,13 @@ class PrettyPrinter:
         if not len(object):
             stream.write(repr(object))
             return
-        var rdf = self._repr(object.default_factory, context, level)
+        rdf = self._repr(object.default_factory, context, level)
         # a builtin type written as Python's repr writes a class (as
         # collections.defaultdict's own repr does)
-        var fname = getattr(object.default_factory, "__name__", None)
+        fname = getattr(object.default_factory, "__name__", None)
         if fname in ["list", "dict", "set", "int", "float", "str", "tuple"]:
             rdf = "<class '" + fname + "'>"
-        var name = _tn(object)
+        name = _tn(object)
         indent = indent + len(name) + 1
         stream.write(name + "(" + rdf + ",\n" + " " * indent)
         self._pprint_dict(object, stream, indent, allowance + 1, context, level)
@@ -493,11 +493,11 @@ class PrettyPrinter:
         if not len(object):
             stream.write(repr(object))
             return
-        var name = _tn(object)
+        name = _tn(object)
         stream.write(name + "({")
         if self._indent_per_level > 1:
             stream.write((self._indent_per_level - 1) * " ")
-        var items = object.most_common()
+        items = object.most_common()
         self._format_dict_items(items, stream, indent + len(name) + 1, allowance + 2, context, level)
         stream.write("})")
 
@@ -505,10 +505,10 @@ class PrettyPrinter:
         if not len(object.maps):
             stream.write(repr(object))
             return
-        var name = _tn(object)
+        name = _tn(object)
         stream.write(name + "(")
         indent = indent + len(name) + 1
-        var maps = object.maps
+        maps = object.maps
         for i in range(len(maps)):
             if i == len(maps) - 1:
                 self._format(maps[i], stream, indent, allowance + 1, context, level)
@@ -521,7 +521,7 @@ class PrettyPrinter:
         if not len(object):
             stream.write(repr(object))
             return
-        var name = _tn(object)
+        name = _tn(object)
         stream.write(name + "(")
         indent = indent + len(name) + 1
         stream.write("[")
@@ -530,14 +530,14 @@ class PrettyPrinter:
             stream.write("])")
         else:
             self._format_items(list(object), stream, indent, 2, context, level)
-            var rml = self._repr(object.maxlen, context, level)
+            rml = self._repr(object.maxlen, context, level)
             stream.write("],\n" + " " * indent + "maxlen=" + rml + ")")
 
     def _pprint_user_data(self, object, stream, indent, allowance, context, level):
         self._format(object.data, stream, indent, allowance, context, level - 1)
 
     def _safe_repr(self, object, context, maxlevels, level):
-        var t = _tn(object)
+        t = _tn(object)
         if t == "int":
             if self._underscore_numbers:
                 return (format(object, "_d"), True, False)
@@ -545,20 +545,20 @@ class PrettyPrinter:
         if t == "dict":
             if not object:
                 return ("{}", True, False)
-            var objid = id(object)
+            objid = id(object)
             if maxlevels and level >= maxlevels:
                 return ("{...}", False, objid in context)
             if objid in context:
                 return (_recursion(object), False, True)
             context[objid] = 1
-            var readable = True
-            var recursive = False
-            var components = []
+            readable = True
+            recursive = False
+            components = []
             level = level + 1
-            var items = _sorted_items(object) if self._sort_dicts else list(object.items())
+            items = _sorted_items(object) if self._sort_dicts else list(object.items())
             for kv in items:
-                var kr = self.format(kv[0], context, maxlevels, level)
-                var vr = self.format(kv[1], context, maxlevels, level)
+                kr = self.format(kv[0], context, maxlevels, level)
+                vr = self.format(kv[1], context, maxlevels, level)
                 components.append(kr[0] + ": " + vr[0])
                 readable = readable and kr[1] and vr[1]
                 if kr[2] or vr[2]:
@@ -566,8 +566,8 @@ class PrettyPrinter:
             del context[objid]
             return ("{" + ", ".join(components) + "}", readable, recursive)
         if t == "list" or t == "tuple":
-            var fmt_open = "["
-            var fmt_close = "]"
+            fmt_open = "["
+            fmt_close = "]"
             if t == "list":
                 if not object:
                     return ("[]", True, False)
@@ -579,18 +579,18 @@ class PrettyPrinter:
                     return ("()", True, False)
                 fmt_open = "("
                 fmt_close = ")"
-            var oid = id(object)
+            oid = id(object)
             if maxlevels and level >= maxlevels:
                 return (fmt_open + "..." + fmt_close, False, oid in context)
             if oid in context:
                 return (_recursion(object), False, True)
             context[oid] = 1
-            var readable2 = True
-            var recursive2 = False
-            var comps = []
+            readable2 = True
+            recursive2 = False
+            comps = []
             level = level + 1
             for o in object:
-                var orr = self.format(o, context, maxlevels, level)
+                orr = self.format(o, context, maxlevels, level)
                 comps.append(orr[0])
                 if not orr[1]:
                     readable2 = False
@@ -598,7 +598,7 @@ class PrettyPrinter:
                     recursive2 = True
             del context[oid]
             return (fmt_open + ", ".join(comps) + fmt_close, readable2, recursive2)
-        var rep = repr(object)
+        rep = repr(object)
         if t in ("str", "bytes", "bytearray", "float", "complex", "bool", "NoneType"):
             return (rep, True, False)
         return (rep, bool(rep) and not rep.startswith("<"), False)

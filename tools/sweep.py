@@ -99,6 +99,16 @@ def main(argv):
         api = subprocess.run([shutil.which("python3"), os.path.join(REPO, "tools", "api_diff.py"), "--check", baseline,
                               "--bin", binary, "-j", str(jobs)], capture_output=True, text=True, errors="replace")
         cur[("tools/api_baseline.json", "api")] = ("ok" if api.returncode == 0 else "fail", api.stdout + api.stderr)
+    # round 88: the engines trust the installation's Python-language library
+    # files to pass CPython 3.12's front end (src/Lexer.cpp, NY_PYFRONT):
+    # each must (tools/pyfront_libcheck.py), and none may use Nython's `var`
+    # (tools/py_drop_var.py --check)
+    lc = subprocess.run([sys.executable, os.path.join(REPO, "tools", "pyfront_libcheck.py"), "--bin", binary],
+                        capture_output=True, text=True, errors="replace")
+    cur[("lib/ (Python-language)", "pyfront")] = ("ok" if lc.returncode == 0 else "fail", lc.stdout + lc.stderr)
+    dv = subprocess.run([sys.executable, os.path.join(REPO, "tools", "py_drop_var.py"), "--check"],
+                        capture_output=True, text=True, errors="replace")
+    cur[("lib/ (Python-language)", "var")] = ("ok" if dv.returncode == 0 else "fail", dv.stdout + dv.stderr)
     bad = sorted(k for k, v in cur.items() if v[0] != "ok")
     print("%d runs, %d not ok" % (len(cur), len(bad)))
     for k in bad:

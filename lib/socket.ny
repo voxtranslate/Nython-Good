@@ -22,7 +22,7 @@
 # destination address, CAPI, socket objects' family/type as enum members.
 
 def _consts():
-    var d = {}
+    d = {}
     for pair in _net_constants():
         d[pair[0]] = pair[1]
     return d
@@ -115,7 +115,7 @@ class SocketIO:
     def _fill(self):
         if self.eof:
             return False
-        var chunk = self.sock.recv(65536)
+        chunk = self.sock.recv(65536)
         if len(chunk) == 0:
             self.eof = True
             return False
@@ -127,7 +127,7 @@ class SocketIO:
         return True
 
     def _take(self, n):
-        var part = self.buf[self.pos:self.pos + n]
+        part = self.buf[self.pos:self.pos + n]
         self.pos = self.pos + len(part)
         if self.pos >= len(self.buf):
             self.buf = b""
@@ -141,18 +141,18 @@ class SocketIO:
 
     def read(self, n=-1):
         if n is None or n < 0:
-            var parts = [self._take(len(self.buf))]
+            parts = [self._take(len(self.buf))]
             while not self.eof:
-                var d = self.sock.recv(1048576)
+                d = self.sock.recv(1048576)
                 if len(d) == 0:
                     self.eof = True
                     break
                 parts.append(d)
             return self._out(b"".join(parts))
-        var parts2 = [self._take(n)]
-        var have = len(parts2[0])
+        parts2 = [self._take(n)]
+        have = len(parts2[0])
         while have < n and not self.eof:
-            var d2 = self.sock.recv(min(n - have, 1048576))
+            d2 = self.sock.recv(min(n - have, 1048576))
             if len(d2) == 0:
                 self.eof = True
                 break
@@ -174,23 +174,23 @@ class SocketIO:
         return self.buf[self.pos:]
 
     def readline(self, limit=-1):
-        var scanned = self.pos
+        scanned = self.pos
         while True:
-            var i = self.buf.find(b"\n", scanned)
+            i = self.buf.find(b"\n", scanned)
             if i >= 0 and (limit < 0 or i + 1 - self.pos <= limit):
                 return self._out(self._take(i + 1 - self.pos))
             if limit >= 0 and len(self.buf) - self.pos >= limit:
                 return self._out(self._take(limit))
             scanned = len(self.buf)
-            var before = self.pos
+            before = self.pos
             if not self._fill():
                 return self._out(self._take(len(self.buf)))
             scanned = scanned - before
 
     def readlines(self):
-        var out = []
+        out = []
         while True:
-            var line = self.readline()
+            line = self.readline()
             if len(line) == 0:
                 return out
             out.append(line)
@@ -242,13 +242,13 @@ def _recv_into(sock, buffer, nbytes, flags, what):
     # caller's buffer in place (round 84: any writable buffer)
     if nbytes < 0:
         raise ValueError("negative buffersize in " + what)
-    var view = _ny_writable_view(buffer, what + "() argument 1")
+    view = _ny_writable_view(buffer, what + "() argument 1")
     try:
-        var n = nbytes if nbytes > 0 else len(view)
+        n = nbytes if nbytes > 0 else len(view)
         if n > len(view):
             raise ValueError("buffer too small for requested bytes")
         if what == "recvfrom_into":
-            var r = _net_recvfrom(sock._h, n, flags)
+            r = _net_recvfrom(sock._h, n, flags)
             view[0:len(r[0])] = r[0]
             return (len(r[0]), _addr(r[1]))
         # straight into the buffer's memory (no bytes object in between)
@@ -292,7 +292,7 @@ class socket:
         _net_listen(self._h, backlog)
 
     def accept(self):
-        var r = _net_accept(self._h)
+        r = _net_accept(self._h)
         return (_from_handle(r[0], self.family, self.type), _addr(r[1]))
 
     def connect(self, address):
@@ -319,7 +319,7 @@ class socket:
         return _net_recv(self._h, bufsize, flags)
 
     def recvfrom(self, bufsize, flags=0):
-        var r = _net_recvfrom(self._h, bufsize, flags)
+        r = _net_recvfrom(self._h, bufsize, flags)
         return (r[0], _addr(r[1]))
 
     def recv_into(self, buffer, nbytes=0, flags=0):
@@ -384,14 +384,14 @@ class socket:
     # send / recv keep it (a parked async task); POSIX only.
     def sendmsg(self, buffers, ancdata=(), flags=0, address=None):
         _ny_sys_audit("socket.sendmsg", self, address)
-        var data = b"".join([bytes(_bl(b)) if not isinstance(b, str) else b.encode() for b in buffers])
-        var anc = []
+        data = b"".join([bytes(_bl(b)) if not isinstance(b, str) else b.encode() for b in buffers])
+        anc = []
         for item in ancdata:
             anc.append((item[0], item[1], bytes(_bl(item[2]))))
         return _net_sendmsg(self._h, data, anc, flags, address)
 
     def recvmsg(self, bufsize, ancbufsize=0, flags=0):
-        var r = _net_recvmsg(self._h, bufsize, ancbufsize, flags)
+        r = _net_recvmsg(self._h, bufsize, ancbufsize, flags)
         return (r[0], list(r[1]), r[2], r[3])
 
     def __enter__(self):
@@ -404,7 +404,7 @@ class socket:
     def __repr__(self):
         if self._closed:
             return "<socket.socket [closed] fd=-1>"
-        var s = "<socket.socket fd=" + str(self.fileno()) + ", family=" + str(self.family) + ", type=" + str(self.type)
+        s = "<socket.socket fd=" + str(self.fileno()) + ", family=" + str(self.family) + ", type=" + str(self.type)
         try:
             s = s + ", laddr=" + str(self.getsockname())
         except OSError:
@@ -415,15 +415,15 @@ def _from_handle(h, family, type):
     return socket(family, type, 0, None, h)
 
 def socketpair(family=None, type=SOCK_STREAM, proto=0):
-    var fam = family
+    fam = family
     if fam is None:
         fam = _AF_UNIX if _AF_UNIX is not None else AF_INET
-    var hs = _net_socketpair(fam, type)
+    hs = _net_socketpair(fam, type)
     return (_from_handle(hs[0], fam, type), _from_handle(hs[1], fam, type))
 
 def getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
     _ny_sys_audit("socket.getaddrinfo", host, port, int(family), int(type), int(proto))
-    var out = []
+    out = []
     for r in _net_getaddrinfo(host, port, family, type, proto, flags):
         out.append((r[0], r[1], r[2], r[3], _addr(r[4])))
     return out
@@ -434,11 +434,11 @@ _GLOBAL_DEFAULT_TIMEOUT = object()
 
 def create_connection(address, timeout=_GLOBAL_DEFAULT_TIMEOUT, source_address=None):
     # Python's: every address the name resolves to, in order, until one connects
-    var host = address[0]
-    var port = address[1]
-    var last = None
+    host = address[0]
+    port = address[1]
+    last = None
     for ai in getaddrinfo(host, port, 0, SOCK_STREAM):
-        var s = None
+        s = None
         try:
             s = socket(ai[0], ai[1], ai[2])
             if timeout is not None and timeout is not _GLOBAL_DEFAULT_TIMEOUT:
@@ -456,7 +456,7 @@ def create_connection(address, timeout=_GLOBAL_DEFAULT_TIMEOUT, source_address=N
     raise OSError("getaddrinfo returns an empty list")
 
 def create_server(address, family=AF_INET, backlog=None, reuse_port=False, dualstack_ipv6=False):
-    var s = socket(family, SOCK_STREAM)
+    s = socket(family, SOCK_STREAM)
     try:
         if sys_platform() != "win32":
             s.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
@@ -499,16 +499,16 @@ def _services_table():
     global _services
     if _services is not None:
         return _services
-    var table = []
+    table = []
     try:
-        var f = open("/etc/services")
+        f = open("/etc/services")
         for line in f:
             line = line.split("#")[0].split()
             if len(line) < 2 or "/" not in line[1]:
                 continue
-            var pp = line[1].split("/")
+            pp = line[1].split("/")
             try:
-                var port = int(pp[0])
+                port = int(pp[0])
             except ValueError:
                 continue
             for name in [line[0]] + line[2:]:
@@ -542,7 +542,7 @@ def getnameinfo(sockaddr, flags=0):
     return _net_getnameinfo(sockaddr, flags)
 
 def getfqdn(name=""):
-    var n = name
+    n = name
     if n == "" or n == "0.0.0.0":
         n = gethostname()
     try:
@@ -623,7 +623,7 @@ def has_dualstack_ipv6():
     if not has_ipv6 or IPV6_V6ONLY is None:
         return False
     try:
-        var s = socket(AF_INET6, SOCK_STREAM)
+        s = socket(AF_INET6, SOCK_STREAM)
         try:
             s.setsockopt(IPPROTO_IPV6, IPV6_V6ONLY, 0)
             return True
@@ -667,17 +667,17 @@ def recv_fds(sock, bufsize, maxfds, flags=0):
     data and a list containing the descriptors.
     """
     import struct
-    var r = sock.recvmsg(bufsize, CMSG_LEN(maxfds * 4), flags)
-    var fds = []
+    r = sock.recvmsg(bufsize, CMSG_LEN(maxfds * 4), flags)
+    fds = []
     for item in r[1]:
         if item[0] == SOL_SOCKET and item[1] == SCM_RIGHTS:
-            var d = item[2][:len(item[2]) - (len(item[2]) % 4)]
+            d = item[2][:len(item[2]) - (len(item[2]) % 4)]
             fds.extend(struct.unpack(str(len(d) // 4) + "i", d))
     return (r[0], fds, r[2], r[3])
 
 if sys_platform() != "win32":
     def _load_more():
-        var g = globals()
+        g = globals()
         for pair in _ny_os_call("socket_constants"):
             if pair[0] not in g:
                 g[pair[0]] = pair[1]
@@ -692,11 +692,11 @@ def _make_enums():
     if _enums:
         return _enums
     import enum
-    var g = globals()
+    g = globals()
     def pick(test):
-        var out = []
+        out = []
         for n in list(g):
-            var v = g[n]
+            v = g[n]
             if isinstance(v, int) and not isinstance(v, bool) and test(n):
                 out.append((n, v))
         out.sort(key=lambda kv: (kv[1], kv[0]))
@@ -714,6 +714,6 @@ def __getattr__(name):
     raise AttributeError("module 'socket' has no attribute '" + name + "'")
 
 def __dir__():
-    var names = list(globals())
+    names = list(globals())
     names.extend(["AddressFamily", "SocketKind", "MsgFlag", "AddressInfo"])
     return sorted(names)

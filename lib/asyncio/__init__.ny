@@ -157,7 +157,7 @@ class BrokenBarrierError(RuntimeError):
 
 class IncompleteReadError(EOFError):
     def __init__(self, partial, expected):
-        var want = "undefined"
+        want = "undefined"
         if expected is not None:
             want = repr(expected)
         super().__init__(str(len(partial)) + " bytes read on a total of " + want + " expected bytes")
@@ -190,7 +190,7 @@ def _now():
     return monotonic()
 
 def _running_task():
-    var h = async_current_task()
+    h = async_current_task()
     if h == 0:
         raise RuntimeError("no running event loop")
     return h
@@ -226,10 +226,10 @@ def iscoroutine(obj):
     return async_is_coroutine(obj)
 
 def iscoroutinefunction(func):
-    var f = getattr(func, "__func__", func)
+    f = getattr(func, "__func__", func)
     if getattr(f, "_is_coroutine", None) is _is_coroutine:
         return True
-    var code = getattr(f, "__code__", None)
+    code = getattr(f, "__code__", None)
     if code is None:
         return False
     return (getattr(code, "co_flags", 0) & _CO_COROUTINE) != 0
@@ -237,10 +237,10 @@ def iscoroutinefunction(func):
 _is_coroutine = object()
 
 def _callback_name(func):
-    var q = getattr(func, "__qualname__", None)
+    q = getattr(func, "__qualname__", None)
     if q:
         return q
-    var n = getattr(func, "__name__", None)
+    n = getattr(func, "__name__", None)
     if n:
         return n
     return repr(func)
@@ -248,17 +248,17 @@ def _callback_name(func):
 def _format_args(args):
     if args is None:
         return "()"
-    var parts = []
+    parts = []
     for a in args:
-        var r = repr(a)
+        r = repr(a)
         if len(r) > 30:
             r = r[:13] + "..." + r[len(r) - 14:]
         parts.append(r)
     return "(" + ", ".join(parts) + ")"
 
 def _function_source(func):
-    var f = getattr(func, "__func__", func)
-    var code = getattr(f, "__code__", None)
+    f = getattr(func, "__func__", func)
+    code = getattr(f, "__code__", None)
     if code is None:
         return None
     try:
@@ -267,20 +267,20 @@ def _function_source(func):
         return None
 
 def _format_callback_source(func, args):
-    var s = _callback_name(func) + _format_args(args)
-    var src = _function_source(func)
+    s = _callback_name(func) + _format_args(args)
+    src = _function_source(func)
     if src is not None:
         s = s + " at " + str(src[0]) + ":" + str(src[1])
     return s
 
 def _format_coroutine(coro):
-    var name = getattr(coro, "__qualname__", None) or getattr(coro, "__name__", None) or "coroutine"
-    var fr = None
+    name = getattr(coro, "__qualname__", None) or getattr(coro, "__name__", None) or "coroutine"
+    fr = None
     try:
         fr = coro.cr_frame
     except BaseException:
         fr = None
-    var code = getattr(coro, "cr_code", None)
+    code = getattr(coro, "cr_code", None)
     if fr is not None:
         try:
             return name + "() running at " + str(fr.f_code.co_filename) + ":" + str(fr.f_lineno)
@@ -301,9 +301,9 @@ _foreign = None          # stands for async_run's private loops
 def _get_running_loop():
     if async_current_task() == 0:
         return None
-    var lh = async_current_loop()
+    lh = async_current_loop()
     if lh != 0:
-        var lo = _loops.get(lh)
+        lo = _loops.get(lh)
         if lo is not None:
             return lo
     global _foreign
@@ -312,7 +312,7 @@ def _get_running_loop():
     return _foreign
 
 def get_running_loop():
-    var lo = _get_running_loop()
+    lo = _get_running_loop()
     if lo is None:
         raise RuntimeError("no running event loop")
     return lo
@@ -335,8 +335,8 @@ class BaseDefaultEventLoopPolicy(AbstractEventLoopPolicy):
         self._set_called = {}
 
     def get_event_loop(self):
-        var tid = thread_os_id()
-        var lo = self._local.get(tid)
+        tid = thread_os_id()
+        lo = self._local.get(tid)
         if lo is None and not self._set_called.get(tid, False) and tid == thread_main():
             lo = self.new_event_loop()
             self._local[tid] = lo
@@ -345,7 +345,7 @@ class BaseDefaultEventLoopPolicy(AbstractEventLoopPolicy):
         return lo
 
     def set_event_loop(self, loop):
-        var tid = thread_os_id()
+        tid = thread_os_id()
         self._set_called[tid] = True
         if loop is not None and not isinstance(loop, AbstractEventLoop):
             raise TypeError("loop must be an instance of AbstractEventLoop or None, not '" + type(loop).__name__ + "'")
@@ -379,7 +379,7 @@ def set_event_loop_policy(policy):
     _policy = policy
 
 def get_event_loop():
-    var lo = _get_running_loop()
+    lo = _get_running_loop()
     if lo is not None:
         return lo
     return get_event_loop_policy().get_event_loop()
@@ -436,7 +436,7 @@ class Handle:
             self._source_traceback = _caller_site(2)
 
     def _repr_info(self):
-        var info = [self.__class__.__name__]
+        info = [self.__class__.__name__]
         if self._cancelled:
             info.append("cancelled")
         if self._callback is not None:
@@ -474,10 +474,10 @@ class Handle:
             return
         self._ran = True
         global _cb_task
-        var prev = _cb_task
+        prev = _cb_task
         _cb_task = async_current_task()
-        var t0 = 0
-        var lo = self._loop
+        t0 = 0
+        lo = self._loop
         if lo._debug:
             t0 = monotonic()
         try:
@@ -491,7 +491,7 @@ class Handle:
             # a callback parked in a blocking call (time.sleep parks the
             # task) is cancelled when its loop closes: not an error then
             if not (lo._closed and isinstance(exc, CancelledError)):
-                var ctx = {"message": "Exception in callback " + _format_callback_source(self._callback, self._args),
+                ctx = {"message": "Exception in callback " + _format_callback_source(self._callback, self._args),
                            "exception": exc, "handle": self}
                 if self._source_traceback is not None:
                     ctx["source_traceback"] = [self._source_traceback]
@@ -499,7 +499,7 @@ class Handle:
         finally:
             _cb_task = prev
         if lo._debug:
-            var dt = monotonic() - t0
+            dt = monotonic() - t0
             if dt >= lo.slow_callback_duration:
                 logger.warning("Executing %s took %.3f seconds", repr(self), dt)
 
@@ -511,8 +511,8 @@ class TimerHandle(Handle):
         self._scheduled = False
 
     def _repr_info(self):
-        var info = super()._repr_info()
-        var pos = 1
+        info = super()._repr_info()
+        pos = 1
         if self._cancelled:
             pos = 2
         info.insert(pos, "when=" + str(self._when))
@@ -557,7 +557,7 @@ class TimerHandle(Handle):
 def _caller_site(depth):
     # (file, line, function) of a caller, for debug-mode reports
     try:
-        var f = sys._getframe(depth + 1)
+        f = sys._getframe(depth + 1)
         return (f.f_code.co_filename, f.f_lineno, f.f_code.co_name)
     except BaseException:
         return None
@@ -600,12 +600,12 @@ class Future:
         _report_unretrieved(self, self.__class__.__name__, self._exception)
 
     def _repr_info(self):
-        var info = [string_lower(self._state)]
+        info = [string_lower(self._state)]
         if self._state == _FINISHED:
             if self._exception is not None:
                 info.append("exception=" + repr(self._exception))
             else:
-                var r = repr(self._result)
+                r = repr(self._result)
                 if len(r) > 60:
                     r = r[:28] + "..." + r[len(r) - 29:]
                 info.append("result=" + r)
@@ -676,12 +676,12 @@ class Future:
         return True
 
     def _schedule_callbacks(self):
-        var ev = self._ev
+        ev = self._ev
         if ev is not None:
             event_set(ev)
         if len(self._callbacks) == 0:
             return
-        var cbs = self._callbacks
+        cbs = self._callbacks
         self._callbacks = []
         for c in cbs:
             self._loop.call_soon(c[0], self, context=c[1])
@@ -693,8 +693,8 @@ class Future:
             self._callbacks.append((fn, context))
 
     def remove_done_callback(self, fn):
-        var keep = []
-        var n = 0
+        keep = []
+        n = 0
         for c in self._callbacks:
             if c[0] == fn:
                 n = n + 1
@@ -728,27 +728,27 @@ class Future:
                 self._asyncio_future_blocking = False
                 self._waiters = self._waiters - 1
                 if self._waiters == 0 and self._state != _PENDING and self._ev is not None:
-                    var ev = self._ev
+                    ev = self._ev
                     self._ev = None
                     _ev_put(ev)
         return self.result()
 
 def _cancel_text(e):
     # the message a CancelledError carries, none for the runtime's own text
-    var a = getattr(e, "args", ())
+    a = getattr(e, "args", ())
     if len(a) == 0:
         return None
-    var m = a[0]
+    m = a[0]
     if isinstance(m, str) and (" was cancelled" in m):
         return None
     return m
 
 def _report_unretrieved(fut, kind, exc):
-    var loop = getattr(fut, "_loop", None)
+    loop = getattr(fut, "_loop", None)
     if loop is None:
         return
-    var ctx = {"message": kind + " exception was never retrieved", "exception": exc, "future": fut}
-    var tb = getattr(fut, "_source_traceback", None) or getattr(fut, "_created_at", None)
+    ctx = {"message": kind + " exception was never retrieved", "exception": exc, "future": fut}
+    tb = getattr(fut, "_source_traceback", None) or getattr(fut, "_created_at", None)
     if tb is not None:
         ctx["source_traceback"] = tb if isinstance(tb, list) else [tb]
     try:
@@ -768,7 +768,7 @@ def _copy_future_state(source, dest):
     if source.cancelled():
         dest.cancel()
     else:
-        var exc = source.exception()
+        exc = source.exception()
         if exc is not None:
             dest.set_exception(exc)
         else:
@@ -777,10 +777,10 @@ def _copy_future_state(source, dest):
 def _chain_future(source, dest):
     # When source finishes, dest gets its outcome (on dest's loop); a
     # cancelled dest cancels source.
-    var dest_loop = None
+    dest_loop = None
     if isfuture(dest):
         dest_loop = dest._loop
-    var source_loop = None
+    source_loop = None
     if isfuture(source):
         source_loop = source._loop
     def _set_state(fut, other):
@@ -792,7 +792,7 @@ def _chain_future(source, dest):
             if other.cancelled():
                 fut.cancel()
                 return
-            var exc = other.exception()
+            exc = other.exception()
             if exc is not None:
                 fut.set_exception(exc)
             else:
@@ -821,7 +821,7 @@ def wrap_future(future, *, loop=None):
         return future
     if loop is None:
         loop = get_event_loop()
-    var new_future = loop.create_future()
+    new_future = loop.create_future()
     _chain_future(future, new_future)
     return new_future
 
@@ -832,9 +832,9 @@ _task_count = 0
 _prune_at = 512
 
 def _forget_done():
-    var gone = []
+    gone = []
     for h in _tasks:
-        var finished = True
+        finished = True
         try:
             finished = task_done(h)
         except ValueError:
@@ -871,14 +871,14 @@ def _cancel_handle(h):
 def _spawn_internal(lo, coro):
     # a task of the loop's own (a transport's reader, a watcher): nothing
     # asks about it once it has finished, so its records go then
-    var h = lo._spawn(coro, False)
+    h = lo._spawn(coro, False)
     async_task_detach(h)
     return h
 
 async def _in_context(ctx, coro):
     # create_task(context=ctx): the task's steps run in ctx, and what they
     # set is seen there afterwards (contextvars.Context.run's rule)
-    var prev_obj = thread_local_get("__ny_ctx_obj", None)
+    prev_obj = thread_local_get("__ny_ctx_obj", None)
     thread_local_set("__ny_ctx_obj", ctx)
     ctx._entered = True
     thread_local_set("__ny_ctx_data", ctx._data)
@@ -916,14 +916,14 @@ class Task(Future):
             self._h = _handle
             _register(self)
             return
-        var body = coro
+        body = coro
         if context is not None:
             body = _in_context(context, coro)
         if loop._tracking():
             # structured concurrency (debug / orphans=): where it was made,
             # by which task, and a check when it ends
             self._created_at = _caller_site(2)
-            var parent = current_task()
+            parent = current_task()
             if parent is not None:
                 self._parent = parent
                 if parent._children is None:
@@ -933,7 +933,7 @@ class Task(Future):
         # the registry lets go of it when its body ends (round 82): a
         # finished task the program dropped is collected, as CPython's,
         # and an error nobody retrieved is reported then
-        var box = [0]
+        box = [0]
         self._h = loop._spawn(_forget_when_done(box, body), eager_start)
         box[0] = self._h
         _register(self)
@@ -941,8 +941,8 @@ class Task(Future):
             _tasks.pop(self._h, None)
 
     def __repr__(self):
-        var info = []
-        var st = "pending"
+        info = []
+        st = "pending"
         if task_done(self._h):
             st = "finished"
             if task_cancelled(self._h):
@@ -955,8 +955,8 @@ class Task(Future):
             info.append("coro=<" + _format_coroutine(self._coro) + ">")
         if st == "finished":
             try:
-                var r = task_result(self._h)
-                var rr = repr(r)
+                r = task_result(self._h)
+                rr = repr(r)
                 if len(rr) > 60:
                     rr = rr[:28] + "..." + rr[len(rr) - 29:]
                 info.append("result=" + rr)
@@ -974,10 +974,10 @@ class Task(Future):
         # are freed once it has finished - after reporting an error nobody
         # awaited or asked for (round 82: "Task exception was never
         # retrieved", as CPython's Future.__del__)
-        var h = getattr(self, "_h", 0)
+        h = getattr(self, "_h", 0)
         if h:
             if task_error_unseen(h):
-                var exc = None
+                exc = None
                 try:
                     task_result(h)
                 except BaseException as e:
@@ -998,7 +998,7 @@ class Task(Future):
         self._name = str(value)
 
     def get_stack(self, *, limit=None):
-        var fr = getattr(self._coro, "cr_frame", None)
+        fr = getattr(self._coro, "cr_frame", None)
         if fr is None:
             return []
         return [fr]
@@ -1006,7 +1006,7 @@ class Task(Future):
     def print_stack(self, *, limit=None, file=None):
         if file is None:
             file = sys.stderr
-        var frames = self.get_stack(limit=limit)
+        frames = self.get_stack(limit=limit)
         if len(frames) == 0:
             print("No stack for " + repr(self), file=file)
         else:
@@ -1068,8 +1068,8 @@ class Task(Future):
             _spawn_internal(self._loop, _task_watcher(self))
 
     def remove_done_callback(self, fn):
-        var keep = []
-        var n = 0
+        keep = []
+        n = 0
         for c in self._callbacks:
             if c[0] == fn:
                 n = n + 1
@@ -1079,7 +1079,7 @@ class Task(Future):
         return n
 
 def _run_task_callbacks(t):
-    var cbs = t._callbacks
+    cbs = t._callbacks
     t._callbacks = []
     for c in cbs:
         Handle(c[0], (t,), t._loop, c[1])._run()
@@ -1097,7 +1097,7 @@ async def _tracked(t, body):
     try:
         return await body
     finally:
-        var kids = t._children
+        kids = t._children
         # a run's main task: what it leaves is reported when the run ends
         if kids is not None and not t._run_main:
             for k in kids:
@@ -1110,13 +1110,13 @@ class _GatheringFuture(Task):
     pass
 
 def _wrap(h, name=None, coro=None):
-    var t = _tasks.get(h)
+    t = _tasks.get(h)
     if t is None:
         t = Task(coro, loop=_get_running_loop() or get_event_loop(), name=name, _handle=h)
     return t
 
 def create_task(coro, *, name=None, context=None):
-    var lo = get_running_loop()
+    lo = get_running_loop()
     return lo.create_task(coro, name=name, context=context)
 
 def ensure_future(coro_or_future, *, loop=None):
@@ -1124,7 +1124,7 @@ def ensure_future(coro_or_future, *, loop=None):
         if loop is not None and loop is not coro_or_future._loop:
             raise ValueError("The future belongs to a different loop than the one specified as the loop argument")
         return coro_or_future
-    var should_close = True
+    should_close = True
     if iscoroutine(coro_or_future):
         if loop is None:
             loop = get_event_loop()
@@ -1143,7 +1143,7 @@ async def _wrap_awaitable(aw):
 def current_task(loop=None):
     # none in a loop callback or the loop's own machinery (a transport's
     # reader calling the protocol), as CPython's callbacks
-    var h = async_current_task_user()
+    h = async_current_task_user()
     if h == 0 or h == _cb_task:
         return None
     if loop is not None and _get_running_loop() is not loop:
@@ -1153,9 +1153,9 @@ def current_task(loop=None):
 def all_tasks(loop=None):
     if loop is None:
         loop = get_running_loop()
-    var out = set()
+    out = set()
     for h in list(_tasks.keys()):
-        var t = _tasks.get(h)
+        t = _tasks.get(h)
         if t is not None and t._loop is loop:
             try:
                 if not task_done(h):
@@ -1186,7 +1186,7 @@ async def sleep(delay, result=None):
 def gather(*aws, return_exceptions=False):
     # A future over the awaitables' results, in their order; cancelling it
     # cancels them.
-    var lo = _get_running_loop()
+    lo = _get_running_loop()
     if lo is None:
         # the loop of the first future given, as CPython's gather
         for a in aws:
@@ -1196,10 +1196,10 @@ def gather(*aws, return_exceptions=False):
     if lo is None:
         lo = get_event_loop()
     if len(aws) == 0:
-        var outer = lo.create_future()
+        outer = lo.create_future()
         outer.set_result([])
         return outer
-    var h = None
+    h = None
     if return_exceptions:
         h = gather_settled(*aws)
     else:
@@ -1223,7 +1223,7 @@ async def wait_for(fut, timeout):
         return await fut
 
 async def _cancel_and_wait(fut):
-    var ev = Event()
+    ev = Event()
     fut.add_done_callback(lambda _f: ev.set())
     fut.cancel()
     await ev.wait()
@@ -1231,7 +1231,7 @@ async def _cancel_and_wait(fut):
 async def wait(fs, *, timeout=None, return_when=ALL_COMPLETED):
     if isfuture(fs) or iscoroutine(fs):
         raise TypeError("expect a list of futures, not " + type(fs).__name__)
-    var items = list(fs)
+    items = list(fs)
     if len(items) == 0:
         raise ValueError("Set of Tasks/Futures is empty.")
     if return_when != FIRST_COMPLETED and return_when != FIRST_EXCEPTION and return_when != ALL_COMPLETED:
@@ -1240,10 +1240,10 @@ async def wait(fs, *, timeout=None, return_when=ALL_COMPLETED):
     for a in items:
         if iscoroutine(a):
             raise TypeError("Passing coroutines is forbidden, use tasks explicitly.")
-    var tasks = [ensure_future(a) for a in set(items)]
-    var ev = Event()
+    tasks = [ensure_future(a) for a in set(items)]
+    ev = Event()
     def check(_t=None):
-        var n_done = 0
+        n_done = 0
         for t in tasks:
             if t.done():
                 n_done = n_done + 1
@@ -1269,8 +1269,8 @@ async def wait(fs, *, timeout=None, return_when=ALL_COMPLETED):
             pass
         for t in tasks:
             t.remove_done_callback(check)
-    var done = set()
-    var pending = set()
+    done = set()
+    pending = set()
     for t in tasks:
         if t.done():
             done.add(t)
@@ -1283,21 +1283,21 @@ def as_completed(fs, *, timeout=None):
     # result (or raises its error / TimeoutError past the deadline).
     if isfuture(fs) or iscoroutine(fs):
         raise TypeError("expect an iterable of futures, not " + type(fs).__name__)
-    var tasks = [ensure_future(a) for a in set(fs)] if isinstance(fs, set) else [ensure_future(a) for a in fs]
-    var q = Queue()
+    tasks = [ensure_future(a) for a in set(fs)] if isinstance(fs, set) else [ensure_future(a) for a in fs]
+    q = Queue()
     for t in tasks:
         t.add_done_callback(q.put_nowait)
-    var deadline = None
+    deadline = None
     if timeout is not None:
         deadline = _now() + timeout
     return [_next_done(q, deadline) for t in tasks]
 
 async def _next_done(q, deadline):
-    var t = None
+    t = None
     if deadline is None:
         t = await q.get()
     else:
-        var left = deadline - _now()
+        left = deadline - _now()
         if left <= 0:
             raise TimeoutError()
         try:
@@ -1308,11 +1308,11 @@ async def _next_done(q, deadline):
 
 def shield(arg):
     # Cancelling the awaiting task does not cancel arg.
-    var inner = ensure_future(arg)
+    inner = ensure_future(arg)
     if inner.done():
         return inner
-    var lo = inner._loop
-    var outer = lo.create_future()
+    lo = inner._loop
+    outer = lo.create_future()
     def _inner_done_callback(inn):
         if outer.cancelled():
             if not inn.cancelled():
@@ -1321,7 +1321,7 @@ def shield(arg):
         if inn.cancelled():
             outer.cancel()
         else:
-            var exc = inn.exception()
+            exc = inn.exception()
             if exc is not None:
                 outer.set_exception(exc)
             else:
@@ -1336,11 +1336,11 @@ def shield(arg):
 async def race(*aws):
     # The result of the first awaitable to finish (or its error); the others
     # are cancelled.
-    var tasks = [ensure_future(a) for a in aws]
+    tasks = [ensure_future(a) for a in aws]
     if len(tasks) == 0:
         raise ValueError("race() needs at least one awaitable")
-    var r = await wait(tasks, return_when=FIRST_COMPLETED)
-    var winner = None
+    r = await wait(tasks, return_when=FIRST_COMPLETED)
+    winner = None
     for t in tasks:
         if t.done() and winner is None:
             winner = t
@@ -1351,7 +1351,7 @@ async def race(*aws):
 
 async def map_bounded(fn, items, limit=8):
     # [await fn(x) for x in items] with at most `limit` running at once.
-    var sem = Semaphore(limit)
+    sem = Semaphore(limit)
     async def one(x):
         async with sem:
             return await fn(x)
@@ -1360,8 +1360,8 @@ async def map_bounded(fn, items, limit=8):
 async def to_thread(func, *args, **kwargs):
     # func(*args, **kwargs) in the default executor (a thread); awaiting it
     # lets the loop run meanwhile. It runs in a copy of the caller's context.
-    var lo = get_running_loop()
-    var ctx_data = thread_local_get("__ny_ctx_data", None)
+    lo = get_running_loop()
+    ctx_data = thread_local_get("__ny_ctx_data", None)
     def in_context():
         if ctx_data is not None:
             thread_local_set("__ny_ctx_data", ctx_data)
@@ -1373,7 +1373,7 @@ def run_coroutine_threadsafe(coro, loop):
     # concurrent-style future (result(timeout) blocks that thread).
     if not iscoroutine(coro):
         raise TypeError("A coroutine object is required")
-    var fut = _ThreadFuture()
+    fut = _ThreadFuture()
     def callback():
         try:
             _chain_future(ensure_future(coro, loop=loop), fut)
@@ -1410,10 +1410,10 @@ class _ThreadFuture:
             return
         if self._ev is None:
             self._ev = _ev_get()
-        var ev = self._ev
+        ev = self._ev
         self._waiters = self._waiters + 1
         mutex_unlock(self._lock)
-        var ok = True
+        ok = True
         try:
             if timeout is None:
                 event_wait(ev)
@@ -1422,7 +1422,7 @@ class _ThreadFuture:
         finally:
             mutex_lock(self._lock)
             self._waiters = self._waiters - 1
-            var give_back = self._waiters == 0 and self.done() and self._ev is not None
+            give_back = self._waiters == 0 and self.done() and self._ev is not None
             if give_back:
                 self._ev = None
             mutex_unlock(self._lock)
@@ -1463,7 +1463,7 @@ class _ThreadFuture:
             mutex_unlock(self._lock)
             return True
         self._state = "CANCELLED"
-        var ev = self._ev
+        ev = self._ev
         mutex_unlock(self._lock)
         if ev is not None:
             event_set(ev)
@@ -1472,7 +1472,7 @@ class _ThreadFuture:
 
     def set_running_or_notify_cancel(self):
         mutex_lock(self._lock)
-        var ok = self._state != "CANCELLED"
+        ok = self._state != "CANCELLED"
         if ok:
             self._state = "RUNNING"
         mutex_unlock(self._lock)
@@ -1486,7 +1486,7 @@ class _ThreadFuture:
         self._result = result
         self._exc = exc
         self._state = "FINISHED"
-        var ev = self._ev
+        ev = self._ev
         mutex_unlock(self._lock)
         if ev is not None:
             event_set(ev)
@@ -1512,7 +1512,7 @@ class _ThreadFuture:
 
     def _fire(self):
         mutex_lock(self._lock)
-        var cbs = self._cbs
+        cbs = self._cbs
         self._cbs = []
         mutex_unlock(self._lock)
         for fn in cbs:
@@ -1549,7 +1549,7 @@ class Timeout:
         if when is None:
             self._timeout_handler = None
         else:
-            var lo = get_running_loop()
+            lo = get_running_loop()
             if when <= lo.time():
                 self._timeout_handler = lo.call_soon(self._on_timeout)
             else:
@@ -1559,16 +1559,16 @@ class Timeout:
         return self._state == "expiring" or self._state == "expired"
 
     def __repr__(self):
-        var info = ""
+        info = ""
         if self._state == "active":
-            var w = None if self._when is None else round(self._when, 3)
+            w = None if self._when is None else round(self._when, 3)
             info = " when=" + str(w)
         return "<Timeout [" + self._state + "]" + info + ">"
 
     async def __aenter__(self):
         if self._state != "created":
             raise RuntimeError("Timeout has already been entered")
-        var task = current_task()
+        task = current_task()
         if task is None:
             raise RuntimeError("Timeout should be used inside a task")
         self._state = "active"
@@ -1596,7 +1596,7 @@ class Timeout:
         self._timeout_handler = None
 
 def timeout(delay):
-    var lo = get_running_loop()
+    lo = get_running_loop()
     return Timeout(None if delay is None else lo.time() + delay)
 
 def timeout_at(when):
@@ -1620,7 +1620,7 @@ class TaskGroup:
         self._closed = False
 
     def __repr__(self):
-        var info = []
+        info = []
         if len(self._tasks) > 0:
             info.append("tasks=" + str(len(self._tasks)))
         if len(self._errors) > 0:
@@ -1647,7 +1647,7 @@ class TaskGroup:
             raise RuntimeError("TaskGroup " + repr(self) + " has not been entered")
         if self._closed:
             raise RuntimeError("TaskGroup " + repr(self) + " is finished")
-        var t = self._loop.create_task(_tg_child(self, coro), name=name, context=context)
+        t = self._loop.create_task(_tg_child(self, coro), name=name, context=context)
         self._tasks.append(t)
         return t
 
@@ -1661,8 +1661,8 @@ class TaskGroup:
 
     async def __aexit__(self, et, ev, tb):
         self._in_body = False
-        var body_error = None
-        var propagate_cancel = None
+        body_error = None
+        propagate_cancel = None
         if et is not None and issubclass(et, CancelledError):
             if not self._parent_cancel_requested:
                 propagate_cancel = ev
@@ -1672,9 +1672,9 @@ class TaskGroup:
             if self._base_error is None and isinstance(ev, (SystemExit, KeyboardInterrupt)):
                 self._base_error = ev
             self._abort()
-        var i = 0
+        i = 0
         while i < len(self._tasks):
-            var t = self._tasks[i]
+            t = self._tasks[i]
             if not t.done():
                 try:
                     await t
@@ -1692,7 +1692,7 @@ class TaskGroup:
             raise self._base_error
         if propagate_cancel is not None and len(self._errors) == 0:
             raise propagate_cancel
-        var errs = list(self._errors)
+        errs = list(self._errors)
         if body_error is not None:
             errs.append(body_error)
         if len(errs) > 0:
@@ -1839,21 +1839,21 @@ class Condition:
     async def wait(self):
         if not self.locked():
             raise RuntimeError("cannot wait on un-acquired lock")
-        var ev = Event()
+        ev = Event()
         self._waiters.append(ev)
         self.release()
         try:
             await ev.wait()
         finally:
             # back under the lock, even when cancelled
-            var again = True
+            again = True
             while again:
                 try:
                     await self._lock.acquire()
                     again = False
                 except CancelledError:
                     pass
-            var keep = []
+            keep = []
             for w in self._waiters:
                 if w is not ev:
                     keep.append(w)
@@ -1861,7 +1861,7 @@ class Condition:
         return True
 
     async def wait_for(self, predicate):
-        var r = predicate()
+        r = predicate()
         while not r:
             await self.wait()
             r = predicate()
@@ -1870,9 +1870,9 @@ class Condition:
     def notify(self, n=1):
         if not self.locked():
             raise RuntimeError("cannot notify on un-acquired lock")
-        var k = 0
+        k = 0
         while k < n and len(self._waiters) > 0:
-            var ev = self._waiters.pop(0)
+            ev = self._waiters.pop(0)
             ev.set()
             k = k + 1
 
@@ -1891,7 +1891,7 @@ class Barrier:
         self._count = 0
 
     def __repr__(self):
-        var extra = self._state
+        extra = self._state
         if not self.broken:
             extra = extra + ", waiters:" + str(self.n_waiting) + "/" + str(self.parties)
         return "<asyncio.locks.Barrier object [" + extra + "]>"
@@ -1906,7 +1906,7 @@ class Barrier:
         async with self._cond:
             await self._block()
             try:
-                var index = self._count
+                index = self._count
                 self._count = self._count + 1
                 if index + 1 == self._parties:
                     await self._release()
@@ -1984,7 +1984,7 @@ class Queue:
         _free_native(getattr(self, "_q", 0))
 
     def _format(self):
-        var s = "maxsize=" + repr(self._maxsize)
+        s = "maxsize=" + repr(self._maxsize)
         if self._unfinished > 0:
             s = s + " tasks=" + str(self._unfinished)
         if self._shutdown:
@@ -2040,13 +2040,13 @@ class Queue:
         self._count_in()
 
     async def get(self):
-        var r = chan_recv_ok(self._q)
+        r = chan_recv_ok(self._q)
         if not r[1]:
             raise QueueShutDown()
         return self._unprep(r[0])
 
     def get_nowait(self):
-        var r = queue_try_get(self._q)
+        r = queue_try_get(self._q)
         if not r[1]:
             if self._shutdown:
                 raise QueueShutDown()
@@ -2069,7 +2069,7 @@ class Queue:
         # waiting putters raise; immediate=True also drops what is queued.
         self._shutdown = True
         if immediate:
-            var r = queue_try_get(self._q)
+            r = queue_try_get(self._q)
             while r[1]:
                 if self._unfinished > 0:
                     self.task_done()
@@ -2245,7 +2245,7 @@ class _FlowControlMixin(Transport):
         self._set_write_buffer_limits()
 
     def _maybe_pause_protocol(self):
-        var size = self.get_write_buffer_size()
+        size = self.get_write_buffer_size()
         if size <= self._high_water:
             return
         if not self._protocol_paused:
@@ -2343,7 +2343,7 @@ class _SocketTransport(_FlowControlMixin):
         loop.call_soon(self._start, waiter, call_connection_made)
 
     def __repr__(self):
-        var info = [self.__class__.__name__]
+        info = [self.__class__.__name__]
         if self._sock is None:
             info.append("closed")
         elif self._closing:
@@ -2410,12 +2410,12 @@ class _SocketTransport(_FlowControlMixin):
             logger.debug("%r resumes reading", self)
 
     async def _read_loop(self):
-        var buffered = isinstance(self._protocol, BufferedProtocol)
-        var me = async_current_task()
+        buffered = isinstance(self._protocol, BufferedProtocol)
+        me = async_current_task()
         try:
             while not self._closing and not self._read_done and not self._detached:
                 if self._paused:
-                    var rev = self._resume_ev
+                    rev = self._resume_ev
                     if rev is not None:
                         event_wait(rev)
                     continue
@@ -2426,7 +2426,7 @@ class _SocketTransport(_FlowControlMixin):
                     if not self._read_buffered():
                         return
                     continue
-                var data = None
+                data = None
                 try:
                     data = self._sock.recv(self.max_size)
                 except (BlockingIOError, InterruptedError):
@@ -2458,7 +2458,7 @@ class _SocketTransport(_FlowControlMixin):
 
     def _read_buffered(self):
         # BufferedProtocol: read into the protocol's buffer
-        var buf = None
+        buf = None
         try:
             buf = self._protocol.get_buffer(-1)
             if len(buf) == 0:
@@ -2468,7 +2468,7 @@ class _SocketTransport(_FlowControlMixin):
         except BaseException as exc:
             self._fatal_error(exc, "Fatal error: protocol.get_buffer() call failed.")
             return False
-        var nbytes = 0
+        nbytes = 0
         try:
             nbytes = self._sock.recv_into(buf)
         except (BlockingIOError, InterruptedError):
@@ -2493,7 +2493,7 @@ class _SocketTransport(_FlowControlMixin):
     def _read_ready_on_eof(self):
         if self._loop._debug:
             logger.debug("%r received EOF", self)
-        var keep_open = None
+        keep_open = None
         try:
             keep_open = self._protocol.eof_received()
         except (SystemExit, KeyboardInterrupt):
@@ -2509,12 +2509,12 @@ class _SocketTransport(_FlowControlMixin):
 
     def _stop_reader(self):
         self._read_done = True
-        var h = self._reader_h
+        h = self._reader_h
         self._reader_h = 0
         _cancel_handle(h)
 
     def _stop_writer(self):
-        var h = self._writer_h
+        h = self._writer_h
         self._writer_h = 0
         _cancel_handle(h)
 
@@ -2531,7 +2531,7 @@ class _SocketTransport(_FlowControlMixin):
             return
         if len(self._buffer) == 0:
             # try to send it now
-            var n = 0
+            n = 0
             try:
                 n = self._sock.send(data)
             except (BlockingIOError, InterruptedError):
@@ -2569,7 +2569,7 @@ class _SocketTransport(_FlowControlMixin):
                 self._sock.wait_writable()
                 if self._conn_lost or self._sock is None:
                     return
-                var n = 0
+                n = 0
                 try:
                     n = self._sock.send(bytes(self._buffer))
                 except (BlockingIOError, InterruptedError):
@@ -2673,14 +2673,14 @@ class _SocketTransport(_FlowControlMixin):
             self._sock = None
             self._protocol = None
             self._release_events()
-            var srv = self._server
+            srv = self._server
             if srv is not None:
                 srv._detach()
                 self._server = None
 
     def _release_events(self):
         if self._resume_ev is not None:
-            var ev = self._resume_ev
+            ev = self._resume_ev
             self._resume_ev = None
             if self._reader_h == 0:
                 _ev_put(ev)
@@ -2696,7 +2696,7 @@ class _SocketTransport(_FlowControlMixin):
                 event_wait(self._flushed_ev)
                 event_clear(self._flushed_ev)
         finally:
-            var ev = self._flushed_ev
+            ev = self._flushed_ev
             self._flushed_ev = None
             _ev_put(ev)
 
@@ -2707,7 +2707,7 @@ class _SocketTransport(_FlowControlMixin):
         self._stop_writer()
         self._closing = True
         self._conn_lost = self._conn_lost + 1
-        var srv = self._server
+        srv = self._server
         self._server = None
         return srv
 
@@ -2773,7 +2773,7 @@ class _DatagramTransport(DatagramTransport, _FlowControlMixin):
                 self._sock.wait_readable()
                 if self._closing:
                     return
-                var pair = None
+                pair = None
                 try:
                     pair = self._sock.recvfrom(self.max_size)
                 except (BlockingIOError, InterruptedError):
@@ -2830,7 +2830,7 @@ class _DatagramTransport(DatagramTransport, _FlowControlMixin):
         try:
             while len(self._buffer) > 0 and self._sock is not None:
                 self._sock.wait_writable()
-                var item = self._buffer[0]
+                item = self._buffer[0]
                 try:
                     if self._extra["peername"]:
                         self._sock.send(item[0])
@@ -2863,7 +2863,7 @@ class _DatagramTransport(DatagramTransport, _FlowControlMixin):
         if self._closing:
             return
         self._closing = True
-        var h = self._reader_h
+        h = self._reader_h
         self._reader_h = 0
         _cancel_handle(h)
         if len(self._buffer) == 0:
@@ -2958,7 +2958,7 @@ class Server(AbstractServer):
             self._wakeup()
 
     def _wakeup(self):
-        var waiters = self._waiters
+        waiters = self._waiters
         self._waiters = None
         if waiters is None:
             return
@@ -2987,7 +2987,7 @@ class Server(AbstractServer):
         return tuple(self._sockets)
 
     def close(self):
-        var socks = self._sockets
+        socks = self._sockets
         if socks is None:
             return
         self._sockets = None
@@ -3032,7 +3032,7 @@ class Server(AbstractServer):
         # until the server is closed and its connections are gone
         if self._waiters is None:
             return
-        var waiter = self._loop.create_future()
+        waiter = self._loop.create_future()
         self._waiters.append(waiter)
         await waiter
 
@@ -3113,7 +3113,7 @@ class BaseEventLoop(AbstractEventLoop):
         self.stop()
 
     def _raise_pending(self):
-        var e = self._pending_exc
+        e = self._pending_exc
         if e is not None:
             self._pending_exc = None
             raise e
@@ -3122,11 +3122,11 @@ class BaseEventLoop(AbstractEventLoop):
         return self._debug or (self._orphan_policy is not None and self._orphan_policy != "ignore")
 
     def _report_orphan(self, t, why):
-        var rep = _OrphanReport(t, why)
+        rep = _OrphanReport(t, why)
         self._orphans.append(rep)
         if self._orphan_policy == "ignore" or self._orphan_policy == "raise":
             return          # "raise": OrphanedTasksError is the report
-        var ctx = {"message": "Task " + repr(t.get_name()) + " " + why + " and is still running" + rep.where(), "task": t}
+        ctx = {"message": "Task " + repr(t.get_name()) + " " + why + " and is still running" + rep.where(), "task": t}
         if t._created_at is not None:
             ctx["source_traceback"] = [t._created_at]
         self.call_exception_handler(ctx)
@@ -3139,7 +3139,7 @@ class BaseEventLoop(AbstractEventLoop):
         # while the loop runs, async generators report to it (round 82, as
         # CPython's run_forever): first stepped, they join _asyncgens;
         # collected unfinished, their aclose() is scheduled here
-        var old = sys.get_asyncgen_hooks()
+        old = sys.get_asyncgen_hooks()
         sys.set_asyncgen_hooks(firstiter=self._asyncgen_firstiter_hook, finalizer=self._asyncgen_finalizer_hook)
         return old
 
@@ -3158,7 +3158,7 @@ class BaseEventLoop(AbstractEventLoop):
     def run_forever(self):
         self._check_closed()
         self._check_running()
-        var old_hooks = self._install_agen_hooks()
+        old_hooks = self._install_agen_hooks()
         self._running = True
         self._thread_id = thread_os_id()
         try:
@@ -3173,12 +3173,12 @@ class BaseEventLoop(AbstractEventLoop):
         self._check_closed()
         self._check_running()
         future = ensure_future(future, loop=self)
-        var target = 0
+        target = 0
         if isinstance(future, Task) and future._loop is self:
             target = future._h
         else:
             target = self._spawn(_wait_quietly(future), False)
-        var old_hooks = self._install_agen_hooks()
+        old_hooks = self._install_agen_hooks()
         self._running = True
         self._thread_id = thread_os_id()
         try:
@@ -3216,7 +3216,7 @@ class BaseEventLoop(AbstractEventLoop):
             except BaseException:
                 pass
         self._closed = True
-        var ex = self._default_executor
+        ex = self._default_executor
         self._default_executor = None
         if ex is not None:
             ex.shutdown(wait=False)
@@ -3244,7 +3244,7 @@ class BaseEventLoop(AbstractEventLoop):
         self._check_closed()
         if self._debug:
             self._check_callback(callback, "call_soon")
-        var h = Handle(callback, args, self, context)
+        h = Handle(callback, args, self, context)
         h._h = self._schedule(None, h._run)
         return h
 
@@ -3252,7 +3252,7 @@ class BaseEventLoop(AbstractEventLoop):
         self._check_closed()
         if self._debug:
             self._check_callback(callback, "call_soon_threadsafe")
-        var h = Handle(callback, args, self, context)
+        h = Handle(callback, args, self, context)
         h._h = self._schedule(None, h._run)
         return h
 
@@ -3267,7 +3267,7 @@ class BaseEventLoop(AbstractEventLoop):
         self._check_closed()
         if self._debug:
             self._check_callback(callback, "call_at")
-        var th = TimerHandle(when, callback, args, self, context)
+        th = TimerHandle(when, callback, args, self, context)
         th._h = self._schedule(when - self.time(), th._run)
         th._scheduled = True
         return th
@@ -3280,7 +3280,7 @@ class BaseEventLoop(AbstractEventLoop):
         self._check_closed()
         if self._task_factory is None:
             return Task(coro, loop=self, name=name, context=context)
-        var task = None
+        task = None
         if context is None:
             task = self._task_factory(self, coro)
         else:
@@ -3327,8 +3327,8 @@ class BaseEventLoop(AbstractEventLoop):
         self._executor_shutdown_called = True
         if self._default_executor is None:
             return
-        var ex = self._default_executor
-        var fut = self.create_future()
+        ex = self._default_executor
+        fut = self.create_future()
         def do_shutdown():
             try:
                 ex.shutdown(wait=True)
@@ -3337,7 +3337,7 @@ class BaseEventLoop(AbstractEventLoop):
             except BaseException as e:
                 if not self.is_closed() and not fut.cancelled():
                     self.call_soon_threadsafe(fut.set_exception, e)
-        var th = thread_create(do_shutdown)
+        th = thread_create(do_shutdown)
         try:
             if timeout is None:
                 await fut
@@ -3356,12 +3356,12 @@ class BaseEventLoop(AbstractEventLoop):
         self._asyncgens_shutdown_called = True
         if len(self._asyncgens) == 0:
             return
-        var closing = list(self._asyncgens)
+        closing = list(self._asyncgens)
         self._asyncgens.clear()
-        var results = await gather(*[ag.aclose() for ag in closing], return_exceptions=True)
-        var i = 0
+        results = await gather(*[ag.aclose() for ag in closing], return_exceptions=True)
+        i = 0
         while i < len(closing):
-            var r = results[i]
+            r = results[i]
             if isinstance(r, Exception):
                 self.call_exception_handler({"message": "an error occurred during closing of asynchronous generator " + repr(closing[i]),
                                              "exception": r, "asyncgen": closing[i]})
@@ -3377,20 +3377,20 @@ class BaseEventLoop(AbstractEventLoop):
         self._exception_handler = handler
 
     def default_exception_handler(self, context):
-        var message = context.get("message")
+        message = context.get("message")
         if not message:
             message = "Unhandled exception in event loop"
-        var exception = context.get("exception")
-        var exc_info = False
+        exception = context.get("exception")
+        exc_info = False
         if exception is not None:
             exc_info = (type(exception), exception, getattr(exception, "__traceback__", None))
-        var lines = [message]
+        lines = [message]
         for key in sorted(context):
             if key == "message" or key == "exception":
                 continue
-            var value = context[key]
+            value = context[key]
             if key == "source_traceback":
-                var tb = ""
+                tb = ""
                 for fr in value:
                     tb = tb + "  File \"" + str(fr[0]) + "\", line " + str(fr[1]) + ", in " + str(fr[2]) + "\n"
                 value = "Object created at (most recent call last):\n" + tb.rstrip()
@@ -3423,21 +3423,21 @@ class BaseEventLoop(AbstractEventLoop):
 
     # ── readers and writers ──
     def _watch_fd(self, table, fd, callback, args, writing):
-        var key = fd
+        key = fd
         if not isinstance(fd, int):
             key = fd.fileno()
         self._unwatch_fd(table, key)
-        var h = Handle(callback, args, self, None)
-        var w = _FdWatch(self, fd, h, writing)
+        h = Handle(callback, args, self, None)
+        w = _FdWatch(self, fd, h, writing)
         table[key] = w
         w._task = _spawn_internal(self, w._watch())
         return h
 
     def _unwatch_fd(self, table, fd):
-        var key = fd
+        key = fd
         if not isinstance(fd, int):
             key = fd.fileno()
-        var w = table.get(key)
+        w = table.get(key)
         if w is None:
             return False
         del table[key]
@@ -3494,14 +3494,14 @@ class BaseEventLoop(AbstractEventLoop):
     async def _sock_sendfile_native(self, sock, file, offset, count):
         if not hasattr(os, "sendfile"):
             raise SendfileNotAvailableError("os.sendfile() is not available")
-        var fileno = None
+        fileno = None
         try:
             fileno = file.fileno()
         except BaseException:
             raise SendfileNotAvailableError("not a regular file")
-        var blocksize = 0
+        blocksize = 0
         try:
-            var size = os.fstat(fileno).st_size
+            size = os.fstat(fileno).st_size
             blocksize = (count if count else size) if size > 0 else 0
         except OSError:
             raise SendfileNotAvailableError("not a regular file")
@@ -3509,16 +3509,16 @@ class BaseEventLoop(AbstractEventLoop):
             return 0
         if count:
             blocksize = min(blocksize, count)
-        var total_sent = 0
-        var pos = offset
+        total_sent = 0
+        pos = offset
         try:
             while True:
-                var left = blocksize - total_sent
+                left = blocksize - total_sent
                 if count:
                     left = count - total_sent
                 if left <= 0:
                     break
-                var sent = 0
+                sent = 0
                 try:
                     sent = os.sendfile(sock.fileno(), fileno, pos, min(left, 0x7fff0000))
                 except (BlockingIOError, InterruptedError):
@@ -3542,15 +3542,15 @@ class BaseEventLoop(AbstractEventLoop):
     async def _sock_sendfile_fallback(self, sock, file, offset, count):
         if offset:
             file.seek(offset)
-        var blocksize = min(count, 256 * 1024) if count else 256 * 1024
-        var total_sent = 0
+        blocksize = min(count, 256 * 1024) if count else 256 * 1024
+        total_sent = 0
         try:
             while True:
                 if count:
                     blocksize = min(count - total_sent, blocksize)
                     if blocksize <= 0:
                         break
-                var data = await self.run_in_executor(None, file.read, blocksize)
+                data = await self.run_in_executor(None, file.read, blocksize)
                 if not data:
                     break
                 await self.sock_sendall(sock, data)
@@ -3566,7 +3566,7 @@ class BaseEventLoop(AbstractEventLoop):
         # sockets with a native sendfile)
         if transport.is_closing():
             raise RuntimeError("Transport is closing")
-        var mode = getattr(transport, "_sendfile_compatible", _SENDFILE_UNSUPPORTED)
+        mode = getattr(transport, "_sendfile_compatible", _SENDFILE_UNSUPPORTED)
         if mode == _SENDFILE_UNSUPPORTED:
             raise RuntimeError("sendfile is not supported for transport " + repr(transport))
         if not fallback:
@@ -3577,16 +3577,16 @@ class BaseEventLoop(AbstractEventLoop):
     async def _sendfile_fallback(self, transp, file, offset, count):
         if offset:
             file.seek(offset)
-        var blocksize = min(count, 16384) if count else 16384
-        var total_sent = 0
-        var proto = _SendfileFallbackProtocol(transp)
+        blocksize = min(count, 16384) if count else 16384
+        total_sent = 0
+        proto = _SendfileFallbackProtocol(transp)
         try:
             while True:
                 if count:
                     blocksize = min(count - total_sent, blocksize)
                     if blocksize <= 0:
                         return total_sent
-                var data = await self.run_in_executor(None, file.read, blocksize)
+                data = await self.run_in_executor(None, file.read, blocksize)
                 if not data:
                     return total_sent
                 await proto.drain()
@@ -3601,9 +3601,9 @@ class BaseEventLoop(AbstractEventLoop):
     async def connect_read_pipe(self, protocol_factory, pipe):
         if _WINDOWS:
             raise NotImplementedError("connect_read_pipe is not supported on Windows")
-        var protocol = protocol_factory()
-        var waiter = self.create_future()
-        var transport = _UnixReadPipeTransport(self, pipe, protocol, waiter)
+        protocol = protocol_factory()
+        waiter = self.create_future()
+        transport = _UnixReadPipeTransport(self, pipe, protocol, waiter)
         try:
             await waiter
         except BaseException:
@@ -3614,9 +3614,9 @@ class BaseEventLoop(AbstractEventLoop):
     async def connect_write_pipe(self, protocol_factory, pipe):
         if _WINDOWS:
             raise NotImplementedError("connect_write_pipe is not supported on Windows")
-        var protocol = protocol_factory()
-        var waiter = self.create_future()
-        var transport = _UnixWritePipeTransport(self, pipe, protocol, waiter)
+        protocol = protocol_factory()
+        waiter = self.create_future()
+        transport = _UnixWritePipeTransport(self, pipe, protocol, waiter)
         try:
             await waiter
         except BaseException:
@@ -3649,13 +3649,13 @@ class BaseEventLoop(AbstractEventLoop):
     async def sock_recvfrom_into(self, sock, buf, nbytes=0):
         if not nbytes:
             nbytes = len(buf)
-        var pair = await self.sock_recvfrom(sock, nbytes)
+        pair = await self.sock_recvfrom(sock, nbytes)
         buf[0:len(pair[0])] = pair[0]
         return (len(pair[0]), pair[1])
 
     async def sock_sendall(self, sock, data):
-        var view = bytes(data)
-        var off = 0
+        view = bytes(data)
+        off = 0
         while off < len(view):
             try:
                 off = off + sock.send(view[off:])
@@ -3672,9 +3672,9 @@ class BaseEventLoop(AbstractEventLoop):
 
     async def sock_connect(self, sock, address):
         if sock.family == socket.AF_INET or sock.family == socket.AF_INET6:
-            var resolved = await self._ensure_resolved(address, sock.family, sock.type, sock.proto)
+            resolved = await self._ensure_resolved(address, sock.family, sock.type, sock.proto)
             address = resolved[0][4]
-        var err = sock.connect_ex(address)
+        err = sock.connect_ex(address)
         if err == 0:
             return None
         if err not in _CONNECT_PENDING:
@@ -3690,7 +3690,7 @@ class BaseEventLoop(AbstractEventLoop):
     async def sock_accept(self, sock):
         while True:
             try:
-                var pair = sock.accept()
+                pair = sock.accept()
                 pair[0].setblocking(False)
                 return pair
             except (BlockingIOError, InterruptedError):
@@ -3703,9 +3703,9 @@ class BaseEventLoop(AbstractEventLoop):
         return await self.run_in_executor(None, socket.getnameinfo, sockaddr, flags)
 
     async def _ensure_resolved(self, address, family=0, type=socket.SOCK_STREAM, proto=0, flags=0):
-        var host = address[0]
-        var port = address[1]
-        var info = _ipaddr_info(host, port)
+        host = address[0]
+        port = address[1]
+        info = _ipaddr_info(host, port)
         if info is not None and (family == 0 or family == info[0]):
             return [(info[0], type, proto, "", info[1])]
         return await self.getaddrinfo(host, port, family=family, type=type, proto=proto, flags=flags)
@@ -3728,12 +3728,12 @@ class BaseEventLoop(AbstractEventLoop):
         if host is not None or port is not None:
             if sock is not None:
                 raise ValueError("host/port and sock can not be specified at the same time")
-            var infos = await self._ensure_resolved((host, port), family, socket.SOCK_STREAM, proto, flags)
+            infos = await self._ensure_resolved((host, port), family, socket.SOCK_STREAM, proto, flags)
             if len(infos) == 0:
                 raise OSError("getaddrinfo() returned empty list")
-            var errors = []
+            errors = []
             for info in infos:
-                var s = socket.socket(info[0], info[1], info[2])
+                s = socket.socket(info[0], info[1], info[2])
                 try:
                     s.setblocking(False)
                     if local_addr is not None:
@@ -3752,8 +3752,8 @@ class BaseEventLoop(AbstractEventLoop):
                     raise ExceptionGroup("create_connection failed", errors)
                 if len(errors) == 1:
                     raise errors[0]
-                var model = str(errors[0])
-                var same = True
+                model = str(errors[0])
+                same = True
                 for e in errors:
                     if str(e) != model:
                         same = False
@@ -3773,16 +3773,16 @@ class BaseEventLoop(AbstractEventLoop):
         sock.setblocking(False)
         if sslcontext:
             sock = await self._tls_handshake(sock, sslcontext, server_side, server_hostname, ssl_handshake_timeout)
-        var protocol = protocol_factory()
-        var waiter = self.create_future()
-        var ex = {} if extra is None else dict(extra)
+        protocol = protocol_factory()
+        waiter = self.create_future()
+        ex = {} if extra is None else dict(extra)
         if sslcontext:
             ex["sslcontext"] = sock.context
             ex["ssl_object"] = sock
             ex["peercert"] = sock.getpeercert()
             ex["cipher"] = sock.cipher()
             ex["compression"] = None
-        var transport = _SocketTransport(self, sock, protocol, waiter, ex)
+        transport = _SocketTransport(self, sock, protocol, waiter, ex)
         try:
             await waiter
         except BaseException:
@@ -3801,7 +3801,7 @@ class BaseEventLoop(AbstractEventLoop):
         elif handshake_timeout <= 0:
             raise ValueError("ssl_handshake_timeout should be a positive number, got " + str(handshake_timeout))
         sock.settimeout(handshake_timeout)
-        var ssock = None
+        ssock = None
         try:
             if server_side:
                 ssock = sslcontext.wrap_socket(sock, server_side=True)
@@ -3834,30 +3834,30 @@ class BaseEventLoop(AbstractEventLoop):
             raise ValueError("ssl_handshake_timeout is only meaningful with ssl")
         if ssl_shutdown_timeout is not None and ssl is None:
             raise ValueError("ssl_shutdown_timeout is only meaningful with ssl")
-        var sockets = []
+        sockets = []
         if host is not None or port is not None:
             if sock is not None:
                 raise ValueError("host/port and sock can not be specified at the same time")
             if reuse_address is None:
                 reuse_address = not _WINDOWS
-            var hosts = [None]
+            hosts = [None]
             if host == "":
                 hosts = [None]
             elif isinstance(host, str):
                 hosts = [host]
             elif host is not None:
                 hosts = list(host)
-            var seen = set()
+            seen = set()
             for hst in hosts:
                 # every address getaddrinfo gives - for host None the
                 # wildcards of both families, as CPython (round 82: IPv4 only)
-                var infos = await self._ensure_resolved((hst, port), family, socket.SOCK_STREAM, 0, flags)
+                infos = await self._ensure_resolved((hst, port), family, socket.SOCK_STREAM, 0, flags)
                 for info in infos:
-                    var key = (info[0], tuple(info[4]))
+                    key = (info[0], tuple(info[4]))
                     if key in seen:
                         continue
                     seen.add(key)
-                    var s = None
+                    s = None
                     try:
                         s = socket.socket(info[0], info[1], info[2])
                     except OSError:
@@ -3878,7 +3878,7 @@ class BaseEventLoop(AbstractEventLoop):
                     except OSError as err:
                         for x in sockets:
                             x.close()
-                        var msg = "error while attempting to bind on address " + repr(info[4]) + ": " + str(getattr(err, "strerror", None) or err)
+                        msg = "error while attempting to bind on address " + repr(info[4]) + ": " + str(getattr(err, "strerror", None) or err)
                         raise OSError(getattr(err, "errno", None), msg) from None
             if len(sockets) == 0:
                 raise OSError("getaddrinfo() returned empty list")
@@ -3890,7 +3890,7 @@ class BaseEventLoop(AbstractEventLoop):
             sockets = [sock]
         for s in sockets:
             s.setblocking(False)
-        var server = Server(self, sockets, protocol_factory, ssl, backlog, ssl_handshake_timeout, ssl_shutdown_timeout)
+        server = Server(self, sockets, protocol_factory, ssl, backlog, ssl_handshake_timeout, ssl_shutdown_timeout)
         if start_serving:
             server._start_serving()
             await sleep(0)
@@ -3899,7 +3899,7 @@ class BaseEventLoop(AbstractEventLoop):
     async def _accept_loop(self, server, sock):
         try:
             while True:
-                var pair = None
+                pair = None
                 try:
                     pair = sock.accept()
                 except (BlockingIOError, InterruptedError, ConnectionAbortedError):
@@ -3910,16 +3910,16 @@ class BaseEventLoop(AbstractEventLoop):
                 except OSError as exc:
                     if server._sockets is None:
                         return
-                    var en = getattr(exc, "errno", None)
+                    en = getattr(exc, "errno", None)
                     if en == 24 or en == 23 or en == 105 or en == 12:
                         self.call_exception_handler({"message": "socket.accept() out of system resource",
                                                      "exception": exc, "socket": sock})
                         await sleep(1)
                         continue
                     raise
-                var conn = pair[0]
+                conn = pair[0]
                 conn.setblocking(False)
-                var extra = {"peername": pair[1]}
+                extra = {"peername": pair[1]}
                 if server._ssl_context is not None:
                     # a task of the program's, as CPython's _accept_connection2
                     # (round 87: an internal one was not among the tasks
@@ -3963,17 +3963,17 @@ class BaseEventLoop(AbstractEventLoop):
             raise TypeError("transport " + repr(transport) + " is not supported by start_tls()")
         transport.pause_reading()
         await transport._drain_for_tls()
-        var raw = transport._sock
-        var srv = transport._detach_for_tls()
-        var ssock = await self._tls_handshake(raw, sslcontext, server_side, server_hostname, ssl_handshake_timeout)
-        var extra = dict(transport._extra)
+        raw = transport._sock
+        srv = transport._detach_for_tls()
+        ssock = await self._tls_handshake(raw, sslcontext, server_side, server_hostname, ssl_handshake_timeout)
+        extra = dict(transport._extra)
         extra["socket"] = ssock
         extra["sslcontext"] = sslcontext
         extra["ssl_object"] = ssock
         extra["peercert"] = ssock.getpeercert()
         extra["cipher"] = ssock.cipher()
-        var waiter = self.create_future()
-        var nt = _SocketTransport(self, ssock, protocol, waiter, extra, srv, False)
+        waiter = self.create_future()
+        nt = _SocketTransport(self, ssock, protocol, waiter, extra, srv, False)
         if srv is not None:
             srv._detach()          # the new transport attached itself
         await waiter
@@ -3987,7 +3987,7 @@ class BaseEventLoop(AbstractEventLoop):
             if local_addr or remote_addr or family or proto or flags or reuse_port or allow_broadcast:
                 raise ValueError("socket modifier keyword arguments can not be used when sock is specified.")
             sock.setblocking(False)
-            var r_addr = None
+            r_addr = None
         else:
             if not (local_addr or remote_addr):
                 if family == 0:
@@ -4007,15 +4007,15 @@ class BaseEventLoop(AbstractEventLoop):
                     await self.sock_connect(sock, remote_addr)
                 r_addr = remote_addr
             else:
-                var fam = family
-                var laddr = None
-                var raddr = None
+                fam = family
+                laddr = None
+                raddr = None
                 if local_addr is not None:
-                    var li = await self._ensure_resolved(tuple(local_addr), family, socket.SOCK_DGRAM, proto, flags)
+                    li = await self._ensure_resolved(tuple(local_addr), family, socket.SOCK_DGRAM, proto, flags)
                     fam = li[0][0]
                     laddr = li[0][4]
                 if remote_addr is not None:
-                    var ri = await self._ensure_resolved(tuple(remote_addr), fam, socket.SOCK_DGRAM, proto, flags)
+                    ri = await self._ensure_resolved(tuple(remote_addr), fam, socket.SOCK_DGRAM, proto, flags)
                     fam = ri[0][0]
                     raddr = ri[0][4]
                 if fam == 0:
@@ -4037,9 +4037,9 @@ class BaseEventLoop(AbstractEventLoop):
                     raise
                 r_addr = raddr
             sock.setblocking(False)
-        var protocol = protocol_factory()
-        var waiter = self.create_future()
-        var transport = _DatagramTransport(self, sock, protocol, r_addr, waiter)
+        protocol = protocol_factory()
+        waiter = self.create_future()
+        transport = _DatagramTransport(self, sock, protocol, r_addr, waiter)
         try:
             await waiter
         except BaseException:
@@ -4117,7 +4117,7 @@ class BaseEventLoop(AbstractEventLoop):
             if sock.family != getattr(socket, "AF_UNIX", None) or sock.type != socket.SOCK_STREAM:
                 raise ValueError("A UNIX Domain Stream Socket was expected, got " + repr(sock))
         sock.setblocking(False)
-        var server = Server(self, [sock], protocol_factory, ssl, backlog, ssl_handshake_timeout, ssl_shutdown_timeout)
+        server = Server(self, [sock], protocol_factory, ssl, backlog, ssl_handshake_timeout, ssl_shutdown_timeout)
         if start_serving:
             server._start_serving()
             await sleep(0)
@@ -4139,9 +4139,9 @@ class BaseEventLoop(AbstractEventLoop):
             raise ValueError("encoding must be None")
         if errors is not None:
             raise ValueError("errors must be None")
-        var popen_args = [program] + list(args)
-        var protocol = protocol_factory()
-        var transport = await _SubprocessTransport._start_new(self, protocol, popen_args, False, stdin, stdout, stderr, kwargs)
+        popen_args = [program] + list(args)
+        protocol = protocol_factory()
+        transport = await _SubprocessTransport._start_new(self, protocol, popen_args, False, stdin, stdout, stderr, kwargs)
         return (transport, protocol)
 
     async def subprocess_shell(self, protocol_factory, cmd, *, stdin=-1, stdout=-1, stderr=-1,
@@ -4161,8 +4161,8 @@ class BaseEventLoop(AbstractEventLoop):
             raise ValueError("encoding must be None")
         if errors is not None:
             raise ValueError("errors must be None")
-        var protocol = protocol_factory()
-        var transport = await _SubprocessTransport._start_new(self, protocol, cmd, True, stdin, stdout, stderr, kwargs)
+        protocol = protocol_factory()
+        transport = await _SubprocessTransport._start_new(self, protocol, cmd, True, stdin, stdout, stderr, kwargs)
         return (transport, protocol)
 
     # ── signals ──
@@ -4182,7 +4182,7 @@ class BaseEventLoop(AbstractEventLoop):
         self._check_signal(sig)
         self._check_closed()
         import signal
-        var handle = Handle(callback, args, self, None)
+        handle = Handle(callback, args, self, None)
         self._signal_handlers[sig] = handle
         try:
             signal.signal(sig, self._on_signal)
@@ -4193,7 +4193,7 @@ class BaseEventLoop(AbstractEventLoop):
             raise
 
     def _on_signal(self, signum, frame):
-        var handle = self._signal_handlers.get(signum)
+        handle = self._signal_handlers.get(signum)
         if handle is None:
             return
         if handle._cancelled:
@@ -4211,7 +4211,7 @@ class BaseEventLoop(AbstractEventLoop):
             return False
         del self._signal_handlers[sig]
         import signal
-        var handler = signal.SIG_DFL
+        handler = signal.SIG_DFL
         if sig == signal.SIGINT:
             handler = signal.default_int_handler
         try:
@@ -4280,7 +4280,7 @@ class DefaultEventLoopPolicy(BaseDefaultEventLoopPolicy):
     _loop_factory = SelectorEventLoop
 
 def _env_debug():
-    var v = os.environ.get("PYTHONASYNCIODEBUG", "")
+    v = os.environ.get("PYTHONASYNCIODEBUG", "")
     return v != "" and not getattr(sys.flags, "ignore_environment", False)
 
 async def _wait_quietly(fut):
@@ -4292,7 +4292,7 @@ async def _wait_quietly(fut):
 _CONNECT_PENDING = (115, 114, 11, 10035, 10036, 4)
 
 def _connect_error(err, address):
-    var e = OSError(err, "Connect call failed " + repr(address))
+    e = OSError(err, "Connect call failed " + repr(address))
     if err == 111 or err == 10061:
         e = ConnectionRefusedError(err, "Connect call failed " + repr(address))
     elif err == 104:
@@ -4313,7 +4313,7 @@ class _FdWatch:
         self._stopped = False
 
     async def _watch(self):
-        var fd = self._fd
+        fd = self._fd
         if not isinstance(fd, int):
             fd = fd.fileno()
         try:
@@ -4333,7 +4333,7 @@ class _FdWatch:
     def _stop(self):
         self._stopped = True
         self._handle.cancel()
-        var h = self._task
+        h = self._task
         self._task = 0
         _cancel_handle(h)
 
@@ -4373,7 +4373,7 @@ class FlowControlMixin(Protocol):
 
     def resume_writing(self):
         self._paused = False
-        var ws = self._drain_waiters
+        ws = self._drain_waiters
         self._drain_waiters = []
         for w in ws:
             if not w.done():
@@ -4383,7 +4383,7 @@ class FlowControlMixin(Protocol):
         self._connection_lost = True
         if not self._paused:
             return
-        var ws = self._drain_waiters
+        ws = self._drain_waiters
         self._drain_waiters = []
         for w in ws:
             if not w.done():
@@ -4397,7 +4397,7 @@ class FlowControlMixin(Protocol):
             raise ConnectionResetError("Connection lost")
         if not self._paused:
             return
-        var waiter = self._loop.create_future()
+        waiter = self._loop.create_future()
         self._drain_waiters.append(waiter)
         try:
             await waiter
@@ -4422,7 +4422,7 @@ class StreamReaderProtocol(FlowControlMixin):
         self._closed = self._loop.create_future()
 
     def _replace_writer(self, writer):
-        var transport = writer.transport
+        transport = writer.transport
         self._stream_writer = writer
         self._transport = transport
         self._over_ssl = transport.get_extra_info("sslcontext") is not None
@@ -4431,21 +4431,21 @@ class StreamReaderProtocol(FlowControlMixin):
             self._stream_reader.set_transport(transport)
 
     def connection_made(self, transport):
-        var reader = self._stream_reader
+        reader = self._stream_reader
         if reader is not None:
             reader.set_transport(transport)
         self._over_ssl = transport.get_extra_info("sslcontext") is not None
         if self._client_connected_cb is not None:
             self._stream_writer = StreamWriter(transport, self, reader, self._loop)
-            var res = self._client_connected_cb(reader, self._stream_writer)
+            res = self._client_connected_cb(reader, self._stream_writer)
             if iscoroutine(res):
-                var tr = transport
-                var lo = self._loop
+                tr = transport
+                lo = self._loop
                 def on_done(task):
                     if task.cancelled():
                         tr.close()
                         return
-                    var exc = task.exception()
+                    exc = task.exception()
                     if exc is not None:
                         lo.call_exception_handler({"message": "Unhandled exception in client_connected_cb",
                                                    "exception": exc, "transport": tr})
@@ -4456,7 +4456,7 @@ class StreamReaderProtocol(FlowControlMixin):
         self._transport = transport
 
     def connection_lost(self, exc):
-        var reader = self._stream_reader
+        reader = self._stream_reader
         if reader is not None:
             if exc is None:
                 reader.feed_eof()
@@ -4475,12 +4475,12 @@ class StreamReaderProtocol(FlowControlMixin):
         self._transport = None
 
     def data_received(self, data):
-        var reader = self._stream_reader
+        reader = self._stream_reader
         if reader is not None:
             reader.feed_data(data)
 
     def eof_received(self):
-        var reader = self._stream_reader
+        reader = self._stream_reader
         if reader is not None:
             reader.feed_eof()
         if self._over_ssl:
@@ -4502,7 +4502,7 @@ class StreamWriter:
         self._complete_fut.set_result(None)
 
     def __repr__(self):
-        var info = [self.__class__.__name__, "transport=" + repr(self._transport)]
+        info = [self.__class__.__name__, "transport=" + repr(self._transport)]
         if self._reader is not None:
             info.append("reader=" + repr(self._reader))
         return "<" + " ".join(info) + ">"
@@ -4537,7 +4537,7 @@ class StreamWriter:
 
     async def drain(self):
         if self._reader is not None:
-            var exc = self._reader.exception()
+            exc = self._reader.exception()
             if exc is not None:
                 raise exc
         if self._transport.is_closing():
@@ -4545,10 +4545,10 @@ class StreamWriter:
         await self._protocol._drain_helper()
 
     async def start_tls(self, sslcontext, *, server_hostname=None, ssl_handshake_timeout=None, ssl_shutdown_timeout=None):
-        var server_side = self._protocol._client_connected_cb is not None
-        var protocol = self._protocol
+        server_side = self._protocol._client_connected_cb is not None
+        protocol = self._protocol
         await self.drain()
-        var new_transport = await self._loop.start_tls(self._transport, protocol, sslcontext, server_side=server_side,
+        new_transport = await self._loop.start_tls(self._transport, protocol, sslcontext, server_side=server_side,
                                                        server_hostname=server_hostname,
                                                        ssl_handshake_timeout=ssl_handshake_timeout)
         self._transport = new_transport
@@ -4572,7 +4572,7 @@ class StreamReader:
         self._paused = False
 
     def __repr__(self):
-        var info = ["StreamReader"]
+        info = ["StreamReader"]
         if len(self._buffer) > 0:
             info.append(str(len(self._buffer)) + " bytes")
         if self._eof:
@@ -4594,14 +4594,14 @@ class StreamReader:
 
     def set_exception(self, exc):
         self._exception = exc
-        var waiter = self._waiter
+        waiter = self._waiter
         if waiter is not None:
             self._waiter = None
             if not waiter.cancelled():
                 waiter.set_exception(exc)
 
     def _wakeup_waiter(self):
-        var waiter = self._waiter
+        waiter = self._waiter
         if waiter is not None:
             self._waiter = None
             if not waiter.cancelled():
@@ -4648,8 +4648,8 @@ class StreamReader:
             self._waiter = None
 
     async def readline(self):
-        var sep = b"\n"
-        var seplen = len(sep)
+        sep = b"\n"
+        seplen = len(sep)
         try:
             return await self.readuntil(sep)
         except IncompleteReadError as e:
@@ -4663,15 +4663,15 @@ class StreamReader:
             raise ValueError(e.args[0])
 
     async def readuntil(self, separator=b"\n"):
-        var seplen = len(separator)
+        seplen = len(separator)
         if seplen == 0:
             raise ValueError("Separator should be at least one-byte string")
         if self._exception is not None:
             raise self._exception
-        var offset = 0
-        var isep = -1
+        offset = 0
+        isep = -1
         while True:
-            var buflen = len(self._buffer)
+            buflen = len(self._buffer)
             if buflen - offset >= seplen:
                 isep = self._buffer.find(separator, offset)
                 if isep != -1:
@@ -4680,13 +4680,13 @@ class StreamReader:
                 if offset > self._limit:
                     raise LimitOverrunError("Separator is not found, and chunk exceed the limit", offset)
             if self._eof:
-                var chunk = bytes(self._buffer)
+                chunk = bytes(self._buffer)
                 self._buffer = bytearray()
                 raise IncompleteReadError(chunk, None)
             await self._wait_for_data("readuntil")
         if isep > self._limit:
             raise LimitOverrunError("Separator is found, but chunk is longer than limit", isep)
-        var out = bytes(self._buffer[:isep + seplen])
+        out = bytes(self._buffer[:isep + seplen])
         del self._buffer[:isep + seplen]
         self._maybe_resume_transport()
         return out
@@ -4697,16 +4697,16 @@ class StreamReader:
         if n == 0:
             return b""
         if n < 0:
-            var blocks = []
+            blocks = []
             while True:
-                var block = await self.read(self._limit)
+                block = await self.read(self._limit)
                 if len(block) == 0:
                     break
                 blocks.append(block)
             return b"".join(blocks)
         if len(self._buffer) == 0 and not self._eof:
             await self._wait_for_data("read")
-        var data = bytes(self._buffer[:n])
+        data = bytes(self._buffer[:n])
         del self._buffer[:n]
         self._maybe_resume_transport()
         return data
@@ -4720,11 +4720,11 @@ class StreamReader:
             return b""
         while len(self._buffer) < n:
             if self._eof:
-                var incomplete = bytes(self._buffer)
+                incomplete = bytes(self._buffer)
                 self._buffer = bytearray()
                 raise IncompleteReadError(incomplete, n)
             await self._wait_for_data("readexactly")
-        var data = bytes(self._buffer[:n])
+        data = bytes(self._buffer[:n])
         del self._buffer[:n]
         self._maybe_resume_transport()
         return data
@@ -4733,7 +4733,7 @@ class StreamReader:
         return self
 
     async def __anext__(self):
-        var val = await self.readline()
+        val = await self.readline()
         if val == b"":
             raise StopAsyncIteration()
         return val
@@ -4741,35 +4741,35 @@ class StreamReader:
 async def open_connection(host=None, port=None, *, limit=_DEFAULT_LIMIT, **kwds):
     # (reader, writer) for a TCP connection (ssl=, server_hostname=, ... as
     # loop.create_connection)
-    var lo = get_running_loop()
-    var reader = StreamReader(limit=limit, loop=lo)
-    var protocol = StreamReaderProtocol(reader, loop=lo)
-    var pair = await lo.create_connection(lambda: protocol, host, port, **kwds)
-    var writer = StreamWriter(pair[0], protocol, reader, lo)
+    lo = get_running_loop()
+    reader = StreamReader(limit=limit, loop=lo)
+    protocol = StreamReaderProtocol(reader, loop=lo)
+    pair = await lo.create_connection(lambda: protocol, host, port, **kwds)
+    writer = StreamWriter(pair[0], protocol, reader, lo)
     return (reader, writer)
 
 async def start_server(client_connected_cb, host=None, port=None, *, limit=_DEFAULT_LIMIT, **kwds):
     # client_connected_cb(reader, writer), a function or a coroutine function,
     # for each connection; port 0 picks a free port (server.sockets[0]).
-    var lo = get_running_loop()
+    lo = get_running_loop()
     def factory():
-        var reader = StreamReader(limit=limit, loop=lo)
+        reader = StreamReader(limit=limit, loop=lo)
         return StreamReaderProtocol(reader, client_connected_cb, loop=lo)
     return await lo.create_server(factory, host, port, **kwds)
 
 if _HAS_UNIX:
     async def open_unix_connection(path=None, *, limit=_DEFAULT_LIMIT, **kwds):
-        var lo = get_running_loop()
-        var reader = StreamReader(limit=limit, loop=lo)
-        var protocol = StreamReaderProtocol(reader, loop=lo)
-        var pair = await lo.create_unix_connection(lambda: protocol, path, **kwds)
-        var writer = StreamWriter(pair[0], protocol, reader, lo)
+        lo = get_running_loop()
+        reader = StreamReader(limit=limit, loop=lo)
+        protocol = StreamReaderProtocol(reader, loop=lo)
+        pair = await lo.create_unix_connection(lambda: protocol, path, **kwds)
+        writer = StreamWriter(pair[0], protocol, reader, lo)
         return (reader, writer)
 
     async def start_unix_server(client_connected_cb, path=None, *, limit=_DEFAULT_LIMIT, **kwds):
-        var lo = get_running_loop()
+        lo = get_running_loop()
         def factory():
-            var reader = StreamReader(limit=limit, loop=lo)
+            reader = StreamReader(limit=limit, loop=lo)
             return StreamReaderProtocol(reader, client_connected_cb, loop=lo)
         return await lo.create_unix_server(factory, path, **kwds)
 
@@ -4813,14 +4813,14 @@ class _PipeTransport(BaseTransport):
         return not self._closing and not self._proc._paused
 
     def pause_reading(self):
-        var pr = self._proc
+        pr = self._proc
         pr._paused = True
         if pr._resume_ev is None:
             pr._resume_ev = _ev_get()
         event_clear(pr._resume_ev)
 
     def resume_reading(self):
-        var pr = self._proc
+        pr = self._proc
         if pr._paused:
             pr._paused = False
             if pr._resume_ev is not None:
@@ -4901,7 +4901,7 @@ class _SendfileFallbackProtocol(Protocol):
     async def drain(self):
         if self._transport.is_closing():
             raise ConnectionError("Connection closed by peer")
-        var fut = self._write_ready_fut
+        fut = self._write_ready_fut
         if fut is None:
             return
         await fut
@@ -4947,7 +4947,7 @@ class _SendfileFallbackProtocol(Protocol):
 
 def _pipe_mode_ok(fileno):
     import stat
-    var mode = os.fstat(fileno).st_mode
+    mode = os.fstat(fileno).st_mode
     return stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode) or stat.S_ISCHR(mode)
 
 class _UnixReadPipeTransport(ReadTransport):
@@ -4977,7 +4977,7 @@ class _UnixReadPipeTransport(ReadTransport):
             self._loop.call_soon(_set_result_unless_cancelled, waiter, None)
 
     def __repr__(self):
-        var info = [type(self).__name__]
+        info = [type(self).__name__]
         if self._pipe is None:
             info.append("closed")
         elif self._closing:
@@ -4994,7 +4994,7 @@ class _UnixReadPipeTransport(ReadTransport):
         return not self._paused and not self._closing
 
     def _read_ready(self):
-        var data = None
+        data = None
         try:
             data = os.read(self._fileno, self.max_size)
         except (BlockingIOError, InterruptedError):
@@ -5081,7 +5081,7 @@ class _UnixWritePipeTransport(_FlowControlMixin):
             self._loop.call_soon(_set_result_unless_cancelled, waiter, None)
 
     def __repr__(self):
-        var info = [type(self).__name__]
+        info = [type(self).__name__]
         if self._pipe is None:
             info.append("closed")
         elif self._closing:
@@ -5111,7 +5111,7 @@ class _UnixWritePipeTransport(_FlowControlMixin):
             self._conn_lost = self._conn_lost + 1
             return
         if not self._buffer:
-            var n = 0
+            n = 0
             try:
                 n = os.write(self._fileno, data)
             except (BlockingIOError, InterruptedError):
@@ -5134,7 +5134,7 @@ class _UnixWritePipeTransport(_FlowControlMixin):
         self.write(b"".join([bytes(d) for d in list_of_data]))
 
     def _write_ready(self):
-        var n = 0
+        n = 0
         try:
             n = os.write(self._fileno, bytes(self._buffer))
         except (BlockingIOError, InterruptedError):
@@ -5214,8 +5214,8 @@ class _SubprocessTransport(SubprocessTransport):
     # pipes have closed.
     @staticmethod
     async def _start_new(loop, protocol, args, shell, stdin, stdout, stderr, kwargs):
-        var t = _SubprocessTransport(loop, protocol, args, shell, stdin, stdout, stderr, kwargs)
-        var waiter = loop.create_future()
+        t = _SubprocessTransport(loop, protocol, args, shell, stdin, stdout, stderr, kwargs)
+        waiter = loop.create_future()
         loop.call_soon(t._connect, waiter)
         try:
             await waiter
@@ -5241,17 +5241,17 @@ class _SubprocessTransport(SubprocessTransport):
         self._pipes = {}
         self._open = {}
         self._finished = False
-        var cwd = kwargs.get("cwd")
-        var env = kwargs.get("env")
+        cwd = kwargs.get("cwd")
+        env = kwargs.get("env")
         for k in kwargs:
             if k not in ("cwd", "env", "close_fds", "start_new_session", "process_group", "preexec_fn",
                          "restore_signals", "pass_fds", "user", "group", "extra_groups", "umask",
                          "startupinfo", "creationflags", "executable"):
                 raise TypeError("subprocess_exec() got an unexpected keyword argument '" + k + "'")
-        var spm = _sp()
-        var plan = spm._SubprocessPlan(stdin, stdout, stderr, False)
-        var cmd = spm._native_cmd(args, shell)
-        var kw = spm._native_opts(plan, cwd, env)
+        spm = _sp()
+        plan = spm._SubprocessPlan(stdin, stdout, stderr, False)
+        cmd = spm._native_cmd(args, shell)
+        kw = spm._native_opts(plan, cwd, env)
         if plan.keep_stdin:
             kw["stdin"] = True
         elif plan.input is not None:
@@ -5259,7 +5259,7 @@ class _SubprocessTransport(SubprocessTransport):
         self._plan = plan
         self._pid = os_spawn(cmd, **kw)
         self._extra["subprocess"] = self
-        var fds = os_proc_fds(self._pid)
+        fds = os_proc_fds(self._pid)
         if plan.keep_stdin:
             self._pipes[0] = _WritePipeTransport(self)
             if fds[0] >= 0:
@@ -5276,7 +5276,7 @@ class _SubprocessTransport(SubprocessTransport):
         self._forward = {1: plan.out_forward, 2: plan.err_forward}
 
     def __repr__(self):
-        var info = [self.__class__.__name__]
+        info = [self.__class__.__name__]
         if self._closed:
             info.append("closed")
         info.append("pid=" + str(self._pid))
@@ -5335,7 +5335,7 @@ class _SubprocessTransport(SubprocessTransport):
             return
         self._closed = True
         for fd in list(self._pipes.keys()):
-            var p = self._pipes[fd]
+            p = self._pipes[fd]
             if not p._closing:
                 p._closing = True
                 if fd == 0:
@@ -5350,7 +5350,7 @@ class _SubprocessTransport(SubprocessTransport):
     async def _wait(self):
         if self._returncode is not None:
             return self._returncode
-        var waiter = self._loop.create_future()
+        waiter = self._loop.create_future()
         self._exit_waiters.append(waiter)
         return await waiter
 
@@ -5378,13 +5378,13 @@ class _SubprocessTransport(SubprocessTransport):
             self._in_writer = _spawn_internal(self._loop, self._write_stdin())
 
     async def _write_stdin(self):
-        var wp = self._pipes.get(0)
+        wp = self._pipes.get(0)
         try:
             while len(self._in_buf) > 0:
-                var fds = os_proc_fds(self._pid)
-                var fd = fds[0]
-                var chunk = bytes(self._in_buf[:65536])
-                var n = 0
+                fds = os_proc_fds(self._pid)
+                fd = fds[0]
+                chunk = bytes(self._in_buf[:65536])
+                n = 0
                 if fd >= 0:
                     try:
                         n = os.write(fd, chunk)
@@ -5425,7 +5425,7 @@ class _SubprocessTransport(SubprocessTransport):
         if fd in self._pipes and not self._pipes[fd]._closing:
             self._protocol.pipe_data_received(fd, data)
         elif self._forward.get(fd):
-            var dest = self._plan.out_dest if fd == 1 else self._plan.err_dest
+            dest = self._plan.out_dest if fd == 1 else self._plan.err_dest
             if dest is None or dest == 1:
                 sys.stdout.write(data.decode("utf-8", "replace"))
             elif dest == 2:
@@ -5437,13 +5437,13 @@ class _SubprocessTransport(SubprocessTransport):
                     dest.write(data.decode("utf-8", "replace"))
 
     async def _pump(self):
-        var pid = self._pid
-        var delay = 0.001
+        pid = self._pid
+        delay = 0.001
         try:
             while True:
-                var fds = os_proc_fds(pid)
-                var pollable = []
-                var unpollable = False
+                fds = os_proc_fds(pid)
+                pollable = []
+                unpollable = False
                 for k in (1, 2):
                     if fds[k] >= 0:
                         pollable.append(fds[k])
@@ -5452,7 +5452,7 @@ class _SubprocessTransport(SubprocessTransport):
                 if len(pollable) == 0 and not unpollable:
                     break
                 if self._paused:
-                    var rev = self._resume_ev
+                    rev = self._resume_ev
                     if rev is not None:
                         event_wait(rev)
                     continue
@@ -5461,14 +5461,14 @@ class _SubprocessTransport(SubprocessTransport):
                 else:
                     await sleep(delay)
                     delay = min(delay * 2, 0.05)
-                var r = os_proc_read(pid)
-                var out = r["stdout"].encode("utf-8")
-                var err = r["stderr"].encode("utf-8")
+                r = os_proc_read(pid)
+                out = r["stdout"].encode("utf-8")
+                err = r["stderr"].encode("utf-8")
                 if len(out) > 0 or len(err) > 0:
                     delay = 0.001
                 self._deliver(1, out)
                 self._deliver(2, err)
-                var after = os_proc_fds(pid)
+                after = os_proc_fds(pid)
                 for k in (1, 2):
                     if self._open.get(k) and after[k] == -1:
                         self._open[k] = False
@@ -5477,8 +5477,8 @@ class _SubprocessTransport(SubprocessTransport):
                 if self._open.get(k):
                     self._open[k] = False
                     self._protocol.pipe_connection_lost(k, None)
-            var code = os_poll(pid)
-            var d2 = 0.001
+            code = os_poll(pid)
+            d2 = 0.001
             while code is None:
                 await sleep(d2)
                 d2 = min(d2 * 2, 0.05)
@@ -5490,7 +5490,7 @@ class _SubprocessTransport(SubprocessTransport):
     def _process_exited(self, returncode):
         self._returncode = returncode
         if self._resume_ev is not None:
-            var ev = self._resume_ev
+            ev = self._resume_ev
             self._resume_ev = None
             _ev_put(ev)
         if 0 in self._pipes and not getattr(self._pipes[0], "_lost", False):
@@ -5499,7 +5499,7 @@ class _SubprocessTransport(SubprocessTransport):
             self._protocol.pipe_connection_lost(0, None)
         self._protocol.process_exited()
         self._try_finish()
-        var ws = self._exit_waiters
+        ws = self._exit_waiters
         self._exit_waiters = []
         for w in ws:
             if not w.cancelled():
@@ -5531,7 +5531,7 @@ class SubprocessStreamProtocol(FlowControlMixin, SubprocessProtocol):
         self._stdin_closed = self._loop.create_future()
 
     def __repr__(self):
-        var info = []
+        info = []
         if self.stdin is not None:
             info.append("stdin=" + repr(self.stdin))
         if self.stdout is not None:
@@ -5542,22 +5542,22 @@ class SubprocessStreamProtocol(FlowControlMixin, SubprocessProtocol):
 
     def connection_made(self, transport):
         self._transport = transport
-        var out_t = transport.get_pipe_transport(1)
+        out_t = transport.get_pipe_transport(1)
         if out_t is not None:
             self.stdout = StreamReader(limit=self._limit, loop=self._loop)
             self.stdout.set_transport(out_t)
             self._pipe_fds.append(1)
-        var err_t = transport.get_pipe_transport(2)
+        err_t = transport.get_pipe_transport(2)
         if err_t is not None:
             self.stderr = StreamReader(limit=self._limit, loop=self._loop)
             self.stderr.set_transport(err_t)
             self._pipe_fds.append(2)
-        var in_t = transport.get_pipe_transport(0)
+        in_t = transport.get_pipe_transport(0)
         if in_t is not None:
             self.stdin = StreamWriter(in_t, self, None, self._loop)
 
     def pipe_data_received(self, fd, data):
-        var reader = None
+        reader = None
         if fd == 1:
             reader = self.stdout
         elif fd == 2:
@@ -5567,7 +5567,7 @@ class SubprocessStreamProtocol(FlowControlMixin, SubprocessProtocol):
 
     def pipe_connection_lost(self, fd, exc):
         if fd == 0:
-            var pipe = self.stdin
+            pipe = self.stdin
             if pipe is not None:
                 pipe.close()
             self.connection_lost(exc)
@@ -5578,7 +5578,7 @@ class SubprocessStreamProtocol(FlowControlMixin, SubprocessProtocol):
                     self._stdin_closed.set_exception(exc)
                     self._stdin_closed._log_traceback = False
             return
-        var reader = None
+        reader = None
         if fd == 1:
             reader = self.stdout
         elif fd == 2:
@@ -5649,29 +5649,29 @@ class Process:
         return None
 
     async def _read_stream(self, fd):
-        var transport = self._transport.get_pipe_transport(fd)
-        var stream = self.stderr if fd == 2 else self.stdout
-        var output = await stream.read()
+        transport = self._transport.get_pipe_transport(fd)
+        stream = self.stderr if fd == 2 else self.stdout
+        output = await stream.read()
         transport.close()
         return output
 
     async def communicate(self, input=None):
-        var a = self._feed_stdin(input) if self.stdin is not None else self._noop()
-        var b = self._read_stream(1) if self.stdout is not None else self._noop()
-        var c = self._read_stream(2) if self.stderr is not None else self._noop()
-        var res = await gather(a, b, c)
+        a = self._feed_stdin(input) if self.stdin is not None else self._noop()
+        b = self._read_stream(1) if self.stdout is not None else self._noop()
+        c = self._read_stream(2) if self.stderr is not None else self._noop()
+        res = await gather(a, b, c)
         await self.wait()
         return (res[1], res[2])
 
 async def create_subprocess_shell(cmd, stdin=None, stdout=None, stderr=None, limit=_DEFAULT_LIMIT, **kwds):
-    var lo = get_running_loop()
-    var pair = await lo.subprocess_shell(lambda: SubprocessStreamProtocol(limit=limit, loop=lo), cmd,
+    lo = get_running_loop()
+    pair = await lo.subprocess_shell(lambda: SubprocessStreamProtocol(limit=limit, loop=lo), cmd,
                                          stdin=stdin, stdout=stdout, stderr=stderr, **kwds)
     return Process(pair[0], pair[1], lo)
 
 async def create_subprocess_exec(program, *args, stdin=None, stdout=None, stderr=None, limit=_DEFAULT_LIMIT, **kwds):
-    var lo = get_running_loop()
-    var pair = await lo.subprocess_exec(lambda: SubprocessStreamProtocol(limit=limit, loop=lo), program, *args,
+    lo = get_running_loop()
+    pair = await lo.subprocess_exec(lambda: SubprocessStreamProtocol(limit=limit, loop=lo), program, *args,
                                         stdin=stdin, stdout=stdout, stderr=stderr, **kwds)
     return Process(pair[0], pair[1], lo)
 
@@ -5707,7 +5707,7 @@ class Runner:
     def close(self):
         if self._state != "initialized":
             return
-        var lo = self._loop
+        lo = self._loop
         try:
             _cancel_all_tasks(lo)
             lo.run_until_complete(lo.shutdown_asyncgens())
@@ -5729,17 +5729,17 @@ class Runner:
         if _get_running_loop() is not None:
             raise RuntimeError("Runner.run() cannot be called from a running event loop")
         self._lazy_init()
-        var lo = self._loop
-        var task = lo.create_task(coro, context=context)
+        lo = self._loop
+        task = lo.create_task(coro, context=context)
         try:
             task._run_main = True
         except AttributeError:
             pass
-        var sigint_handler = None
+        sigint_handler = None
         if thread_os_id() == thread_main() and not _WINDOWS:
             import signal
             if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
-                var runner = self
+                runner = self
                 def on_sigint(signum, frame):
                     runner._interrupt_count = runner._interrupt_count + 1
                     if runner._interrupt_count == 1 and not task.done():
@@ -5752,9 +5752,9 @@ class Runner:
                 except ValueError:
                     sigint_handler = None
         self._interrupt_count = 0
-        var failed = True
+        failed = True
         try:
-            var result = lo.run_until_complete(task)
+            result = lo.run_until_complete(task)
             failed = False
             return result
         except CancelledError:
@@ -5774,20 +5774,20 @@ class Runner:
         if lo._orphan_policy is None or lo._orphan_policy == "ignore":
             if not lo._debug:
                 return
-        var left = []
+        left = []
         for t in all_tasks(lo):
             if not t.done():
                 left.append(t)
-        var found = []
+        found = []
         for t in left:
             lo._report_orphan(t, "outlived the run of its main task")
             found.append(lo._orphans[len(lo._orphans) - 1])
         self.orphans = list(lo._orphans)
         if lo._orphan_policy == "raise" and len(lo._orphans) > 0 and not failed:
-            var reps = list(lo._orphans)
+            reps = list(lo._orphans)
             lo._orphans = []
             _cancel_all_tasks(lo)
-            var names = []
+            names = []
             for rp in reps:
                 if repr(rp.name) not in names:
                     names.append(repr(rp.name))
@@ -5807,14 +5807,14 @@ class Runner:
             self._loop = self._loop_factory()
         if self._debug is not None:
             self._loop.set_debug(self._debug)
-        var pol = self._orphan_policy
+        pol = self._orphan_policy
         if pol is None and self._loop._debug:
             pol = "warn"
         self._loop._orphan_policy = pol
         self._state = "initialized"
 
 def _cancel_all_tasks(lo):
-    var to_cancel = all_tasks(lo)
+    to_cancel = all_tasks(lo)
     if len(to_cancel) == 0:
         return
     for t in to_cancel:
@@ -5823,7 +5823,7 @@ def _cancel_all_tasks(lo):
     for t in to_cancel:
         if t.cancelled():
             continue
-        var exc = None
+        exc = None
         try:
             exc = t.exception()
         except BaseException:

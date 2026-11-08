@@ -145,9 +145,9 @@ class IOBase:
         """Read and return a line of bytes from the stream."""
         if size is None:
             size = -1
-        var out = bytearray()
+        out = bytearray()
         while size < 0 or len(out) < size:
-            var b = self.read(1)
+            b = self.read(1)
             if not b:
                 break
             out = out + b
@@ -160,7 +160,7 @@ class IOBase:
         return self
 
     def __next__(self):
-        var line = self.readline()
+        line = self.readline()
         if not line:
             raise StopIteration()
         return line
@@ -170,8 +170,8 @@ class IOBase:
         characters/bytes when hint is given and positive)."""
         if hint is None or hint <= 0:
             return list(self)
-        var n = 0
-        var lines = []
+        n = 0
+        lines = []
         for line in self:
             lines.append(line)
             n = n + len(line)
@@ -195,16 +195,16 @@ class RawIOBase(IOBase):
             size = -1
         if size < 0:
             return self.readall()
-        var b = bytearray(size)
-        var n = self.readinto(b)
+        b = bytearray(size)
+        n = self.readinto(b)
         if n is None:
             return None
         return bytes(b[0:n])
 
     def readall(self):
-        var res = bytearray()
+        res = bytearray()
         while True:
-            var data = self.read(DEFAULT_BUFFER_SIZE)
+            data = self.read(DEFAULT_BUFFER_SIZE)
             if not data:
                 break
             res = res + data
@@ -228,10 +228,10 @@ class BufferedIOBase(IOBase):
 
     def readinto(self, b):
         # any writable buffer, filled in place (round 84)
-        var view = _ny_writable_view(b, "readinto() argument")
+        view = _ny_writable_view(b, "readinto() argument")
         try:
-            var data = self.read(len(view))
-            var n = len(data)
+            data = self.read(len(view))
+            n = len(data)
             view[0:n] = data
             return n
         finally:
@@ -324,7 +324,7 @@ class StringIO(TextIOBase):
     def newlines(self):
         if self._newline is not None:
             return None
-        var kinds = []
+        kinds = []
         if self._seen & 1:
             kinds.append("\r")
         if self._seen & 2:
@@ -375,19 +375,19 @@ class StringIO(TextIOBase):
         self._check()
         if not isinstance(s, str):
             raise TypeError("string argument expected, got '" + type(s).__name__ + "'")
-        var n = len(s)
+        n = len(s)
         if n == 0:
             return 0
         if self._newline is None:
             self._note_newlines(s)
-        var t = _translate_in(s, self._newline)
-        var tn = len(t)
+        t = _translate_in(s, self._newline)
+        tn = len(t)
         if self._pos == self._len:
             self._pieces.append(t)
             self._len = self._len + tn
             self._pos = self._len
             return n
-        var text = self._join()
+        text = self._join()
         if self._pos > self._len:
             text = text + "\0" * (self._pos - self._len)
             self._len = self._pos
@@ -403,27 +403,27 @@ class StringIO(TextIOBase):
         self._check()
         if size is not None and not isinstance(size, int):
             raise TypeError("argument should be integer or None, not '" + type(size).__name__ + "'")
-        var text = self._join()
+        text = self._join()
         if self._pos >= self._len:
             return ""
-        var end = self._len
+        end = self._len
         if size is not None and size >= 0:
             end = min(self._pos + size, self._len)
-        var out = text[self._pos:end]
+        out = text[self._pos:end]
         self._pos = end
         return out
 
     def _line_end(self, text, start, limit_end):
         # the index after the line that starts at start
-        var nl = self._newline
-        var i = -1
+        nl = self._newline
+        i = -1
         if nl is None or nl == "\n":
             i = text.find("\n", start, limit_end)
             return limit_end if i < 0 else i + 1
         if nl == "":
-            var j = start
+            j = start
             while j < limit_end:
-                var ch = text[j]
+                ch = text[j]
                 if ch == "\n":
                     return j + 1
                 if ch == "\r":
@@ -440,20 +440,20 @@ class StringIO(TextIOBase):
         self._check()
         if size is not None and not isinstance(size, int):
             raise TypeError("argument should be integer or None, not '" + type(size).__name__ + "'")
-        var text = self._join()
+        text = self._join()
         if self._pos >= self._len:
             return ""
-        var limit_end = self._len
+        limit_end = self._len
         if size is not None and size >= 0:
             limit_end = min(self._pos + size, self._len)
-        var end = self._line_end(text, self._pos, limit_end)
-        var out = text[self._pos:end]
+        end = self._line_end(text, self._pos, limit_end)
+        out = text[self._pos:end]
         self._pos = end
         return out
 
     def __next__(self):
         self._check()
-        var line = self.readline()
+        line = self.readline()
         if len(line) == 0:
             raise StopIteration()
         return line
@@ -464,10 +464,10 @@ class StringIO(TextIOBase):
 
     def readlines(self, hint=None):
         self._check()
-        var lines = []
-        var n = 0
+        lines = []
+        n = 0
         while True:
-            var line = self.readline()
+            line = self.readline()
             if len(line) == 0:
                 break
             lines.append(line)
@@ -608,11 +608,11 @@ class BytesIO(BufferedIOBase):
         """Write bytes to file. Return the number of bytes written."""
         self._check()
         _check_exports(self._buf)
-        var data = _as_bytes(b)
-        var n = len(data)
+        data = _as_bytes(b)
+        n = len(data)
         if n == 0:
             return 0
-        var size = len(self._buf)
+        size = len(self._buf)
         if self._pos > size:
             self._buf.extend(bytes(self._pos - size))
             size = self._pos
@@ -626,13 +626,13 @@ class BytesIO(BufferedIOBase):
     def read(self, size=-1):
         """Read at most size bytes, returned as a bytes object."""
         self._check()
-        var n = len(self._buf)
+        n = len(self._buf)
         if self._pos >= n:
             return b""
-        var end = n
+        end = n
         if size is not None and size >= 0:
             end = min(self._pos + size, n)
-        var out = bytes(self._buf[self._pos:end])
+        out = bytes(self._buf[self._pos:end])
         self._pos = end
         return out
 
@@ -641,10 +641,10 @@ class BytesIO(BufferedIOBase):
 
     def readinto(self, b):
         self._check()
-        var view = _ny_writable_view(b, "readinto() argument")
+        view = _ny_writable_view(b, "readinto() argument")
         try:
-            var data = self.read(len(view))
-            var n = len(data)
+            data = self.read(len(view))
+            n = len(data)
             view[0:n] = data
             return n
         finally:
@@ -653,21 +653,21 @@ class BytesIO(BufferedIOBase):
     def readline(self, size=-1):
         """Next line from the file, as a bytes object."""
         self._check()
-        var n = len(self._buf)
+        n = len(self._buf)
         if self._pos >= n:
             return b""
-        var limit = n
+        limit = n
         if size is not None and size >= 0:
             limit = min(self._pos + size, n)
-        var i = self._buf.find(b"\n", self._pos, limit)
-        var end = limit if i < 0 else i + 1
-        var out = bytes(self._buf[self._pos:end])
+        i = self._buf.find(b"\n", self._pos, limit)
+        end = limit if i < 0 else i + 1
+        out = bytes(self._buf[self._pos:end])
         self._pos = end
         return out
 
     def __next__(self):
         self._check()
-        var line = self.readline()
+        line = self.readline()
         if len(line) == 0:
             raise StopIteration()
         return line
@@ -678,10 +678,10 @@ class BytesIO(BufferedIOBase):
 
     def readlines(self, hint=None):
         self._check()
-        var lines = []
-        var total = 0
+        lines = []
+        total = 0
         while True:
-            var line = self.readline()
+            line = self.readline()
             if len(line) == 0:
                 break
             lines.append(line)
@@ -891,12 +891,12 @@ class TextIOWrapper(TextIOBase):
         return None
 
     def detach(self):
-        var b = self.buffer
+        b = self.buffer
         self.buffer = None
         return b
 
     def _decode(self, data):
-        var text = bytes(data).decode(self.encoding, self.errors)
+        text = bytes(data).decode(self.encoding, self.errors)
         if self._newline is None:
             text = text.replace("\r\n", "\n").replace("\r", "\n")
         return text
@@ -904,7 +904,7 @@ class TextIOWrapper(TextIOBase):
     def write(self, s):
         if not isinstance(s, str):
             raise TypeError("write() argument must be str, not " + type(s).__name__)
-        var t = s
+        t = s
         if self._newline is not None and self._newline != "" and self._newline != "\n":
             t = t.replace("\n", self._newline)
         self.buffer.write(t.encode(self.encoding, self.errors))
@@ -913,8 +913,8 @@ class TextIOWrapper(TextIOBase):
         return len(s)
 
     def read(self, size=-1):
-        var rest = self._decode(self.buffer.read())
-        var text = self._pending + rest
+        rest = self._decode(self.buffer.read())
+        text = self._pending + rest
         if size is None or size < 0:
             self._pending = ""
             return text
@@ -924,16 +924,16 @@ class TextIOWrapper(TextIOBase):
     def readline(self, size=-1):
         if len(self._pending) == 0 or not ("\n" in self._pending):
             self._pending = self._pending + self._decode(self.buffer.read())
-        var text = self._pending
-        var i = text.find("\n")
-        var end = len(text) if i < 0 else i + 1
+        text = self._pending
+        i = text.find("\n")
+        end = len(text) if i < 0 else i + 1
         if size is not None and size >= 0 and size < end:
             end = size
         self._pending = text[end:]
         return text[0:end]
 
     def __next__(self):
-        var line = self.readline()
+        line = self.readline()
         if len(line) == 0:
             raise StopIteration()
         return line

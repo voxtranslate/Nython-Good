@@ -143,12 +143,12 @@ def _fspath(p):
 
 
 def _oserror(cls, eno, strerror, filename=None, filename2=None):
-    var text = "[Errno " + str(eno) + "] " + strerror
+    text = "[Errno " + str(eno) + "] " + strerror
     if filename is not None:
         text = text + ": " + repr(filename)
     if filename2 is not None:
         text = text + " -> " + repr(filename2)
-    var e = cls(text)
+    e = cls(text)
     e.errno = eno
     e.strerror = strerror
     e.filename = filename
@@ -182,8 +182,8 @@ def _samefile(src, dst):
     if not (os_exists(src) and os_exists(dst)):
         return False
     try:
-        var a = os_stat(src)
-        var b = os_stat(dst)
+        a = os_stat(src)
+        b = os_stat(dst)
     except OSError:
         return False
     if a["ino"] != 0 and a["ino"] == b["ino"] and a.get("dev", 0) == b.get("dev", 0):
@@ -204,7 +204,7 @@ def copyfileobj(fsrc, fdst, length=0):
     if not length:
         length = COPY_BUFSIZE
     while True:
-        var buf = fsrc.read(length)
+        buf = fsrc.read(length)
         if not buf:
             break
         fdst.write(buf)
@@ -221,9 +221,9 @@ def copyfile(src, dst, follow_symlinks=True):
     dst = _fspath(dst)
     if _samefile(src, dst):
         raise SameFileError(repr(src) + " and " + repr(dst) + " are the same file")
-    var i = 0
+    i = 0
     for fn in [src, dst]:
-        var st = None
+        st = None
         try:
             st = os_stat(fn)
         except OSError:
@@ -235,9 +235,9 @@ def copyfile(src, dst, follow_symlinks=True):
     if not follow_symlinks and _islink(src):
         os_symlink(os_readlink(src), dst)
     else:
-        var fsrc = open(src, "rb")
+        fsrc = open(src, "rb")
         try:
-            var fdst = None
+            fdst = None
             try:
                 fdst = open(dst, "wb")
             except IsADirectoryError as e:
@@ -261,7 +261,7 @@ def copymode(src, dst, follow_symlinks=True):
     if not follow_symlinks and _islink(src) and _islink(dst):
         # lchmod is not available on most platforms: nothing to do, as CPython
         return
-    var st = _stat(src, follow_symlinks)
+    st = _stat(src, follow_symlinks)
     os_chmod(dst, _imode(st["mode"]))
 
 
@@ -271,12 +271,12 @@ def copystat(src, dst, follow_symlinks=True):
     _ny_sys_audit("shutil.copystat", src, dst)
     src = _fspath(src)
     dst = _fspath(dst)
-    var follow = follow_symlinks or not (_islink(src) and _islink(dst))
+    follow = follow_symlinks or not (_islink(src) and _islink(dst))
     if not follow:
         # utime/chmod of a link itself are not available: as CPython where
         # the platform lacks them, nothing is copied.
         return
-    var st = _stat(src, True)
+    st = _stat(src, True)
     os_utime(dst, (st["atime"], st["mtime"]))
     os_chmod(dst, _imode(st["mode"]))
 
@@ -315,7 +315,7 @@ def ignore_patterns(*patterns):
     Patterns is a sequence of glob-style patterns
     that are used to exclude files"""
     def _ignore_patterns(path, names):
-        var ignored_names = []
+        ignored_names = []
         for pattern in patterns:
             ignored_names.extend(_fnmatch_mod.filter(names, pattern))
         return set(ignored_names)
@@ -331,7 +331,7 @@ def _listdir_or_raise(path):
 
 
 def _copytree(names, src, dst, symlinks, ignore, copy_function, ignore_dangling_symlinks, dirs_exist_ok):
-    var ignored_names = set()
+    ignored_names = set()
     if ignore is not None:
         ignored_names = ignore(src, list(names))
     if dirs_exist_ok:
@@ -341,15 +341,15 @@ def _copytree(names, src, dst, symlinks, ignore, copy_function, ignore_dangling_
         if _lexists(dst):
             raise _oserror(FileExistsError, 17, "File exists", dst)
         os_makedirs(dst)
-    var errors = []
+    errors = []
     for name in names:
         if name in ignored_names:
             continue
-        var srcname = os_path_join(src, name)
-        var dstname = os_path_join(dst, name)
+        srcname = os_path_join(src, name)
+        dstname = os_path_join(dst, name)
         try:
             if _islink(srcname):
-                var linkto = os_readlink(srcname)
+                linkto = os_readlink(srcname)
                 if symlinks:
                     os_symlink(linkto, dstname)
                     copystat(srcname, dstname, not symlinks)
@@ -394,20 +394,20 @@ def copytree(src, dst, symlinks=False, ignore=None, copy_function=None,
     dst = _fspath(dst)
     if copy_function is None:
         copy_function = copy2
-    var names = _listdir_or_raise(src)
+    names = _listdir_or_raise(src)
     return _copytree(names, src, dst, symlinks, ignore, copy_function,
                      ignore_dangling_symlinks, dirs_exist_ok)
 
 
 def _rmtree_unsafe(path, onexc):
-    var names = []
+    names = []
     try:
         names = _listdir_or_raise(path)
     except OSError as err:
         onexc(os_listdir, path, err)
     for name in names:
-        var fullname = os_path_join(path, name)
-        var is_dir = os_isdir(fullname) and not _islink(fullname)
+        fullname = os_path_join(path, name)
+        is_dir = os_isdir(fullname) and not _islink(fullname)
         if is_dir:
             _rmtree_unsafe(fullname, onexc)
         else:
@@ -439,7 +439,7 @@ def rmtree(path, ignore_errors=False, onerror=None, onexc=None, dir_fd=None):
         raise TypeError("You cannot provide both onerror and onexc")
     if dir_fd is not None:
         raise NotImplementedError("dir_fd unavailable on this platform")
-    var handler = None
+    handler = None
     if ignore_errors:
         def _ignore(*args):
             pass
@@ -477,8 +477,8 @@ def rmtree(path, ignore_errors=False, onerror=None, onexc=None, dir_fd=None):
 
 def _basename(path):
     path = _fspath(path)
-    var seps = "\\/" if _WINDOWS else "/"
-    var p = path
+    seps = "\\/" if _WINDOWS else "/"
+    p = path
     while len(p) > 1 and p[-1] in seps:
         p = p[:-1]
     return os_path_basename(p)
@@ -491,7 +491,7 @@ def _abspath(p):
 def _destinsrc(src, dst):
     src = _abspath(src)
     dst = _abspath(dst)
-    var sep = os.sep
+    sep = os.sep
     if not src.endswith(sep):
         src = src + sep
     if not dst.endswith(sep):
@@ -515,7 +515,7 @@ def move(src, dst, copy_function=None):
         copy_function = copy2
     src = _fspath(src)
     dst = _fspath(dst)
-    var real_dst = dst
+    real_dst = dst
     if os_isdir(dst):
         if _samefile(src, dst) and not _islink(src):
             # We might be on a case insensitive filesystem,
@@ -528,7 +528,7 @@ def move(src, dst, copy_function=None):
     if _lexists(src) and os_rename(src, real_dst):
         return real_dst
     if _islink(src):
-        var linkto = os_readlink(src)
+        linkto = os_readlink(src)
         os_symlink(linkto, real_dst)
         os_unlink(src)
     elif os_isdir(src):
@@ -548,7 +548,7 @@ def disk_usage(path):
     Returned value is a named tuple with attributes 'total', 'used' and
     'free', which are the amount of total, used and free space, in bytes.
     """
-    var d = os_disk_usage(_fspath(path))
+    d = os_disk_usage(_fspath(path))
     return _usage(d["total"], d["used"], d["free"])
 
 
@@ -562,8 +562,8 @@ def chown(path, user=None, group=None):
     _ny_sys_audit("shutil.chown", path, user, group)
     if user is None and group is None:
         raise ValueError("user and/or group must be set")
-    var _user = user
-    var _group = group
+    _user = user
+    _group = group
     if user is None:
         _user = -1
     elif isinstance(user, str):
@@ -610,8 +610,8 @@ def get_terminal_size(fallback=(80, 24)):
     not defined, the terminal connected to sys.__stdout__ is queried; if
     that fails (stdout is not a terminal), the fallback is used.
     """
-    var columns = 0
-    var lines = 0
+    columns = 0
+    lines = 0
     try:
         columns = int(os_getenv("COLUMNS"))
     except Exception:
@@ -621,9 +621,9 @@ def get_terminal_size(fallback=(80, 24)):
     except Exception:
         lines = 0
     if columns <= 0 or lines <= 0:
-        var size = [fallback[0], fallback[1]]
+        size = [fallback[0], fallback[1]]
         if stream_isatty(1):
-            var t = os_get_terminal_size(1)
+            t = os_get_terminal_size(1)
             size = [t[0], t[1]]
         if columns <= 0:
             columns = size[0] or fallback[0]
@@ -633,7 +633,7 @@ def get_terminal_size(fallback=(80, 24)):
 
 
 def _access_check(fn, mode):
-    var m = ""
+    m = ""
     if mode & 4:
         m = m + "r"
     if mode & 2:
@@ -653,7 +653,7 @@ def which(cmd, mode=1, path=None):
     path.
     """
     cmd = _fspath(cmd)
-    var hs = os_path_split(cmd)
+    hs = os_path_split(cmd)
     if hs[0]:
         if _access_check(cmd, mode):
             return cmd
@@ -665,29 +665,29 @@ def which(cmd, mode=1, path=None):
     if not path:
         return None
     path = _fspath(path)
-    var dirs = path.split(os_pathsep)
-    var files = [cmd]
+    dirs = path.split(os_pathsep)
+    files = [cmd]
     if _WINDOWS:
         # The current directory comes first, then PATH; PATHEXT names the
         # executable extensions (a name with one of them is tried as is).
         if not any([d == "." for d in dirs]):
             dirs.insert(0, ".")
-        var pathext_source = os_getenv("PATHEXT")
+        pathext_source = os_getenv("PATHEXT")
         if not pathext_source:
             pathext_source = ".COM;.EXE;.BAT;.CMD;.VBS;.JS;.WS;.MSC"
-        var pathext = [ext for ext in pathext_source.split(os_pathsep) if ext]
-        var low = cmd.lower()
+        pathext = [ext for ext in pathext_source.split(os_pathsep) if ext]
+        low = cmd.lower()
         if any([low.endswith(ext.lower()) for ext in pathext]):
             files = [cmd]
         else:
             files = [cmd + ext for ext in pathext]
-    var seen = set()
+    seen = set()
     for d in dirs:
-        var normdir = d.lower() if _WINDOWS else d
+        normdir = d.lower() if _WINDOWS else d
         if normdir not in seen:
             seen.add(normdir)
             for thefile in files:
-                var name = os_path_join(d, thefile)
+                name = os_path_join(d, thefile)
                 if _access_check(name, mode):
                     return name
     return None
@@ -704,28 +704,28 @@ _UNPACK_FORMATS = {}
 
 
 def _tar_octal(n, width):
-    var s = oct(n)[2:]
+    s = oct(n)[2:]
     while len(s) < width - 1:
         s = "0" + s
     return s.encode("ascii") + b"\0"
 
 
 def _tar_field(text, width):
-    var b = text.encode("utf-8")
+    b = text.encode("utf-8")
     if len(b) > width:
         raise ValueError("name too long for a tar header: " + repr(text))
     return b + b"\0" * (width - len(b))
 
 
 def _tar_split_name(name):
-    var b = name.encode("utf-8")
+    b = name.encode("utf-8")
     if len(b) <= 100:
         return ["", name]
-    var i = len(name) - 1
+    i = len(name) - 1
     while i > 0:
         if name[i] == "/":
-            var prefix = name[:i]
-            var rest = name[i + 1:]
+            prefix = name[:i]
+            rest = name[i + 1:]
             if len(prefix.encode("utf-8")) <= 155 and len(rest.encode("utf-8")) <= 100:
                 return [prefix, rest]
         i = i - 1
@@ -733,8 +733,8 @@ def _tar_split_name(name):
 
 
 def _tar_header(name, size, mode, mtime, typeflag, linkname=""):
-    var pn = _tar_split_name(name)
-    var h = bytearray()
+    pn = _tar_split_name(name)
+    h = bytearray()
     h.extend(_tar_field(pn[1], 100))
     h.extend(_tar_octal(mode & 0o7777, 8))
     h.extend(_tar_octal(0, 8))          # uid
@@ -751,14 +751,14 @@ def _tar_header(name, size, mode, mtime, typeflag, linkname=""):
     h.extend(_tar_octal(0, 8))          # devminor
     h.extend(_tar_field(pn[0], 155))
     h.extend(b"\0" * 12)
-    var chk = 0
+    chk = 0
     for c in h:
         chk = chk + c
-    var cs = oct(chk)[2:]
+    cs = oct(chk)[2:]
     while len(cs) < 6:
         cs = "0" + cs
-    var csb = cs.encode("ascii") + b"\0 "
-    var i = 0
+    csb = cs.encode("ascii") + b"\0 "
+    i = 0
     while i < 8:
         h[148 + i] = csb[i]
         i = i + 1
@@ -766,38 +766,38 @@ def _tar_header(name, size, mode, mtime, typeflag, linkname=""):
 
 
 def _tar_add(out, path, arcname):
-    var st = os_lstat(path)
+    st = os_lstat(path)
     if _islink(path):
         out.write(_tar_header(arcname, 0, st["mode"], st["mtime"], b"2", os_readlink(path)))
     elif os_isdir(path):
-        var dn = arcname if arcname.endswith("/") else arcname + "/"
+        dn = arcname if arcname.endswith("/") else arcname + "/"
         out.write(_tar_header(dn, 0, st["mode"], st["mtime"], b"5"))
-        var names = sorted(os_listdir(path))
+        names = sorted(os_listdir(path))
         for n in names:
             _tar_add(out, os_path_join(path, n), arcname.rstrip("/") + "/" + n if arcname not in [".", ""] else n)
     else:
-        var f = open(path, "rb")
-        var data = f.read()
+        f = open(path, "rb")
+        data = f.read()
         f.close()
         out.write(_tar_header(arcname, len(data), st["mode"], st["mtime"], b"0"))
         out.write(data)
-        var pad = (512 - len(data) % 512) % 512
+        pad = (512 - len(data) % 512) % 512
         if pad:
             out.write(b"\0" * pad)
 
 
 def _make_tarball(base_name, base_dir, compress="", verbose=0, dry_run=0, owner=None, group=None, logger=None, root_dir=None):
-    var archive_name = base_name + ".tar"
-    var archive_dir = os_path_split(archive_name)[0]
+    archive_name = base_name + ".tar"
+    archive_dir = os_path_split(archive_name)[0]
     if archive_dir and not os_exists(archive_dir):
         if not dry_run:
             os_makedirs(archive_dir, exist_ok=True)
     if dry_run:
         return archive_name
-    var src = base_dir if root_dir is None else os_path_join(root_dir, base_dir)
-    var out = open(archive_name, "wb")
+    src = base_dir if root_dir is None else os_path_join(root_dir, base_dir)
+    out = open(archive_name, "wb")
     try:
-        var arc = base_dir
+        arc = base_dir
         while arc.startswith("./"):
             arc = arc[2:]
         if arc == "" or arc == ".":
@@ -820,7 +820,7 @@ def get_archive_formats():
 
     Each element of the returned sequence is a tuple (name, description)
     """
-    var formats = []
+    formats = []
     for name in _ARCHIVE_FORMATS:
         formats.append((name, _ARCHIVE_FORMATS[name][2]))
     formats.sort()
@@ -861,21 +861,21 @@ def make_archive(base_name, format, root_dir=None, base_dir=None, verbose=0,
     base_name = _fspath(base_name)
     if format not in _ARCHIVE_FORMATS:
         raise ValueError("unknown archive format '" + str(format) + "'")
-    var fmt = _ARCHIVE_FORMATS[format]
+    fmt = _ARCHIVE_FORMATS[format]
     if root_dir is not None:
         root_dir = _fspath(root_dir)
         base_name = os_path_abspath(base_name)
     if base_dir is None:
         base_dir = "."
-    var func = fmt[0]
+    func = fmt[0]
     if id(func) == id(_make_tarball):
         return func(base_name, base_dir, "", verbose, dry_run, owner, group, logger, root_dir)
-    var save_cwd = None
+    save_cwd = None
     if root_dir is not None:
         save_cwd = os_getcwd()
         os_chdir(root_dir)
     try:
-        var kwargs = {"dry_run": dry_run, "logger": logger}
+        kwargs = {"dry_run": dry_run, "logger": logger}
         for kv in fmt[1]:
             kwargs[kv[0]] = kv[1]
         return func(base_name, base_dir, **kwargs)
@@ -885,14 +885,14 @@ def make_archive(base_name, format, root_dir=None, base_dir=None, verbose=0,
 
 
 def _tar_parse_octal(b):
-    var s = b.decode("ascii", "replace").strip(" \0")
+    s = b.decode("ascii", "replace").strip(" \0")
     if not s:
         return 0
     return int(s, 8)
 
 
 def _tar_cstr(b):
-    var i = b.find(b"\0")
+    i = b.find(b"\0")
     if i >= 0:
         b = b[:i]
     return b.decode("utf-8", "replace")
@@ -900,44 +900,44 @@ def _tar_cstr(b):
 
 def _unpack_tarfile(filename, extract_dir, filter=None):
     """Unpack tar `filename` to `extract_dir`."""
-    var f = None
+    f = None
     try:
         f = open(filename, "rb")
     except OSError:
         raise ReadError(filename + " is not a compressed or uncompressed tar file")
-    var data = f.read()
+    data = f.read()
     f.close()
-    var pos = 0
-    var n = len(data)
-    var any_ok = False
-    var dir_times = []
+    pos = 0
+    n = len(data)
+    any_ok = False
+    dir_times = []
     while pos + 512 <= n:
-        var hdr = data[pos:pos + 512]
+        hdr = data[pos:pos + 512]
         if hdr == b"\0" * 512:
             break
-        var chk = 0
-        var k = 0
+        chk = 0
+        k = 0
         while k < 512:
             chk = chk + (32 if k >= 148 and k < 156 else hdr[k])
             k = k + 1
         if _tar_parse_octal(hdr[148:156]) != chk:
             raise ReadError(filename + " is not a compressed or uncompressed tar file")
         any_ok = True
-        var name = _tar_cstr(hdr[0:100])
-        var prefix = _tar_cstr(hdr[345:500]) if hdr[257:262] == b"ustar" else ""
+        name = _tar_cstr(hdr[0:100])
+        prefix = _tar_cstr(hdr[345:500]) if hdr[257:262] == b"ustar" else ""
         if prefix:
             name = prefix + "/" + name
-        var mode = _tar_parse_octal(hdr[100:108])
-        var size = _tar_parse_octal(hdr[124:136])
-        var mtime = _tar_parse_octal(hdr[136:148])
-        var typeflag = hdr[156:157]
-        var linkname = _tar_cstr(hdr[157:257])
+        mode = _tar_parse_octal(hdr[100:108])
+        size = _tar_parse_octal(hdr[124:136])
+        mtime = _tar_parse_octal(hdr[136:148])
+        typeflag = hdr[156:157]
+        linkname = _tar_cstr(hdr[157:257])
         pos = pos + 512
-        var body = data[pos:pos + size]
+        body = data[pos:pos + size]
         pos = pos + size + (512 - size % 512) % 512
         # Refuse absolute names and ones that climb out of extract_dir
         # (tarfile's "data" filter rules for the paths).
-        var clean = name
+        clean = name
         while clean.startswith("./"):
             clean = clean[2:]
         clean = clean.rstrip("/")
@@ -945,22 +945,22 @@ def _unpack_tarfile(filename, extract_dir, filter=None):
             continue
         if clean.startswith("/") or ".." in clean.split("/"):
             raise ReadError("refusing to extract " + repr(name) + " outside the destination directory")
-        var target = os_path_join(extract_dir, clean.replace("/", os.sep))
+        target = os_path_join(extract_dir, clean.replace("/", os.sep))
         if typeflag == b"5":
             os_makedirs(target, exist_ok=True)
             dir_times.append([target, mode, mtime])
         elif typeflag == b"2":
-            var parent = os_path_split(target)[0]
+            parent = os_path_split(target)[0]
             if parent:
                 os_makedirs(parent, exist_ok=True)
             if _lexists(target):
                 os_unlink(target)
             os_symlink(linkname, target)
         elif typeflag == b"0" or typeflag == b"\0" or typeflag == b"7":
-            var parent2 = os_path_split(target)[0]
+            parent2 = os_path_split(target)[0]
             if parent2:
                 os_makedirs(parent2, exist_ok=True)
-            var out = open(target, "wb")
+            out = open(target, "wb")
             out.write(body)
             out.close()
             os_chmod(target, mode & 0o7777)
@@ -981,9 +981,9 @@ def get_unpack_formats():
     Each element of the returned sequence is a tuple
     (name, extensions, description)
     """
-    var formats = []
+    formats = []
     for name in _UNPACK_FORMATS:
-        var info = _UNPACK_FORMATS[name]
+        info = _UNPACK_FORMATS[name]
         formats.append((name, info[0], info[3]))
     formats.sort()
     return formats
@@ -993,7 +993,7 @@ def register_unpack_format(name, extensions, function, extra_args=None, descript
     """Registers an unpack format."""
     if extra_args is None:
         extra_args = []
-    var existing_extensions = {}
+    existing_extensions = {}
     for nm in _UNPACK_FORMATS:
         for ext in _UNPACK_FORMATS[nm][0]:
             existing_extensions[ext] = nm
@@ -1030,18 +1030,18 @@ def unpack_archive(filename, extract_dir=None, format=None, filter=None):
         extract_dir = os_getcwd()
     extract_dir = _fspath(extract_dir)
     filename = _fspath(filename)
-    var info = None
+    info = None
     if format is not None:
         if format not in _UNPACK_FORMATS:
             raise ValueError("Unknown unpack format '" + str(format) + "'")
         info = _UNPACK_FORMATS[format]
     else:
-        var fmt = _find_unpack_format(filename)
+        fmt = _find_unpack_format(filename)
         if fmt is None:
             raise ReadError("Unknown archive format '" + filename + "'")
         info = _UNPACK_FORMATS[fmt]
-    var func = info[1]
-    var kwargs = {}
+    func = info[1]
+    kwargs = {}
     for kv in info[2]:
         kwargs[kv[0]] = kv[1]
     if id(func) == id(_unpack_tarfile):

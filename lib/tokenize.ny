@@ -204,7 +204,7 @@ def _generate(lines):
         return TokenInfo(t, s, (sr, sc), (er, ec), S.line_of(sr, er))
 
     def err(msg, at, plus=1):
-        var where = S.rc(at)
+        where = S.rc(at)
         raise TokenError(msg, (where[0], where[1] + plus))
 
     while True:
@@ -848,7 +848,7 @@ def detect_encoding(readline):
         match = cookie_re.match(line_string)
         if not match:
             return None
-        var encoding = _get_normal_name(match.group(1))
+        encoding = _get_normal_name(match.group(1))
         try:
             codec = lookup(encoding)
         except LookupError:
@@ -970,7 +970,7 @@ def main():
 
     def error(message, filename=None, location=None):
         if location:
-            var fields = (filename,) + location + (message,)
+            fields = (filename,) + location + (message,)
             perror("%s:%d:%d: error: %s" % fields)
         elif filename:
             perror("%s: error: %s" % (filename, message))

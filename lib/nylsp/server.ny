@@ -2057,6 +2057,45 @@ class Server:
         return {"range": {"start": {"line": lo, "character": 0}, "end": {"line": last, "character": self.col(lt, len(lt))}},
                 "newText": new[:-1] if new.endswith("\n") else new}
 
+    def syntax_repairs(self, d, lo, hi):
+        """Round 88: a Python-language document's syntax errors (CPython
+        3.12's) with their least-cost repairs (Nython's repair engine, after
+        Diekmann & Tratt 2020) as quick fixes - "Insert ':'" - the
+        first-ranked one preferred, five at most per error."""
+        if not d.is_python():
+            return []
+        a = d.analyze()
+        diags = [g for g in a["diagnostics"] if g["code"] in ("syntax-error", "indentation-error")]
+        if not diags:
+            return []
+        out = []
+        for err in _ny_syntax_repairs(d.text(), "exec", d.path or "<document>.py", 10):
+            line = (err[2] or 1) - 1
+            if line < lo or line > hi:
+                continue
+            diag = None
+            for g in diags:
+                if g["range"]["start"]["line"] == line:
+                    diag = g
+            for k, rep in enumerate(err[4][:5]):
+                edits = []
+                for kind, ln, col, text in rep[2]:
+                    lt = d.line(ln - 1)
+                    start = {"line": ln - 1, "character": self.col(lt, col)}
+                    if kind == "insert":
+                        edits.append({"range": {"start": start, "end": start}, "newText": text})
+                    else:
+                        end = {"line": ln - 1, "character": self.col(lt, col + len(text))}
+                        edits.append({"range": {"start": start, "end": end}, "newText": ""})
+                title = rep[0][:1].upper() + rep[0][1:]
+                act = {"title": title, "kind": "quickfix", "edit": {"changes": {d.uri: edits}}}
+                if k == 0:
+                    act["isPreferred"] = True
+                if diag is not None:
+                    act["diagnostics"] = [diag]
+                out.append(act)
+        return out
+
     def on_code_action(self, p):
         d = self.doc(p)
         r = p.get("range") or {"start": {"line": 0}, "end": {"line": 0}}
@@ -2069,6 +2108,7 @@ class Server:
         findings = self.review(d) if self.options.get("review", True) else []
         out = []
         if want_fix:
+            out += self.syntax_repairs(d, lo, hi)
             for f in findings:
                 if not f.fixable() or f.line - 1 < lo or f.line - 1 > hi:
                     continue

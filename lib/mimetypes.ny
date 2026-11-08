@@ -43,12 +43,12 @@ def _splitdrive(p):
     # os.path.splitdrive: a drive only on Windows ("c:", "//host/share")
     if os.name != "nt":
         return p[:0], p
-    var norm = p.replace("\\", "/")
+    norm = p.replace("\\", "/")
     if norm[:2] == "//" and norm[2:3] != "/":
-        var i = norm.find("/", 2)
+        i = norm.find("/", 2)
         if i < 0:
             return p[:0], p
-        var j = norm.find("/", i + 1)
+        j = norm.find("/", i + 1)
         if j < 0:
             j = len(p)
         return p[:j], p[j:]
@@ -60,10 +60,10 @@ def _splitdrive(p):
 def _splitext(p):
     # posixpath.splitext (genericpath._splitext): a leading run of dots is
     # part of the name, not an extension
-    var sep_index = p.rfind("/")
-    var dot_index = p.rfind(".")
+    sep_index = p.rfind("/")
+    dot_index = p.rfind(".")
     if dot_index > sep_index:
-        var filename_index = sep_index + 1
+        filename_index = sep_index + 1
         while filename_index < dot_index:
             if p[filename_index:filename_index + 1] != ".":
                 return p[:dot_index], p[dot_index:]

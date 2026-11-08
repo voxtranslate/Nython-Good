@@ -99,7 +99,7 @@ LZMAError.__module__ = "_lzma"
 
 
 def _lzerr(e):
-    var m = str(e)
+    m = str(e)
     if m.startswith("\x01lzma "):
         return LZMAError(m[6:])
     return e
@@ -117,15 +117,15 @@ def _spec(f):
         raise TypeError("Filter specifier must be a dict or dict-like object")
     if "id" not in f:
         raise ValueError("Filter specifier must have an \"id\" entry")
-    var fid = _int(f["id"], "id")
+    fid = _int(f["id"], "id")
     if fid in (FILTER_LZMA1, FILTER_LZMA2):
-        var names = ("preset", "dict_size", "lc", "lp", "pb", "mode", "nice_len", "mf", "depth")
+        names = ("preset", "dict_size", "lc", "lp", "pb", "mode", "nice_len", "mf", "depth")
         for k in f.keys():
             if k != "id" and k not in names:
                 raise ValueError("Invalid filter specifier for LZMA filter")
-        var out = [fid]
+        out = [fid]
         for k in names:
-            var v = f.get(k, None)
+            v = f.get(k, None)
             out.append(-1 if v is None else _int(v, k))
         return out
     if fid == FILTER_DELTA:
@@ -142,7 +142,7 @@ def _spec(f):
 
 
 def _chain(filters):
-    var specs = [_spec(f) for f in filters]
+    specs = [_spec(f) for f in filters]
     if len(specs) > 4:
         raise ValueError("Too many filters - liblzma supports a maximum of 4")
     return specs
@@ -169,7 +169,7 @@ class LZMACompressor:
             raise ValueError("Must specify filters for FORMAT_RAW")
         if format not in (FORMAT_XZ, FORMAT_ALONE, FORMAT_RAW):
             raise ValueError("Invalid container format: " + str(format))
-        var specs = None if filters is None else _chain(filters)
+        specs = None if filters is None else _chain(filters)
         try:
             self._h = _lzma_cnew(format, check, PRESET_DEFAULT if preset is None else _int(preset, "preset"), specs)
         except ValueError as e:
@@ -213,7 +213,7 @@ class LZMADecompressor:
             raise ValueError("Cannot specify filters except with FORMAT_RAW")
         if format not in (FORMAT_AUTO, FORMAT_XZ, FORMAT_ALONE, FORMAT_RAW):
             raise ValueError("Invalid container format: " + str(format))
-        var specs = None if filters is None else _chain(filters)
+        specs = None if filters is None else _chain(filters)
         try:
             self._h = _lzma_dnew(format, memlimit, specs)
         except ValueError as e:
@@ -225,7 +225,7 @@ class LZMADecompressor:
 
     def decompress(self, data, max_length=-1):
         """Decompress *data*, returning uncompressed data as bytes."""
-        var r = None
+        r = None
         try:
             r = _lzma_decompress(self._h, _bytes_like(data), max_length)
         except ValueError as e:
@@ -285,12 +285,12 @@ def _encode_filter_properties(filter, /):
 
 def _decode_filter_properties(filter_id, encoded_props, /):
     """Return a bytes object encoding the options (properties) of the filter specified by *filter* (a dict)."""
-    var r = None
+    r = None
     try:
         r = _lzma_decode_props(_int(filter_id, "filter_id"), _bytes_like(encoded_props))
     except ValueError as e:
         raise _lzerr(e) from None
-    var d = {"id": r[0]}
+    d = {"id": r[0]}
     if r[0] == FILTER_LZMA1:
         d["lc"] = r[1]
         d["lp"] = r[2]

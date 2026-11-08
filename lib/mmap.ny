@@ -43,7 +43,7 @@ _posix = _sys_platform_posix()
 
 
 def _load():
-    var g = globals()
+    g = globals()
     for pair in _mmap_consts():
         g[pair[0]] = pair[1]
 
@@ -61,7 +61,7 @@ else:
 
 def _index(v, what="an integer"):
     if isinstance(v, bool) or not isinstance(v, int):
-        var ix = getattr(type(v), "__index__", None)
+        ix = getattr(type(v), "__index__", None)
         if ix is None:
             raise TypeError("'" + type(v).__name__ + "' object cannot be interpreted as an integer")
         return ix(v)
@@ -118,7 +118,7 @@ class mmap:
             _ny_sys_audit("mmap.__new__", fileno, length, access, offset)   # round 86: CPython's event
             if fileno == -1 and length == 0:
                 raise OSError(22, "Invalid argument")
-            var r = _mmap_new(fileno, length, flags, prot, access, offset, None)
+            r = _mmap_new(fileno, length, flags, prot, access, offset, None)
             self._h = r[0]
             self._size = r[1]
             self._access = access
@@ -140,7 +140,7 @@ class mmap:
             if access not in (ACCESS_DEFAULT, ACCESS_READ, ACCESS_WRITE, ACCESS_COPY):
                 raise ValueError("mmap invalid access parameter.")
             _ny_sys_audit("mmap.__new__", fileno, length, access, offset)   # round 86: CPython's event
-            var r = _mmap_new(fileno, length, 0, 0, access, offset, tagname)
+            r = _mmap_new(fileno, length, 0, 0, access, offset, tagname)
             self._h = r[0]
             self._size = r[1]
             self._access = access
@@ -173,11 +173,11 @@ class mmap:
     # ── the buffer protocol (PEP 688; round 84) ──────────────────────────
     def __buffer__(self, flags):
         self._check()
-        var ro = self._access == ACCESS_READ
+        ro = self._access == ACCESS_READ
         if (flags & 1) and ro:
             raise BufferError("Object is not writable.")
         self._exports += 1
-        var me = self
+        me = self
         def gone():
             me._exports -= 1
         return _ny_memview_raw(self, _mmap_addr(self._h), self._size, ro, release=gone)
@@ -213,7 +213,7 @@ class mmap:
     def seek(self, pos, whence=0):
         self._check()
         pos = _index(pos)
-        var where = 0
+        where = 0
         if whence == 0:
             where = pos
         elif whence == 1:
@@ -232,14 +232,14 @@ class mmap:
     # ── reading ──────────────────────────────────────────────────────────
     def read(self, n=None, /):
         self._check()
-        var remaining = self._size - self._pos if self._pos < self._size else 0
+        remaining = self._size - self._pos if self._pos < self._size else 0
         if n is None:
             n = remaining
         else:
             n = _index(n)
             if n < 0 or n > remaining:
                 n = remaining
-        var start = self._pos
+        start = self._pos
         self._pos = start + n
         return _mmap_read(self._h, start, start + n, 1)
 
@@ -247,17 +247,17 @@ class mmap:
         self._check()
         if self._pos >= self._size:
             raise ValueError("read byte out of range")
-        var b = _mmap_byte(self._h, self._pos)
+        b = _mmap_byte(self._h, self._pos)
         self._pos += 1
         return b
 
     def readline(self):
         self._check()
-        var remaining = self._size - self._pos if self._pos < self._size else 0
+        remaining = self._size - self._pos if self._pos < self._size else 0
         if remaining == 0:
             return b""
-        var end = _mmap_line_end(self._h, self._pos)
-        var start = self._pos
+        end = _mmap_line_end(self._h, self._pos)
+        start = self._pos
         self._pos = end
         return _mmap_read(self._h, start, end, 1)
 
@@ -284,12 +284,12 @@ class mmap:
 
     def find(self, sub, start=None, end=None, /):
         self._check()
-        var r = self._range(start, end)
+        r = self._range(start, end)
         return _mmap_find(self._h, _buffer(sub), r[0], r[1], False)
 
     def rfind(self, sub, start=None, end=None, /):
         self._check()
-        var r = self._range(start, end)
+        r = self._range(start, end)
         return _mmap_find(self._h, _buffer(sub), r[0], r[1], True)
 
     # ── writing ──────────────────────────────────────────────────────────
@@ -368,10 +368,10 @@ class mmap:
     def __getitem__(self, key):
         self._check()
         if isinstance(key, slice):
-            var r = key.indices(self._size)
-            var start = r[0]
-            var stop = r[1]
-            var step = r[2]
+            r = key.indices(self._size)
+            start = r[0]
+            stop = r[1]
+            step = r[2]
             if step == 1:
                 if stop < start:
                     stop = start
@@ -379,7 +379,7 @@ class mmap:
             return _mmap_read(self._h, start, stop, step)
         if not isinstance(key, int) and getattr(type(key), "__index__", None) is None:
             raise TypeError("mmap indices must be integers")
-        var i = _index(key)
+        i = _index(key)
         if i < 0:
             i += self._size
         if i < 0 or i >= self._size:
@@ -390,16 +390,16 @@ class mmap:
         self._check()
         self._check_writable()
         if isinstance(key, slice):
-            var r = key.indices(self._size)
-            var start = r[0]
-            var stop = r[1]
-            var step = r[2]
-            var data = None
+            r = key.indices(self._size)
+            start = r[0]
+            stop = r[1]
+            step = r[2]
+            data = None
             try:
                 data = _buffer(value)
             except TypeError:
                 raise TypeError("mmap slice assignment must be bytes") from None
-            var n = len(range(start, stop, step))
+            n = len(range(start, stop, step))
             if len(data) != n:
                 raise IndexError("mmap slice assignment is wrong size")
             if n:
@@ -407,7 +407,7 @@ class mmap:
             return
         if not isinstance(key, int) and getattr(type(key), "__index__", None) is None:
             raise TypeError("mmap indices must be integer")
-        var i = _index(key)
+        i = _index(key)
         if i < 0:
             i += self._size
         if i < 0 or i >= self._size:
@@ -423,7 +423,7 @@ class mmap:
 
     def __iter__(self):
         self._check()
-        var i = 0
+        i = 0
         while i < self._size:
             yield bytes([_mmap_byte(self._h, i)])
             i += 1

@@ -88,7 +88,7 @@ class CodecInfo(tuple):
     def __new__(cls, encode, decode, streamreader=None, streamwriter=None,
                 incrementalencoder=None, incrementaldecoder=None, name=None,
                 *, _is_text_encoding=None):
-        var self = tuple.__new__(cls, (encode, decode, streamreader, streamwriter))
+        self = tuple.__new__(cls, (encode, decode, streamreader, streamwriter))
         self.name = name
         self.encode = encode
         self.decode = decode
@@ -146,8 +146,8 @@ class BufferedIncrementalEncoder(IncrementalEncoder):
         raise NotImplementedError
 
     def encode(self, input, final=False):
-        var data = self.buffer + input
-        var r = self._buffer_encode(data, self.errors, final)
+        data = self.buffer + input
+        r = self._buffer_encode(data, self.errors, final)
         self.buffer = data[r[1]:]
         return r[0]
 
@@ -192,8 +192,8 @@ class BufferedIncrementalDecoder(IncrementalDecoder):
         raise NotImplementedError
 
     def decode(self, input, final=False):
-        var data = self.buffer + input
-        var r = self._buffer_decode(data, self.errors, final)
+        data = self.buffer + input
+        r = self._buffer_decode(data, self.errors, final)
         self.buffer = data[r[1]:]
         return r[0]
 
@@ -215,7 +215,7 @@ class StreamWriter(Codec):
         self.errors = errors
 
     def write(self, object):
-        var r = self.encode(object, self.errors)
+        r = self.encode(object, self.errors)
         self.stream.write(r[0])
 
     def writelines(self, list):
@@ -267,17 +267,17 @@ class StreamReader(Codec):
             if chars >= 0:
                 if len(self.charbuffer) >= chars:
                     break
-            var newdata = self.stream.read() if size < 0 else self.stream.read(size)
-            var data = self.bytebuffer + newdata
+            newdata = self.stream.read() if size < 0 else self.stream.read(size)
+            data = self.bytebuffer + newdata
             if not data:
                 break
-            var r = None
+            r = None
             try:
                 r = self.decode(data, self.errors)
             except UnicodeDecodeError as exc:
                 if firstline:
                     r = self.decode(data[:exc.start], self.errors)
-                    var lines = r[0].splitlines(keepends=True)
+                    lines = r[0].splitlines(keepends=True)
                     if len(lines) <= 1:
                         raise
                 else:
@@ -286,7 +286,7 @@ class StreamReader(Codec):
             self.charbuffer += r[0]
             if not newdata:
                 break
-        var result = None
+        result = None
         if chars < 0:
             result = self.charbuffer
             self.charbuffer = self._empty_charbuffer
@@ -296,7 +296,7 @@ class StreamReader(Codec):
         return result
 
     def readline(self, size=None, keepends=True):
-        var line = None
+        line = None
         if self.linebuffer:
             line = self.linebuffer[0]
             del self.linebuffer[0]
@@ -306,15 +306,15 @@ class StreamReader(Codec):
             if not keepends:
                 line = line.splitlines(keepends=False)[0]
             return line
-        var readsize = size or 72
+        readsize = size or 72
         line = self._empty_charbuffer
         while True:
-            var data = self.read(readsize, firstline=True)
+            data = self.read(readsize, firstline=True)
             if data:
                 if data.endswith("\r"):
                     data += self.read(size=1, chars=1)
             line += data
-            var lines = line.splitlines(keepends=True)
+            lines = line.splitlines(keepends=True)
             if lines:
                 if len(lines) > 1:
                     line = lines[0]
@@ -328,8 +328,8 @@ class StreamReader(Codec):
                     if not keepends:
                         line = line.splitlines(keepends=False)[0]
                     break
-                var line0withend = lines[0]
-                var line0withoutend = lines[0].splitlines(keepends=False)[0]
+                line0withend = lines[0]
+                line0withoutend = lines[0].splitlines(keepends=False)[0]
                 if line0withend != line0withoutend:
                     self.charbuffer = self._empty_charbuffer.join(lines[1:]) + self.charbuffer
                     if keepends:
@@ -346,7 +346,7 @@ class StreamReader(Codec):
         return line
 
     def readlines(self, sizehint=None, keepends=True):
-        var data = self.read()
+        data = self.read()
         return data.splitlines(keepends)
 
     def reset(self):
@@ -359,7 +359,7 @@ class StreamReader(Codec):
         self.reset()
 
     def __next__(self):
-        var line = self.readline()
+        line = self.readline()
         if line:
             return line
         raise StopIteration
@@ -448,19 +448,19 @@ class StreamRecoder:
         self.errors = errors
 
     def read(self, size=-1):
-        var data = self.reader.read(size)
+        data = self.reader.read(size)
         return self.encode(data, self.errors)[0]
 
     def readline(self, size=None):
-        var data = self.reader.readline() if size is None else self.reader.readline(size)
+        data = self.reader.readline() if size is None else self.reader.readline(size)
         return self.encode(data, self.errors)[0]
 
     def readlines(self, sizehint=None):
-        var data = self.reader.read()
+        data = self.reader.read()
         return self.encode(data, self.errors)[0].splitlines(keepends=True)
 
     def __next__(self):
-        var data = next(self.reader)
+        data = next(self.reader)
         return self.encode(data, self.errors)[0]
 
     def __iter__(self):
@@ -519,7 +519,7 @@ def ignore_errors(exc):
 
 def replace_errors(exc):
     """Implements the 'replace' error handling, which replaces malformed data with a replacement marker."""
-    var k = _exc_kind(exc)
+    k = _exc_kind(exc)
     if k == 1:
         return ("?" * (exc.end - exc.start), exc.end)
     if k == 2:
@@ -537,7 +537,7 @@ def _bs(cp):
 
 def backslashreplace_errors(exc):
     """Implements the 'backslashreplace' error handling, which replaces malformed data with a backslashed escape sequence."""
-    var k = _exc_kind(exc)
+    k = _exc_kind(exc)
     if k == 2:
         return ("".join(["\\x%02x" % b for b in exc.object[exc.start:exc.end]]), exc.end)
     return ("".join([_bs(ord(c)) for c in exc.object[exc.start:exc.end]]), exc.end)
@@ -554,19 +554,19 @@ def namereplace_errors(exc):
     """Implements the 'namereplace' error handling, which replaces an unencodable character with a \\N{...} escape sequence."""
     if _exc_kind(exc) != 1:
         raise TypeError("don't know how to handle " + type(exc).__name__ + " in error callback")
-    var out = []
+    out = []
     for c in exc.object[exc.start:exc.end]:
-        var nm = _ny_unicode_name(c)
+        nm = _ny_unicode_name(c)
         out.append("\\N{" + nm + "}" if nm else _bs(ord(c)))
     return ("".join(out), exc.end)
 
 
 def _surrogateescape(exc):
-    var k = _exc_kind(exc)
+    k = _exc_kind(exc)
     if k == 2:
         # up to 4 bytes, stopping at an ASCII one (CPython's)
-        var out = []
-        var p = exc.start
+        out = []
+        p = exc.start
         while p < exc.end and p - exc.start < 4 and exc.object[p] >= 128:
             out.append(chr(0xDC00 + exc.object[p]))
             p += 1
@@ -574,9 +574,9 @@ def _surrogateescape(exc):
             raise exc
         return ("".join(out), p)
     if k == 1:
-        var bs = []
+        bs = []
         for c in exc.object[exc.start:exc.end]:
-            var cp = ord(c)
+            cp = ord(c)
             if not 0xDC80 <= cp <= 0xDCFF:
                 raise exc
             bs.append(cp - 0xDC00)
@@ -585,12 +585,12 @@ def _surrogateescape(exc):
 
 
 def _surrogatepass(exc):
-    var k = _exc_kind(exc)
-    var enc = _normalize(exc.encoding)
+    k = _exc_kind(exc)
+    enc = _normalize(exc.encoding)
     if k == 1:
-        var out = b""
+        out = b""
         for c in exc.object[exc.start:exc.end]:
-            var cp = ord(c)
+            cp = ord(c)
             if not 0xD800 <= cp <= 0xDFFF:
                 raise exc
             if enc in ("utf_8", "utf8"):
@@ -607,9 +607,9 @@ def _surrogatepass(exc):
                 raise exc
         return (out, exc.end)
     if k == 2:
-        var p = exc.object[exc.start:]
-        var cp = 0
-        var w = 0
+        p = exc.object[exc.start:]
+        cp = 0
+        w = 0
         if enc in ("utf_8", "utf8"):
             if len(p) >= 3 and (p[0] & 0xF0) == 0xE0 and (p[1] & 0xC0) == 0x80 and (p[2] & 0xC0) == 0x80:
                 cp = ((p[0] & 0x0F) << 12) + ((p[1] & 0x3F) << 6) + (p[2] & 0x3F)
@@ -669,8 +669,8 @@ def _native(encoding):
 
 def _normalize(encoding):
     # encodings.normalize_encoding, lower-cased
-    var out = []
-    var pend = False
+    out = []
+    pend = False
     for c in encoding:
         if c.isalnum() or c == ".":
             if pend and out:
@@ -725,28 +725,28 @@ def _encode_native(name, input, errors):
         errors = "strict"
     if not isinstance(errors, str):
         raise TypeError("encode() argument 'errors' must be str, not " + type(errors).__name__)
-    var h = None
+    h = None
     if errors in _BUILTIN_HANDLERS:
-        var r = _ny_codec("encode", name, input, errors, True, 0)
+        r = _ny_codec("encode", name, input, errors, True, 0)
         return (r[0], len(input))
-    var parts = []
-    var pos = 0
-    var n = len(input)
-    var cname = name
+    parts = []
+    pos = 0
+    n = len(input)
+    cname = name
     while True:
-        var r = _ny_codec("encode", cname, input, "__ny_stop__", True, pos)
+        r = _ny_codec("encode", cname, input, "__ny_stop__", True, pos)
         parts.append(r[0])
         if r[2] is None:
             break
-        var e = r[2]
-        var exc = UnicodeEncodeError(e[3], input, e[0], e[1], e[2])
+        e = r[2]
+        exc = UnicodeEncodeError(e[3], input, e[0], e[1], e[2])
         if h is None:
             h = lookup_error(errors)
-        var res = h(exc)
+        res = h(exc)
         if not isinstance(res, tuple) or len(res) != 2:
             raise TypeError("encoding error handler must return (str/bytes, int) tuple")
-        var rep = res[0]
-        var newpos = res[1]
+        rep = res[0]
+        newpos = res[1]
         if isinstance(rep, str):
             try:
                 parts.append(_ny_codec("encode", _plain_name(name), rep, "strict", True, 0)[0])
@@ -773,17 +773,17 @@ def _decode_native(name, input, errors, final=True):
     if not isinstance(errors, str):
         raise TypeError("decode() argument 'errors' must be str, not " + type(errors).__name__)
     input = _as_bytes(input, "decode")
-    var h = None
+    h = None
     if errors in _BUILTIN_HANDLERS:
-        var r = _ny_codec("decode", name, input, errors, final, 0)
+        r = _ny_codec("decode", name, input, errors, final, 0)
         return (r[0], r[1])
-    var parts = []
-    var pos = 0
-    var n = len(input)
-    var cname = name
-    var consumed = 0
+    parts = []
+    pos = 0
+    n = len(input)
+    cname = name
+    consumed = 0
     while True:
-        var r = _ny_codec("decode", cname, input, "__ny_stop__", final, pos)
+        r = _ny_codec("decode", cname, input, "__ny_stop__", final, pos)
         parts.append(r[0])
         if r[3] is not None and cname in ("utf-16", "utf-32"):
             # the byte order its BOM (or the default) chose
@@ -791,15 +791,15 @@ def _decode_native(name, input, errors, final=True):
         if r[2] is None:
             consumed = r[1]
             break
-        var e = r[2]
-        var exc = UnicodeDecodeError(e[3], input, e[0], e[1], e[2])
+        e = r[2]
+        exc = UnicodeDecodeError(e[3], input, e[0], e[1], e[2])
         if h is None:
             h = lookup_error(errors)
-        var res = h(exc)
+        res = h(exc)
         if not isinstance(res, tuple) or len(res) != 2 or not isinstance(res[0], str):
             raise TypeError("decoding error handler must return (str, int) tuple")
         parts.append(res[0])
-        var newpos = res[1]
+        newpos = res[1]
         if newpos < 0:
             newpos += n
         if not 0 <= newpos <= n:
@@ -830,7 +830,7 @@ def _native_info(name):
             self.first = True
 
         def encode(self, input, final=False):
-            var cname = name if self.first else _plain_name(name)
+            cname = name if self.first else _plain_name(name)
             self.first = False
             return _encode_native(cname, input, self.errors)[0]
 
@@ -854,14 +854,14 @@ def _native_info(name):
                     return ("", 0)
                 self.cname = "utf-8"
                 if input[:3] == BOM_UTF8:
-                    var r = _decode_native("utf-8", input[3:], errors, final)
+                    r = _decode_native("utf-8", input[3:], errors, final)
                     return (r[0], r[1] + 3)
             if self.cname == "utf-16" or self.cname == "utf-32":
-                var w = 2 if self.cname == "utf-16" else 4
+                w = 2 if self.cname == "utf-16" else 4
                 if len(input) < w and not final:
                     return ("", 0)
-                var head = input[:w]
-                var skip = w
+                head = input[:w]
+                skip = w
                 if head == (BOM_UTF16_LE if w == 2 else BOM_UTF32_LE):
                     self.cname = self.cname + "-le"
                 elif head == (BOM_UTF16_BE if w == 2 else BOM_UTF32_BE):
@@ -869,7 +869,7 @@ def _native_info(name):
                 else:
                     self.cname = self.cname + "-le"
                     skip = 0
-                var r2 = _decode_native(self.cname, input[skip:], errors, final)
+                r2 = _decode_native(self.cname, input[skip:], errors, final)
                 return (r2[0], r2[1] + skip)
             return _decode_native(self.cname, input, errors, final)
 
@@ -883,7 +883,7 @@ def _native_info(name):
             self.first = True
 
         def encode(self, input, errors='strict'):
-            var cname = name if self.first else _plain_name(name)
+            cname = name if self.first else _plain_name(name)
             self.first = False
             return _encode_native(cname, input, errors)
 
@@ -994,9 +994,9 @@ def _quopri_decode(input, errors='strict'):
 
 
 def _rot13(input, errors='strict'):
-    var out = []
+    out = []
     for c in input:
-        var o = ord(c)
+        o = ord(c)
         if 65 <= o <= 90:
             out.append(chr((o - 65 + 13) % 26 + 65))
         elif 97 <= o <= 122:
@@ -1008,8 +1008,8 @@ def _rot13(input, errors='strict'):
 
 # ── punycode (RFC 3492; CPython's encodings/punycode.py) ─────────────────────
 def _segregate(s):
-    var base = bytearray()
-    var extended = set()
+    base = bytearray()
+    extended = set()
     for c in s:
         if ord(c) < 128:
             base.append(ord(c))
@@ -1019,7 +1019,7 @@ def _segregate(s):
 
 
 def _selective_len(s, maxc):
-    var res = 0
+    res = 0
     for c in s:
         if ord(c) < maxc:
             res += 1
@@ -1027,12 +1027,12 @@ def _selective_len(s, maxc):
 
 
 def _selective_find(s, ch, index, pos):
-    var l = len(s)
+    l = len(s)
     while 1:
         pos += 1
         if pos == l:
             return (-1, -1)
-        var c = s[pos]
+        c = s[pos]
         if c == ch:
             return index + 1, pos
         elif c < ch:
@@ -1040,17 +1040,17 @@ def _selective_find(s, ch, index, pos):
 
 
 def _insertion_unsort(s, extended):
-    var oldchar = 0x80
-    var result = []
-    var oldindex = -1
+    oldchar = 0x80
+    result = []
+    oldindex = -1
     for c in extended:
-        var index = -1
-        var pos = -1
-        var ch = ord(c)
-        var curlen = _selective_len(s, ch)
-        var delta = (curlen + 1) * (ch - oldchar)
+        index = -1
+        pos = -1
+        ch = ord(c)
+        curlen = _selective_len(s, ch)
+        delta = (curlen + 1) * (ch - oldchar)
         while 1:
-            var ip = _selective_find(s, c, index, pos)
+            ip = _selective_find(s, c, index, pos)
             index = ip[0]
             pos = ip[1]
             if index == -1:
@@ -1064,7 +1064,7 @@ def _insertion_unsort(s, extended):
 
 
 def _T(j, bias):
-    var res = 36 * (j + 1) - bias
+    res = 36 * (j + 1) - bias
     if res < 1:
         return 1
     if res > 26:
@@ -1076,10 +1076,10 @@ _digits = b"abcdefghijklmnopqrstuvwxyz0123456789"
 
 
 def _generate_generalized_integer(N, bias):
-    var result = bytearray()
-    var j = 0
+    result = bytearray()
+    j = 0
     while 1:
-        var t = _T(j, bias)
+        t = _T(j, bias)
         if N < t:
             result.append(_digits[N])
             return bytes(result)
@@ -1094,7 +1094,7 @@ def _adapt(delta, first, numchars):
     else:
         delta //= 2
     delta += delta // numchars
-    var divisions = 0
+    divisions = 0
     while delta > 455:
         delta = delta // 35
         divisions += 36
@@ -1102,11 +1102,11 @@ def _adapt(delta, first, numchars):
 
 
 def _generate_integers(baselen, deltas):
-    var result = bytearray()
-    var bias = 72
-    var i = 0
+    result = bytearray()
+    bias = 72
+    i = 0
     for delta in deltas:
-        var s = _generate_generalized_integer(delta, bias)
+        s = _generate_generalized_integer(delta, bias)
         result.extend(s)
         bias = _adapt(delta, i == 0, baselen + i + 1)
         i += 1
@@ -1114,20 +1114,20 @@ def _generate_integers(baselen, deltas):
 
 
 def _punycode_encode(text):
-    var bx = _segregate(text)
-    var deltas = _insertion_unsort(text, bx[1])
-    var extended = _generate_integers(len(bx[0]), deltas)
+    bx = _segregate(text)
+    deltas = _insertion_unsort(text, bx[1])
+    extended = _generate_integers(len(bx[0]), deltas)
     if bx[0]:
         return bx[0] + b"-" + extended
     return extended
 
 
 def _decode_generalized_number(extended, extpos, bias, errors):
-    var result = 0
-    var w = 1
-    var j = 0
+    result = 0
+    w = 1
+    j = 0
     while 1:
-        var char = 0
+        char = 0
         try:
             char = ord(extended[extpos:extpos + 1])
         except (TypeError, IndexError):
@@ -1135,7 +1135,7 @@ def _decode_generalized_number(extended, extpos, bias, errors):
                 raise UnicodeError("incomplete punicode string")
             return extpos + 1, None
         extpos += 1
-        var digit = 0
+        digit = 0
         if 0x41 <= char <= 0x5A:
             digit = char - 0x41
         elif 0x30 <= char <= 0x39:
@@ -1144,7 +1144,7 @@ def _decode_generalized_number(extended, extpos, bias, errors):
             raise UnicodeError("Invalid extended code point '%s'" % extended[extpos - 1])
         else:
             return extpos, None
-        var t = _T(j, bias)
+        t = _T(j, bias)
         result += digit * w
         if digit < t:
             return extpos, result
@@ -1153,14 +1153,14 @@ def _decode_generalized_number(extended, extpos, bias, errors):
 
 
 def _insertion_sort(base, extended, errors):
-    var char = 0x80
-    var pos = -1
-    var bias = 72
-    var extpos = 0
+    char = 0x80
+    pos = -1
+    bias = 72
+    extpos = 0
     while extpos < len(extended):
-        var nd = _decode_generalized_number(extended, extpos, bias, errors)
-        var newpos = nd[0]
-        var delta = nd[1]
+        nd = _decode_generalized_number(extended, extpos, bias, errors)
+        newpos = nd[0]
+        delta = nd[1]
         if delta is None:
             return base
         pos += delta + 1
@@ -1181,9 +1181,9 @@ def _punycode_decode(text, errors):
         text = text.encode("ascii")
     if isinstance(text, bytearray):
         text = bytes(text)
-    var pos = text.rfind(b"-")
-    var base = None
-    var extended = None
+    pos = text.rfind(b"-")
+    base = None
+    extended = None
     if pos == -1:
         base = ""
         extended = str(text, "ascii").upper()
@@ -1210,7 +1210,7 @@ _dots = (".", "。", "．", "｡")
 
 
 def _idna_split(s):
-    var labels = [""]
+    labels = [""]
     for c in s:
         if c in _dots:
             labels.append("")
@@ -1225,7 +1225,7 @@ def _nameprep(label):
     # (unicodedata.ucd_3_2_0), the prohibited characters, the bidi rules
     import stringprep
     import unicodedata
-    var newlabel = []
+    newlabel = []
     for c in label:
         if stringprep.in_table_b1(c):
             continue
@@ -1236,7 +1236,7 @@ def _nameprep(label):
                 or stringprep.in_table_c4(c) or stringprep.in_table_c5(c) or stringprep.in_table_c6(c)
                 or stringprep.in_table_c7(c) or stringprep.in_table_c8(c) or stringprep.in_table_c9(c)):
             raise UnicodeError("Invalid character %r" % c)
-    var RandAL = [stringprep.in_table_d1(x) for x in label]
+    RandAL = [stringprep.in_table_d1(x) for x in label]
     if any(RandAL):
         if any(stringprep.in_table_d2(x) for x in label):
             raise UnicodeError("Violation of BIDI requirement 2")
@@ -1247,7 +1247,7 @@ def _nameprep(label):
 
 def _ToASCII(label):
     try:
-        var b = label.encode("ascii")
+        b = label.encode("ascii")
         if 0 < len(b) < 64:
             return b
         raise UnicodeError("label empty or too long")
@@ -1255,7 +1255,7 @@ def _ToASCII(label):
         pass
     label = _nameprep(label)
     try:
-        var b2 = label.encode("ascii")
+        b2 = label.encode("ascii")
         if 0 < len(b2) < 64:
             return b2
         raise UnicodeError("label empty or too long")
@@ -1263,7 +1263,7 @@ def _ToASCII(label):
         pass
     if label.startswith(_sace_prefix):
         raise UnicodeError("Label starts with ACE prefix")
-    var r = _ace_prefix + _punycode_encode(label)
+    r = _ace_prefix + _punycode_encode(label)
     if 0 < len(r) < 64:
         return r
     raise UnicodeError("label empty or too long")
@@ -1272,7 +1272,7 @@ def _ToASCII(label):
 def _ToUnicode(label):
     if len(label) > 1024:
         raise UnicodeError("label way too long")
-    var pure_ascii = False
+    pure_ascii = False
     if isinstance(label, bytes):
         pure_ascii = True
     else:
@@ -1289,9 +1289,9 @@ def _ToUnicode(label):
             raise UnicodeError("Invalid character in IDN label")
     if not label[:4].lower() == _ace_prefix:
         return str(label, "ascii")
-    var label1 = label[len(_ace_prefix):]
-    var result = _punycode_decode(label1, "strict")
-    var label2 = _ToASCII(result)
+    label1 = label[len(_ace_prefix):]
+    result = _punycode_decode(label1, "strict")
+    label2 = _ToASCII(result)
     if str(label, "ascii").lower() != str(label2, "ascii"):
         raise UnicodeError("IDNA does not round-trip", label, label2)
     return result
@@ -1303,8 +1303,8 @@ def _idna_encode(input, errors='strict'):
     if not input:
         return b'', 0
     try:
-        var result = input.encode('ascii')
-        var labels = result.split(b'.')
+        result = input.encode('ascii')
+        labels = result.split(b'.')
         for label in labels[:-1]:
             if not (0 < len(label) < 64):
                 raise UnicodeError("label empty or too long")
@@ -1313,9 +1313,9 @@ def _idna_encode(input, errors='strict'):
         return result, len(input)
     except UnicodeEncodeError:
         pass
-    var result = bytearray()
-    var labels = _idna_split(input)
-    var trailing_dot = b''
+    result = bytearray()
+    labels = _idna_split(input)
+    trailing_dot = b''
     if labels and not labels[-1]:
         trailing_dot = b'.'
         del labels[-1]
@@ -1333,7 +1333,7 @@ def _idna_decode(input, errors='strict'):
         raise UnicodeError("Unsupported error handling " + errors)
     if not input:
         return "", 0
-    var labels = None
+    labels = None
     if not isinstance(input, bytes):
         input = bytes(input)
     if _ace_prefix not in input.lower():
@@ -1342,11 +1342,11 @@ def _idna_decode(input, errors='strict'):
         except UnicodeDecodeError:
             pass
     labels = input.split(b".")
-    var trailing_dot = ''
+    trailing_dot = ''
     if labels and len(labels[-1]) == 0:
         trailing_dot = '.'
         del labels[-1]
-    var result = []
+    result = []
     for label in labels:
         result.append(_ToUnicode(label))
     return ".".join(result) + trailing_dot, len(input)
@@ -1402,7 +1402,7 @@ def _load_encodings():
 
 def _search(key):
     for f in list(_search_functions):
-        var r = f(key)
+        r = f(key)
         if r is not None:
             if not isinstance(r, CodecInfo):
                 if not isinstance(r, tuple) or len(r) != 4:
@@ -1416,16 +1416,16 @@ def lookup(encoding):
     """Looks up a codec tuple in the Python codec registry and returns a CodecInfo object."""
     if not isinstance(encoding, str):
         raise TypeError("lookup() argument must be str, not " + type(encoding).__name__)
-    var key = encoding.lower().replace(" ", "-")
-    var info = _cache.get(key)
+    key = encoding.lower().replace(" ", "-")
+    info = _cache.get(key)
     if info is not None:
         return info
-    var native = _native(encoding)
+    native = _native(encoding)
     if native is not None:
         info = _native_info(native)
     else:
-        var n = _normalize(encoding)
-        var py = _PY_CODECS.get(n)
+        n = _normalize(encoding)
+        py = _PY_CODECS.get(n)
         if py is not None:
             info = _stateless_info(py[0], py[1], py[2], py[3])
         else:
@@ -1449,7 +1449,7 @@ def _wrap(e, what, encoding):
     # CPython's _PyErr_TrySetFromCause: the same type, the codec named
     if isinstance(e, UnicodeError) or type(e) not in _WRAPPED or "codec failed (" in str(e):
         return e
-    var w = type(e)(what + " with " + repr(encoding) + " codec failed (" + type(e).__name__ + ": " + str(e) + ")")
+    w = type(e)(what + " with " + repr(encoding) + " codec failed (" + type(e).__name__ + ": " + str(e) + ")")
     w.__cause__ = e
     return w
 
@@ -1458,12 +1458,12 @@ def encode(obj, encoding='utf-8', errors='strict'):
     """Encodes obj using the codec registered for encoding."""
     if not isinstance(encoding, str):
         raise TypeError("encode() argument 'encoding' must be str, not " + type(encoding).__name__)
-    var info = lookup(encoding)
-    var r = None
+    info = lookup(encoding)
+    r = None
     try:
         r = info.encode(obj, errors)
     except Exception as e:
-        var w = _wrap(e, "encoding", encoding)
+        w = _wrap(e, "encoding", encoding)
         if w is e:
             raise
         raise w from e
@@ -1476,12 +1476,12 @@ def decode(obj, encoding='utf-8', errors='strict'):
     """Decodes obj using the codec registered for encoding."""
     if not isinstance(encoding, str):
         raise TypeError("decode() argument 'encoding' must be str, not " + type(encoding).__name__)
-    var info = lookup(encoding)
-    var r = None
+    info = lookup(encoding)
+    r = None
     try:
         r = info.decode(obj, errors)
     except Exception as e:
-        var w = _wrap(e, "decoding", encoding)
+        w = _wrap(e, "decoding", encoding)
         if w is e:
             raise
         raise w from e
@@ -1497,16 +1497,16 @@ _FAST = ("utf8", "utf_8", "utf16", "utf_16", "utf32", "utf_32", "ascii", "us_asc
 # str.encode / bytes.decode / str(b, encoding, errors) for what only the
 # registry has (the prelude's _ny_codec_encode / _ny_codec_decode)
 def _ny_text_encode(s, encoding, errors):
-    var info = lookup(encoding)
+    info = lookup(encoding)
     if not info._is_text_encoding:
         raise LookupError(repr(encoding) + " is not a text encoding; use codecs.encode() to handle arbitrary codecs")
-    var r = None
+    r = None
     try:
         r = info.encode(s, errors)
     except Exception as e:
         if _normalize(encoding) in _FAST:
             raise
-        var w = _wrap(e, "encoding", encoding)
+        w = _wrap(e, "encoding", encoding)
         if w is e:
             raise
         raise w from e
@@ -1517,16 +1517,16 @@ def _ny_text_encode(s, encoding, errors):
 
 
 def _ny_text_decode(b, encoding, errors):
-    var info = lookup(encoding)
+    info = lookup(encoding)
     if not info._is_text_encoding:
         raise LookupError(repr(encoding) + " is not a text encoding; use codecs.decode() to handle arbitrary codecs")
-    var r = None
+    r = None
     try:
         r = info.decode(bytes(b), errors)
     except Exception as e:
         if _normalize(encoding) in _FAST:
             raise
-        var w = _wrap(e, "decoding", encoding)
+        w = _wrap(e, "decoding", encoding)
         if w is e:
             raise
         raise w from e
@@ -1545,14 +1545,14 @@ def getdecoder(encoding):
 
 
 def getincrementalencoder(encoding):
-    var encoder = lookup(encoding).incrementalencoder
+    encoder = lookup(encoding).incrementalencoder
     if encoder is None:
         raise LookupError(encoding)
     return encoder
 
 
 def getincrementaldecoder(encoding):
-    var decoder = lookup(encoding).incrementaldecoder
+    decoder = lookup(encoding).incrementaldecoder
     if decoder is None:
         raise LookupError(encoding)
     return decoder
@@ -1567,23 +1567,23 @@ def getwriter(encoding):
 
 
 def iterencode(iterator, encoding, errors='strict', **kwargs):
-    var encoder = getincrementalencoder(encoding)(errors, **kwargs)
+    encoder = getincrementalencoder(encoding)(errors, **kwargs)
     for input in iterator:
-        var output = encoder.encode(input)
+        output = encoder.encode(input)
         if output:
             yield output
-    var output = encoder.encode("", True)
+    output = encoder.encode("", True)
     if output:
         yield output
 
 
 def iterdecode(iterator, encoding, errors='strict', **kwargs):
-    var decoder = getincrementaldecoder(encoding)(errors, **kwargs)
+    decoder = getincrementaldecoder(encoding)(errors, **kwargs)
     for input in iterator:
-        var output = decoder.decode(input)
+        output = decoder.decode(input)
         if output:
             yield output
-    var output = decoder.decode(b"", True)
+    output = decoder.decode(b"", True)
     if output:
         yield output
 
@@ -1592,12 +1592,12 @@ def open(filename, mode='r', encoding=None, errors='strict', buffering=-1):
     """Open an encoded file using the given mode and return a wrapped version providing transparent encoding/decoding."""
     if encoding is not None and 'b' not in mode:
         mode = mode + 'b'
-    var file = _builtin_open(filename, mode, buffering)
+    file = _builtin_open(filename, mode, buffering)
     if encoding is None:
         return file
     try:
-        var info = lookup(encoding)
-        var srw = StreamReaderWriter(file, info.streamreader, info.streamwriter, errors)
+        info = lookup(encoding)
+        srw = StreamReaderWriter(file, info.streamreader, info.streamwriter, errors)
         srw.encoding = encoding
         return srw
     except:
@@ -1609,9 +1609,9 @@ def EncodedFile(file, data_encoding, file_encoding=None, errors='strict'):
     """Return a wrapped version of file which provides transparent encoding translation."""
     if file_encoding is None:
         file_encoding = data_encoding
-    var data_info = lookup(data_encoding)
-    var file_info = lookup(file_encoding)
-    var sr = StreamRecoder(file, data_info.encode, data_info.decode,
+    data_info = lookup(data_encoding)
+    file_info = lookup(file_encoding)
+    sr = StreamRecoder(file, data_info.encode, data_info.decode,
                            file_info.streamreader, file_info.streamwriter, errors)
     sr.data_encoding = data_encoding
     sr.file_encoding = file_encoding
@@ -1666,20 +1666,20 @@ if sys.platform == "win32":
             raise TypeError(what + "() argument 'errors' must be str, not " + type(errors).__name__)
         if errors in _BUILTIN_HANDLERS:
             return (_ny_codec("cp_encode", cp, input, errors, True, 0)[0], len(input))
-        var parts = []
-        var pos = 0
-        var n = len(input)
+        parts = []
+        pos = 0
+        n = len(input)
         while True:
-            var r = _ny_codec("cp_encode", cp, input, "__ny_stop__", True, pos)
+            r = _ny_codec("cp_encode", cp, input, "__ny_stop__", True, pos)
             parts.append(r[0])
             if r[2] is None:
                 break
-            var e = r[2]
-            var exc = UnicodeEncodeError(e[3], input, e[0], e[1], e[2])
-            var res = lookup_error(errors)(exc)
+            e = r[2]
+            exc = UnicodeEncodeError(e[3], input, e[0], e[1], e[2])
+            res = lookup_error(errors)(exc)
             if not isinstance(res, tuple) or len(res) != 2:
                 raise TypeError("encoding error handler must return (str/bytes, int) tuple")
-            var rep = res[0]
+            rep = res[0]
             if isinstance(rep, str):
                 for ch in rep:
                     if ord(ch) > 127:
@@ -1689,7 +1689,7 @@ if sys.platform == "win32":
                 parts.append(bytes(rep))
             else:
                 raise TypeError("encoding error handler must return (str/bytes, int) tuple")
-            var newpos = res[1]
+            newpos = res[1]
             if newpos < 0:
                 newpos += n
             if not 0 <= newpos <= n:
@@ -1704,25 +1704,25 @@ if sys.platform == "win32":
         if errors is None:
             errors = "strict"
         if errors in _BUILTIN_HANDLERS:
-            var r = _ny_codec("cp_decode", cp, data, errors, final, 0)
+            r = _ny_codec("cp_decode", cp, data, errors, final, 0)
             return (r[0], r[1])
-        var parts = []
-        var pos = 0
-        var n = len(data)
-        var consumed = 0
+        parts = []
+        pos = 0
+        n = len(data)
+        consumed = 0
         while True:
-            var r = _ny_codec("cp_decode", cp, data, "__ny_stop__", final, pos)
+            r = _ny_codec("cp_decode", cp, data, "__ny_stop__", final, pos)
             parts.append(r[0])
             if r[2] is None:
                 consumed = r[1]
                 break
-            var e = r[2]
-            var exc = UnicodeDecodeError(e[3], data, e[0], e[1], e[2])
-            var res = lookup_error(errors)(exc)
+            e = r[2]
+            exc = UnicodeDecodeError(e[3], data, e[0], e[1], e[2])
+            res = lookup_error(errors)(exc)
             if not isinstance(res, tuple) or len(res) != 2 or not isinstance(res[0], str):
                 raise TypeError("decoding error handler must return (str, int) tuple")
             parts.append(res[0])
-            var newpos = res[1]
+            newpos = res[1]
             if newpos < 0:
                 newpos += n
             if not 0 <= newpos <= n:
@@ -1783,14 +1783,14 @@ def utf_16_decode(data, errors=None, final=False):
 
 def utf_16_ex_decode(data, errors=None, byteorder=0, final=False):
     data = _as_bytes(data, "utf_16_ex_decode")
-    var name = "utf-16" if byteorder == 0 else "utf-16-le" if byteorder < 0 else "utf-16-be"
-    var order = 0
+    name = "utf-16" if byteorder == 0 else "utf-16-le" if byteorder < 0 else "utf-16-be"
+    order = 0
     if byteorder == 0 and len(data) >= 2:
         if data[:2] == BOM_UTF16_LE:
             order = -1
         elif data[:2] == BOM_UTF16_BE:
             order = 1
-    var r = _decode_native(name, data, errors, final)
+    r = _decode_native(name, data, errors, final)
     return (r[0], r[1], order if byteorder == 0 else byteorder)
 
 
@@ -1806,14 +1806,14 @@ def utf_32_decode(data, errors=None, final=False):
 def utf_32_ex_decode(data, errors=None, byteorder=0, final=False):
     # (round 85) as utf_16_ex_decode: the byte order found in the BOM
     data = _as_bytes(data, "utf_32_ex_decode")
-    var name = "utf-32" if byteorder == 0 else "utf-32-le" if byteorder < 0 else "utf-32-be"
-    var order = 0
+    name = "utf-32" if byteorder == 0 else "utf-32-le" if byteorder < 0 else "utf-32-be"
+    order = 0
     if byteorder == 0 and len(data) >= 4:
         if data[:4] == BOM_UTF32_LE:
             order = -1
         elif data[:4] == BOM_UTF32_BE:
             order = 1
-    var r = _decode_native(name, data, errors, final)
+    r = _decode_native(name, data, errors, final)
     return (r[0], r[1], order if byteorder == 0 else byteorder)
 
 
@@ -1832,8 +1832,8 @@ def readbuffer_encode(data, errors=None):
 def escape_encode(data, errors=None):
     # bytes -> bytes with Python's bytes-literal escapes (repr without b'')
     data = _as_bytes(data, "escape_encode")
-    var r = repr(data)
-    var body = r[2:-1]
+    r = repr(data)
+    body = r[2:-1]
     if r[1] == '"':
         body = body.replace("'", "\\'")
     return (body.encode("latin-1"), len(data))
@@ -1844,14 +1844,14 @@ def escape_decode(data, errors=None):
     if isinstance(data, str):
         data = data.encode("latin-1")
     data = _as_bytes(data, "escape_decode")
-    var s = _decode_native("unicode-escape", data.replace(b"\\u", b"\\\\u").replace(b"\\U", b"\\\\U").replace(b"\\N", b"\\\\N"),
+    s = _decode_native("unicode-escape", data.replace(b"\\u", b"\\\\u").replace(b"\\U", b"\\\\U").replace(b"\\N", b"\\\\N"),
                            errors, True)[0]
     return (s.encode("latin-1"), len(data))
 
 
 def charmap_build(map):
-    var d = {}
-    var i = 0
+    d = {}
+    i = 0
     for c in map:
         d[ord(c)] = i
         i += 1
@@ -1866,27 +1866,27 @@ def charmap_encode(str, errors=None, mapping=None):
     # error handler's str replacement was never encoded through the map)
     if mapping is None:
         return latin_1_encode(str, errors)
-    var out = bytearray()
-    var h = None
-    var i = 0
-    var n = len(str)
+    out = bytearray()
+    h = None
+    i = 0
+    n = len(str)
     while i < n:
-        var c = str[i]
-        var v = mapping.get(ord(c), None) if isinstance(mapping, dict) else None
+        c = str[i]
+        v = mapping.get(ord(c), None) if isinstance(mapping, dict) else None
         if v is None and not isinstance(mapping, dict):
             try:
                 v = mapping[ord(c)]
             except (LookupError, TypeError):
                 v = None
         if v is None:
-            var j = i + 1
+            j = i + 1
             while j < n and (mapping.get(ord(str[j])) if isinstance(mapping, dict) else None) is None:
                 j += 1
-            var exc = UnicodeEncodeError("charmap", str, i, j, "character maps to <undefined>")
+            exc = UnicodeEncodeError("charmap", str, i, j, "character maps to <undefined>")
             if h is None:
                 h = lookup_error(errors or "strict")
-            var res = h(exc)
-            var rep = res[0]
+            res = h(exc)
+            rep = res[0]
             if isinstance(rep, _ny_str_type):
                 rep = charmap_encode(rep, "strict", mapping)[0]
             out.extend(rep)
@@ -1904,13 +1904,13 @@ def charmap_decode(data, errors=None, mapping=None):
     if mapping is None:
         return latin_1_decode(data, errors)
     data = _as_bytes(data, "charmap_decode")
-    var out = []
-    var h = None
-    var i = 0
-    var n = len(data)
+    out = []
+    h = None
+    i = 0
+    n = len(data)
     while i < n:
-        var b = data[i]
-        var v = None
+        b = data[i]
+        v = None
         try:
             v = mapping[b]
         except (LookupError, TypeError):
@@ -1918,10 +1918,10 @@ def charmap_decode(data, errors=None, mapping=None):
         if isinstance(v, int):
             v = chr(v)
         if v is None or v == "￾":
-            var exc = UnicodeDecodeError("charmap", data, i, i + 1, "character maps to <undefined>")
+            exc = UnicodeDecodeError("charmap", data, i, i + 1, "character maps to <undefined>")
             if h is None:
                 h = lookup_error(errors or "strict")
-            var res = h(exc)
+            res = h(exc)
             out.append(res[0])
             i = res[1] if res[1] >= 0 else n + res[1]
             continue
@@ -1935,9 +1935,9 @@ def make_identity_dict(rng):
 
 
 def make_encoding_map(decoding_map):
-    var m = {}
+    m = {}
     for k in decoding_map:
-        var v = decoding_map[k]
+        v = decoding_map[k]
         if not v in m:
             m[v] = k
         else:

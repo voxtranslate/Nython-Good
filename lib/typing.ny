@@ -168,14 +168,14 @@ def _type_convert(arg, module=None, allow_special_forms=False):
 
 
 def _short_repr(x):
-    var r = _pyrepr(x)
+    r = _pyrepr(x)
     return r[:100]
 
 
 def _type_check(arg, msg, is_argument=True, module=None, allow_special_forms=False):
     # The argument as a type (None as NoneType, a string as a ForwardRef),
     # or TypeError for what cannot be one
-    var invalid_generic_forms = [Generic, Protocol]
+    invalid_generic_forms = [Generic, Protocol]
     if not allow_special_forms:
         invalid_generic_forms.append(ClassVar)
         if is_argument:
@@ -205,7 +205,7 @@ def _type_repr(obj):
     if isinstance(obj, types.GenericAlias):
         return repr(obj)
     if _is_class(obj):
-        var m = getattr(obj, "__module__", "builtins")
+        m = getattr(obj, "__module__", "builtins")
         if m == "builtins":
             return obj.__qualname__
         return m + "." + obj.__qualname__
@@ -219,7 +219,7 @@ def _type_repr(obj):
 def _collect_parameters(args):
     # The type variables (TypeVar, ParamSpec, TypeVarTuple) in args, in
     # order of first appearance
-    var parameters = []
+    parameters = []
     for t in args:
         if _is_class(t):
             continue
@@ -248,7 +248,7 @@ def _contains(seq, x):
 def _check_generic(cls, parameters, elen):
     if not elen:
         raise TypeError(str(cls) + " is not a generic class")
-    var alen = len(parameters)
+    alen = len(parameters)
     if alen != elen:
         raise TypeError("Too " + ("many" if alen > elen else "few") + " arguments for " + _cls_str(cls)
                         + "; actual " + str(alen) + ", expected " + str(elen))
@@ -259,7 +259,7 @@ def _cls_str(cls):
 
 
 def _deduplicate(params):
-    var out = []
+    out = []
     for p in params:
         if not _contains(out, p):
             out.append(p)
@@ -268,14 +268,14 @@ def _deduplicate(params):
 
 def _union_args(u):
     # the members of a typing Union or of an `X | Y` (whose None is NoneType here)
-    var out = []
+    out = []
     for a in u.__args__:
         out.append(NoneType if a is None else a)
     return out
 
 
 def _remove_dups_flatten(parameters):
-    var params = []
+    params = []
     for p in parameters:
         if isinstance(p, _UnionGenericAlias) or isinstance(p, types.UnionType):
             params.extend(_union_args(p))
@@ -285,7 +285,7 @@ def _remove_dups_flatten(parameters):
 
 
 def _flatten_literal_params(parameters):
-    var params = []
+    params = []
     for p in parameters:
         if isinstance(p, _LiteralGenericAlias):
             params.extend(p.__args__)
@@ -303,12 +303,12 @@ def _eval_type(t, globalns, localns, recursive_guard=frozenset()):
     if isinstance(t, ForwardRef):
         return t._evaluate(globalns, localns, recursive_guard)
     if isinstance(t, _GenericAlias) or isinstance(t, types.GenericAlias) or isinstance(t, types.UnionType):
-        var src_args = _union_args(t) if isinstance(t, types.UnionType) else list(t.__args__)
-        var ev_args = []
-        var changed = False
+        src_args = _union_args(t) if isinstance(t, types.UnionType) else list(t.__args__)
+        ev_args = []
+        changed = False
         for a in src_args:
-            var a2 = ForwardRef(a) if isinstance(a, str) and isinstance(t, types.GenericAlias) else a
-            var e = _eval_type(a2, globalns, localns, recursive_guard)
+            a2 = ForwardRef(a) if isinstance(a, str) and isinstance(t, types.GenericAlias) else a
+            e = _eval_type(a2, globalns, localns, recursive_guard)
             if e is not a:
                 changed = True
             ev_args.append(e)
@@ -406,12 +406,12 @@ def _not_subscriptable(self, parameters):
 
 
 def _single_type(self, parameters):
-    var item = _type_check(parameters, str(self) + " accepts only single type.")
+    item = _type_check(parameters, str(self) + " accepts only single type.")
     return _GenericAlias(self, (item,))
 
 
 def _single_type_named(self, parameters):
-    var item = _type_check(parameters, self._name + " accepts only a single type.")
+    item = _type_check(parameters, self._name + " accepts only a single type.")
     return _GenericAlias(self, (item,))
 
 
@@ -420,7 +420,7 @@ def _union_getitem(self, parameters):
         raise TypeError("Cannot take a Union of no types.")
     if not isinstance(parameters, tuple):
         parameters = (parameters,)
-    var msg = "Union[arg, ...]: each arg must be a type."
+    msg = "Union[arg, ...]: each arg must be a type."
     parameters = tuple([_type_check(p, msg) for p in parameters])
     parameters = _remove_dups_flatten(parameters)
     if len(parameters) == 1:
@@ -431,17 +431,17 @@ def _union_getitem(self, parameters):
 
 
 def _optional_getitem(self, parameters):
-    var arg = _type_check(parameters, str(self) + " requires a single type.")
+    arg = _type_check(parameters, str(self) + " requires a single type.")
     return Union[arg, NoneType]
 
 
 def _literal_getitem(self, *parameters):
     parameters = _flatten_literal_params(parameters)
-    var seen = []
-    var out = []
+    seen = []
+    out = []
     for p in parameters:
-        var key = (p, type(p))
-        var dup = False
+        key = (p, type(p))
+        dup = False
         for s in seen:
             if s[0] == key[0] and s[1] == key[1]:
                 dup = True
@@ -459,14 +459,14 @@ def _concatenate_getitem(self, parameters):
         parameters = (parameters,)
     if not (parameters[-1] is Ellipsis or isinstance(parameters[-1], ParamSpec)):
         raise TypeError("The last parameter to Concatenate should be a ParamSpec variable or ellipsis.")
-    var msg = "Concatenate[arg, ...]: each arg must be a type."
-    var ps = [_type_check(p, msg) for p in parameters[:-1]]
+    msg = "Concatenate[arg, ...]: each arg must be a type."
+    ps = [_type_check(p, msg) for p in parameters[:-1]]
     ps.append(parameters[-1])
     return _ConcatenateGenericAlias(self, tuple(ps), _paramspec_tvars=True)
 
 
 def _unpack_getitem(self, parameters):
-    var item = _type_check(parameters, str(self) + " accepts only single type.")
+    item = _type_check(parameters, str(self) + " accepts only single type.")
     return _UnpackGenericAlias(self, (item,))
 
 
@@ -493,7 +493,7 @@ class ForwardRef:
     def __init__(self, arg, is_argument=True, module=None, *, is_class=False):
         if not isinstance(arg, str):
             raise TypeError("Forward reference must be a string -- got " + repr(arg))
-        var src = "(" + arg + ",)[0]" if arg.startswith("*") else arg
+        src = "(" + arg + ",)[0]" if arg.startswith("*") else arg
         try:
             compile(src, "<string>", "eval")
         except SyntaxError:
@@ -517,10 +517,10 @@ class ForwardRef:
                 globalns = localns
             elif localns is None:
                 localns = globalns
-            var value = eval(self.__forward_code__, globalns, localns)
-            var type_ = _type_check(value, "Forward references must evaluate to types.",
+            value = eval(self.__forward_code__, globalns, localns)
+            type_ = _type_check(value, "Forward references must evaluate to types.",
                                     self.__forward_is_argument__, None, self.__forward_is_class__)
-            var guard = set(recursive_guard)
+            guard = set(recursive_guard)
             guard.add(self.__forward_arg__)
             self.__forward_value__ = _eval_type(type_, globalns, localns, frozenset(guard))
             self.__forward_evaluated__ = True
@@ -543,7 +543,7 @@ class ForwardRef:
         return Union[other, self]
 
     def __repr__(self):
-        var module_repr = "" if self.__forward_module__ is None else ", module=" + repr(self.__forward_module__)
+        module_repr = "" if self.__forward_module__ is None else ", module=" + repr(self.__forward_module__)
         return "ForwardRef(" + repr(self.__forward_arg__) + module_repr + ")"
 
 
@@ -566,7 +566,7 @@ class _BoundVarianceMixin:
         return Union[left, self]
 
     def __repr__(self):
-        var prefix = "~"
+        prefix = "~"
         if self.__covariant__:
             prefix = "+"
         elif self.__contravariant__:
@@ -592,12 +592,12 @@ class TypeVar(_BoundVarianceMixin):
             raise TypeError("Constraints cannot be combined with bound=...")
         if constraints and len(constraints) == 1:
             raise TypeError("A single constraint is not allowed")
-        var msg = "TypeVar(name, constraint, ...): constraints must be types."
+        msg = "TypeVar(name, constraint, ...): constraints must be types."
         self.__constraints__ = tuple([_type_check(t, msg) for t in constraints])
         self.__module__ = "typing"
 
     def __typing_subst__(self, arg):
-        var msg = "Parameters to generic types must be types."
+        msg = "Parameters to generic types must be types."
         arg = _type_check(arg, msg, True)
         if isinstance(arg, _GenericAlias) and arg.__origin__ is Unpack:
             raise TypeError(str(arg) + " is not valid as type argument")
@@ -702,7 +702,7 @@ class _BaseGenericAlias:
     def __call__(self, *args, **kwargs):
         if not self._inst:
             raise TypeError("Type " + self._name + " cannot be instantiated; use " + self.__origin__.__name__ + "() instead")
-        var result = self.__origin__(*args, **kwargs)
+        result = self.__origin__(*args, **kwargs)
         try:
             result.__orig_class__ = self
         except Exception:
@@ -710,11 +710,11 @@ class _BaseGenericAlias:
         return result
 
     def __mro_entries__(self, bases):
-        var res = []
+        res = []
         if not _contains(bases, self.__origin__):
             res.append(self.__origin__)
-        var i = _index_of(bases, self)
-        var add_generic = True
+        i = _index_of(bases, self)
+        add_generic = True
         for b in bases[i + 1:]:
             if isinstance(b, _BaseGenericAlias) or (_is_class(b) and issubclass(b, Generic)):
                 add_generic = False
@@ -727,7 +727,7 @@ class _BaseGenericAlias:
         if attr == "__name__" or attr == "__qualname__":
             return self._name or self.__origin__.__name__
         if attr == "__origin__" and isinstance(_dget(self.__dict__, "_ny_lazy_origin"), str):
-            var o = _resolve_origin(self.__dict__["_ny_lazy_origin"])
+            o = _resolve_origin(self.__dict__["_ny_lazy_origin"])
             object.__setattr__(self, "__origin__", o)
             return o
         if not _is_dunder(attr) and not attr.startswith("_ny_") and attr not in ("_name", "_inst", "_nparams", "_paramspec_tvars"):
@@ -768,7 +768,7 @@ class _GenericAlias(_BaseGenericAlias):
         return self.__origin__ == other.__origin__ and self.__args__ == other.__args__
 
     def __ne__(self, other):
-        var r = self.__eq__(other)
+        r = self.__eq__(other)
         if r is NotImplemented:
             return r
         return not r
@@ -790,35 +790,35 @@ class _GenericAlias(_BaseGenericAlias):
         if not isinstance(args, tuple):
             args = (args,)
         args = tuple([_type_convert(p) for p in args])
-        var new_args = self._determine_new_args(args)
+        new_args = self._determine_new_args(args)
         return self.copy_with(new_args)
 
     def _determine_new_args(self, args):
-        var params = self.__parameters__
-        var alen = len(args)
-        var plen = len(params)
+        params = self.__parameters__
+        alen = len(args)
+        plen = len(params)
         if len(params) == 1 and isinstance(params[0], ParamSpec) and not _is_param_expr(args[0] if alen else None):
             args = (args,)
             alen = 1
         if alen != plen:
             raise TypeError("Too " + ("many" if alen > plen else "few") + " arguments for " + str(self)
                             + "; actual " + str(alen) + ", expected " + str(plen))
-        var pairs = [(params[i], args[i]) for i in range(plen)]
+        pairs = [(params[i], args[i]) for i in range(plen)]
         return tuple(self._make_substitution(self.__args__, pairs))
 
     def _make_substitution(self, args, pairs):
-        var new_args = []
+        new_args = []
         for old_arg in args:
             if _is_class(old_arg):
                 new_args.append(old_arg)
                 continue
-            var new_arg = old_arg
+            new_arg = old_arg
             if hasattr(old_arg, "__typing_subst__"):
                 new_arg = old_arg.__typing_subst__(_lookup_pair(pairs, old_arg))
             else:
-                var subparams = getattr(old_arg, "__parameters__", ())
+                subparams = getattr(old_arg, "__parameters__", ())
                 if subparams:
-                    var subargs = [_lookup_pair(pairs, x) for x in subparams]
+                    subargs = [_lookup_pair(pairs, x) for x in subparams]
                     new_arg = old_arg[tuple(subargs)]
             if self._name == "Callable" and isinstance(new_arg, tuple):
                 new_args.extend(new_arg)
@@ -832,8 +832,8 @@ class _GenericAlias(_BaseGenericAlias):
         return type(self)(self.__origin__, args, name=self._name, inst=self._inst, _paramspec_tvars=self._paramspec_tvars)
 
     def __repr__(self):
-        var name = "typing." + self._name if self._name else _type_repr(self.__origin__)
-        var args = ", ".join([_type_repr(a) for a in self.__args__]) if self.__args__ else "()"
+        name = "typing." + self._name if self._name else _type_repr(self.__origin__)
+        args = ", ".join([_type_repr(a) for a in self.__args__]) if self.__args__ else "()"
         return name + "[" + args + "]"
 
     def __mro_entries__(self, bases):
@@ -844,7 +844,7 @@ class _GenericAlias(_BaseGenericAlias):
         if self.__origin__ is Generic:
             if _contains(bases, Protocol):
                 return ()
-            var i = _index_of(bases, self)
+            i = _index_of(bases, self)
             for b in bases[i + 1:]:
                 if isinstance(b, _BaseGenericAlias) and b is not self:
                     return ()
@@ -882,7 +882,7 @@ class _SpecialGenericAlias(_BaseGenericAlias):
     def __getitem__(self, params):
         if not isinstance(params, tuple):
             params = (params,)
-        var msg = "Parameters to generic types must be types."
+        msg = "Parameters to generic types must be types."
         params = tuple([_type_check(p, msg) for p in params])
         _check_generic(self, params, self._nparams)
         return self.copy_with(params)
@@ -921,7 +921,7 @@ class _SpecialGenericAlias(_BaseGenericAlias):
 
 class _CallableGenericAlias(_GenericAlias):
     def __repr__(self):
-        var args = self.__args__
+        args = self.__args__
         if len(args) == 2 and _is_param_expr(args[0]):
             return _GenericAlias.__repr__(self)
         return ("typing.Callable[[" + ", ".join([_type_repr(a) for a in args[:-1]]) + "], "
@@ -935,8 +935,8 @@ class _CallableType(_SpecialGenericAlias):
     def __getitem__(self, params):
         if not isinstance(params, tuple) or len(params) != 2:
             raise TypeError("Callable must be used as Callable[[arg, ...], result].")
-        var args = params[0]
-        var result = params[1]
+        args = params[0]
+        result = params[1]
         if isinstance(args, list):
             args = tuple(args)
         result = _type_check(result, "Callable[args, result]: result must be a type.")
@@ -961,10 +961,10 @@ class _TupleType(_SpecialGenericAlias):
         if not isinstance(params, tuple):
             params = (params,)
         if len(params) >= 2 and params[-1] is Ellipsis:
-            var msg = "Tuple[t, ...]: t must be a type."
-            var ps = tuple([_type_check(p, msg) for p in params[:-1]])
+            msg = "Tuple[t, ...]: t must be a type."
+            ps = tuple([_type_check(p, msg) for p in params[:-1]])
             return self.copy_with(ps + (_TypingEllipsis,))
-        var msg2 = "Tuple[t0, t1, ...]: each t must be a type."
+        msg2 = "Tuple[t0, t1, ...]: each t must be a type."
         return self.copy_with(tuple([_type_check(p, msg2) for p in params]))
 
 
@@ -975,8 +975,8 @@ class _UnionGenericAlias(_GenericAlias):
     def __eq__(self, other):
         if not isinstance(other, _UnionGenericAlias) and not isinstance(other, types.UnionType):
             return NotImplemented
-        var a = list(self.__args__)
-        var b = _union_args(other)
+        a = list(self.__args__)
+        b = _union_args(other)
         if len(_deduplicate(a)) != len(_deduplicate(b)):
             return False
         for x in a:
@@ -985,13 +985,13 @@ class _UnionGenericAlias(_GenericAlias):
         return True
 
     def __hash__(self):
-        var h = 0
+        h = 0
         for a in self.__args__:
             h = h ^ hash(a)
         return h
 
     def __repr__(self):
-        var args = self.__args__
+        args = self.__args__
         if len(args) == 2:
             if args[0] is NoneType:
                 return "typing.Optional[" + _type_repr(args[1]) + "]"
@@ -1018,12 +1018,12 @@ class _LiteralGenericAlias(_GenericAlias):
     def __eq__(self, other):
         if not isinstance(other, _LiteralGenericAlias):
             return NotImplemented
-        var a = _value_and_type(self.__args__)
-        var b = _value_and_type(other.__args__)
+        a = _value_and_type(self.__args__)
+        b = _value_and_type(other.__args__)
         if len(a) != len(b):
             return False
         for x in a:
-            var found = False
+            found = False
             for y in b:
                 if x[0] == y[0] and x[1] == y[1]:
                     found = True
@@ -1033,7 +1033,7 @@ class _LiteralGenericAlias(_GenericAlias):
         return True
 
     def __hash__(self):
-        var h = 0
+        h = 0
         for a in self.__args__:
             h = h ^ hash(repr(a))
         return h
@@ -1103,7 +1103,7 @@ class Annotated(metaclass=_AnnotatedMeta):
             params = (params,)
         if len(params) < 2:
             raise TypeError("Annotated[...] should be used with at least two arguments (a type and an annotation).")
-        var origin = _type_check(params[0], "Annotated[t, ...]: t must be a type.", True, None, True)
+        origin = _type_check(params[0], "Annotated[t, ...]: t must be a type.", True, None, True)
         return _AnnotatedAlias(origin, tuple(params[1:]))
 
     def __init_subclass__(cls, *args, **kwargs):
@@ -1132,7 +1132,7 @@ class Generic:
             if len(_deduplicate(params)) != len(params):
                 raise TypeError("Parameters to " + cls.__name__ + "[...] must all be unique")
         else:
-            var cparams = _dget(cls.__dict__, "__parameters__")
+            cparams = _dget(cls.__dict__, "__parameters__")
             if cparams is None:
                 cparams = getattr(cls, "__parameters__", ())
             if len(cparams) == 1 and isinstance(cparams[0], ParamSpec) and not (len(params) == 1 and _is_param_expr(params[0])):
@@ -1141,26 +1141,26 @@ class Generic:
         return _GenericAlias(cls, params, _paramspec_tvars=True)
 
     def __init_subclass__(cls, *args, **kwargs):
-        var d = cls.__dict__
-        var has_orig = "__orig_bases__" in d
-        var error = False
+        d = cls.__dict__
+        has_orig = "__orig_bases__" in d
+        error = False
         if has_orig:
             error = _contains_identical(d["__orig_bases__"], Generic)
         else:
             error = _contains_identical(cls.__bases__, Generic) and cls.__name__ != "Protocol" and type(cls) is not _TypedDictMeta
         if error:
             raise TypeError("Cannot inherit from plain Generic")
-        var tvars = []
+        tvars = []
         if has_orig:
             tvars = _collect_parameters(d["__orig_bases__"])
-            var gvars = None
+            gvars = None
             for base in d["__orig_bases__"]:
                 if isinstance(base, _GenericAlias) and base.__origin__ is Generic:
                     if gvars is not None:
                         raise TypeError("Cannot inherit from Generic[...] multiple times.")
                     gvars = base.__parameters__
             if gvars is not None:
-                var missing = [t for t in tvars if not _contains(gvars, t)]
+                missing = [t for t in tvars if not _contains(gvars, t)]
                 if missing:
                     raise TypeError("Some type variables (" + ", ".join([str(t) for t in missing])
                                     + ") are not listed in Generic[" + ", ".join([str(g) for g in gvars]) + "]")
@@ -1185,12 +1185,12 @@ _EXCLUDED_ATTRIBUTES = _TYPING_INTERNALS + _SPECIAL_NAMES + ["_MutableMapping__m
 
 
 def _get_protocol_attrs(cls):
-    var attrs = []
+    attrs = []
     for base in cls.__mro__:
         if base.__name__ in ("Protocol", "Generic", "object"):
             continue
-        var d = base.__dict__
-        var ann = _dget(d, "__annotations__", {})
+        d = base.__dict__
+        ann = _dget(d, "__annotations__", {})
         for attr in list(d) + list(ann):
             if not attr.startswith("_abc_") and attr not in _EXCLUDED_ATTRIBUTES and attr not in attrs:
                 attrs.append(attr)
@@ -1218,7 +1218,7 @@ class _ProtocolMeta(type):
         if (not getattr(cls, "_is_protocol", False) or _is_callable_members_only(cls)) and _nominal_subclass(type(instance), cls):
             return True
         if cls._is_protocol:
-            var ok = True
+            ok = True
             for attr in _get_protocol_attrs(cls):
                 if not hasattr(instance, attr):
                     ok = False
@@ -1241,9 +1241,9 @@ class _ProtocolMeta(type):
             if _nominal_subclass(other, cls):
                 return True
             for attr in _get_protocol_attrs(cls):
-                var found = False
+                found = False
                 for base in getattr(other, "__mro__", (other,)):
-                    var bd = {}
+                    bd = {}
                     try:
                         bd = base.__dict__
                     except Exception:
@@ -1253,7 +1253,7 @@ class _ProtocolMeta(type):
                             return False
                         found = True
                         break
-                    var ann = _dget(bd, "__annotations__", {}) if isinstance(bd, dict) else {}
+                    ann = _dget(bd, "__annotations__", {}) if isinstance(bd, dict) else {}
                     if attr in ann and getattr(other, "_is_protocol", False):
                         found = True
                         break
@@ -1282,7 +1282,7 @@ class Protocol(Generic, metaclass=_ProtocolMeta):
         if not cls._is_protocol:
             return
         for base in cls.__bases__:
-            var ok = base is object or base is Generic or (_is_class(base) and issubclass(base, Generic) and getattr(base, "_is_protocol", False))
+            ok = base is object or base is Generic or (_is_class(base) and issubclass(base, Generic) and getattr(base, "_is_protocol", False))
             if not ok and getattr(base, "__module__", "") in ("collections.abc", "contextlib"):
                 ok = True
             if not ok:
@@ -1291,11 +1291,11 @@ class Protocol(Generic, metaclass=_ProtocolMeta):
 
 def _generic_init_subclass(cls):
     # Generic.__init_subclass__ for a Protocol subclass
-    var d = cls.__dict__
-    var tvars = ()
+    d = cls.__dict__
+    tvars = ()
     if "__orig_bases__" in d:
         tvars = _collect_parameters(d["__orig_bases__"])
-        var gvars = None
+        gvars = None
         for base in d["__orig_bases__"]:
             if isinstance(base, _GenericAlias) and (base.__origin__ is Generic):
                 if gvars is not None:
@@ -1336,10 +1336,10 @@ _stand_ins = {}
 def _resolve_origin(path):
     # "collections.abc.Iterable", "collections.deque", "contextlib.X",
     # "re.Pattern" -> the class
-    var parts = path.split(".")
-    var name = parts[-1]
+    parts = path.split(".")
+    name = parts[-1]
     if path.startswith("collections.abc."):
-        var abc = _collections_abc()
+        abc = _collections_abc()
         if abc is not None and hasattr(abc, name):
             return getattr(abc, name)
         return _abc_stand_in(name)
@@ -1422,9 +1422,9 @@ class _AbcStandInMeta(type):
     def __subclasscheck__(cls, sub):
         if sub is cls:
             return True
-        var probe = {"list": [], "tuple": (), "str": "", "dict": {}, "set": set(), "frozenset": frozenset(),
+        probe = {"list": [], "tuple": (), "str": "", "dict": {}, "set": set(), "frozenset": frozenset(),
                      "bytes": b"", "bytearray": bytearray()}
-        var n = getattr(sub, "__name__", "")
+        n = getattr(sub, "__name__", "")
         if getattr(sub, "__module__", "") == "builtins" and n in probe:
             return _abc_check(cls._ny_abc_name, probe[n])
         for m in _stand_in_rules.get(cls._ny_abc_name, []):
@@ -1438,7 +1438,7 @@ class _AbcStandInMeta(type):
 def _abc_stand_in(name):
     if name in _stand_ins:
         return _stand_ins[name]
-    var cls = _AbcStandInMeta("_NyAbc_" + name, (), {"_ny_abc_name": name})
+    cls = _AbcStandInMeta("_NyAbc_" + name, (), {"_ny_abc_name": name})
     cls.__name__ = name
     cls.__qualname__ = name
     cls.__module__ = "collections.abc"
@@ -1559,7 +1559,7 @@ _prohibited = ["__new__", "__init__", "__slots__", "__getnewargs__", "_fields", 
 
 def _join_names(names):
     # 'a', 'a' and 'b', 'a', 'b', and 'c' (CPython's missing-argument lists)
-    var q = ["'" + n + "'" for n in names]
+    q = ["'" + n + "'" for n in names]
     if len(q) == 1:
         return q[0]
     if len(q) == 2:
@@ -1569,7 +1569,7 @@ def _join_names(names):
 
 class NamedTupleMeta(type):
     def __new__(mcs, typename, bases, ns, **kwds):
-        var cls = super().__new__(mcs, typename, bases, ns)
+        cls = super().__new__(mcs, typename, bases, ns)
         if not _dget(ns, "_ny_namedtuple_root", False):
             _setup_namedtuple(cls, typename, bases, ns)
         return cls
@@ -1584,10 +1584,10 @@ def _setup_namedtuple(cls, typename, bases, ns):
     for base in bases:
         if base is not NamedTuple and base is not Generic:
             raise TypeError("can only inherit from a NamedTuple type and Generic")
-    var types_ = _dget(ns, "__annotations__", {})
-    var default_names = []
-    var fields = []
-    var annotations = {}
+    types_ = _dget(ns, "__annotations__", {})
+    default_names = []
+    fields = []
+    annotations = {}
     for field_name in types_:
         fields.append(field_name)
         annotations[field_name] = _type_check(types_[field_name], "field " + field_name + " annotation must be a type")
@@ -1599,7 +1599,7 @@ def _setup_namedtuple(cls, typename, bases, ns):
     for key in ns:
         if key in _prohibited:
             raise AttributeError("Cannot overwrite NamedTuple attribute " + key)
-    var defaults = {}
+    defaults = {}
     for n in default_names:
         defaults[n] = ns[n]
     cls._fields = tuple(fields)
@@ -1621,9 +1621,9 @@ def _namedtuple_functional(typename, fields=None, /, **kwargs):
         fields = [(k, kwargs[k]) for k in kwargs]
     elif kwargs:
         raise TypeError("Either list of fields or keywords can be provided to NamedTuple, not both")
-    var ann = {}
+    ann = {}
     for pair in fields:
-        var p = list(pair)
+        p = list(pair)
         ann[p[0]] = p[1]
     return NamedTupleMeta(typename, (NamedTuple,), {"__annotations__": ann, "__module__": "__main__"})
 
@@ -1644,13 +1644,13 @@ class NamedTuple(tuple, metaclass=NamedTupleMeta):
     _field_defaults = {}
 
     def __new__(cls, *args, **kwargs):
-        var fields = cls._fields
-        var defaults = cls._field_defaults
-        var qn = cls.__name__ + ".__new__()"
-        var npos = len(fields)
-        var nreq = len([f for f in fields if f not in defaults])
+        fields = cls._fields
+        defaults = cls._field_defaults
+        qn = cls.__name__ + ".__new__()"
+        npos = len(fields)
+        nreq = len([f for f in fields if f not in defaults])
         if len(args) > npos:
-            var takes = str(npos + 1) if nreq == npos else "from " + str(nreq + 1) + " to " + str(npos + 1)
+            takes = str(npos + 1) if nreq == npos else "from " + str(nreq + 1) + " to " + str(npos + 1)
             raise TypeError(qn + " takes " + takes + " positional argument" + ("" if npos == 0 and nreq == npos else "s")
                             + " but " + str(len(args) + 1) + " were given")
         for k in kwargs:
@@ -1658,10 +1658,10 @@ class NamedTuple(tuple, metaclass=NamedTupleMeta):
                 raise TypeError(qn + " got an unexpected keyword argument '" + k + "'")
             if fields.index(k) < len(args):
                 raise TypeError(qn + " got multiple values for argument '" + k + "'")
-        var vals = list(args)
-        var missing = []
+        vals = list(args)
+        missing = []
         for i in range(len(args), npos):
-            var f = fields[i]
+            f = fields[i]
             if f in kwargs:
                 vals.append(kwargs[f])
             elif f in defaults:
@@ -1683,19 +1683,19 @@ class NamedTuple(tuple, metaclass=NamedTupleMeta):
         raise AttributeError("can't delete attribute")
 
     def __repr__(self):
-        var parts = []
+        parts = []
         for i in range(len(self._fields)):
             parts.append(self._fields[i] + "=" + repr(self[i]))
         return type(self).__name__ + "(" + ", ".join(parts) + ")"
 
     def _asdict(self):
-        var d = {}
+        d = {}
         for i in range(len(self._fields)):
             d[self._fields[i]] = self[i]
         return d
 
     def _replace(self, **kwds):
-        var vals = []
+        vals = []
         for f in self._fields:
             if f in kwds:
                 vals.append(kwds[f])
@@ -1708,7 +1708,7 @@ class NamedTuple(tuple, metaclass=NamedTupleMeta):
 
     @classmethod
     def _make(cls, iterable):
-        var vals = list(iterable)
+        vals = list(iterable)
         if len(vals) != len(cls._fields):
             raise TypeError("Expected " + str(len(cls._fields)) + " arguments, got " + str(len(vals)))
         return tuple.__new__(cls, vals)
@@ -1720,44 +1720,44 @@ class NamedTuple(tuple, metaclass=NamedTupleMeta):
 # ── TypedDict ────────────────────────────────────────────────────────────────
 class _TypedDictMeta(type):
     def __new__(mcs, name, bases, ns, total=True, **kwds):
-        var tp_dict = super().__new__(mcs, name, bases, ns)
+        tp_dict = super().__new__(mcs, name, bases, ns)
         if _dget(ns, "_ny_typeddict_root", False):
             return tp_dict
         for base in bases:
             if type(base) is not _TypedDictMeta and base is not Generic:
                 raise TypeError("cannot inherit from both a TypedDict type and a non-TypedDict base class")
-        var annotations = {}
-        var own = _dget(ns, "__annotations__", {})
-        var msg = "TypedDict('Name', {f0: t0, f1: t1, ...}); each t must be a type"
-        var own_annotations = {}
+        annotations = {}
+        own = _dget(ns, "__annotations__", {})
+        msg = "TypedDict('Name', {f0: t0, f1: t1, ...}); each t must be a type"
+        own_annotations = {}
         for n in own:
             own_annotations[n] = _type_check(own[n], msg)
-        var required_keys = set()
-        var optional_keys = set()
+        required_keys = set()
+        optional_keys = set()
         for base in bases:
             if base is TypedDict:
                 continue
-            var bd = base.__dict__
-            var ba = _dget(bd, "__annotations__", {})
+            bd = base.__dict__
+            ba = _dget(bd, "__annotations__", {})
             for k in ba:
                 annotations[k] = ba[k]
-            var base_required = _dget(bd, "__required_keys__", set())
+            base_required = _dget(bd, "__required_keys__", set())
             required_keys = required_keys | set(base_required)
             optional_keys = optional_keys - set(base_required)
-            var base_optional = _dget(bd, "__optional_keys__", set())
+            base_optional = _dget(bd, "__optional_keys__", set())
             required_keys = required_keys - set(base_optional)
             optional_keys = optional_keys | set(base_optional)
         for k in own_annotations:
             annotations[k] = own_annotations[k]
         for key in own_annotations:
-            var ann = own_annotations[key]
-            var origin = get_origin(ann)
+            ann = own_annotations[key]
+            origin = get_origin(ann)
             if origin is Annotated:
-                var aargs = get_args(ann)
+                aargs = get_args(ann)
                 if aargs:
                     ann = aargs[0]
                     origin = get_origin(ann)
-            var is_required = total
+            is_required = total
             if origin is Required:
                 is_required = True
             elif origin is NotRequired:
@@ -1792,7 +1792,7 @@ def _typeddict_functional(typename, fields=None, /, *, total=True, **kwargs):
         fields = kwargs
     elif kwargs:
         raise TypeError("TypedDict takes either a dict or keyword arguments, but not both")
-    var ns = {"__annotations__": dict(fields), "__module__": "__main__"}
+    ns = {"__annotations__": dict(fields), "__module__": "__main__"}
     return _TypedDictMeta(typename, (TypedDict,), ns, total=total)
 
 
@@ -1886,7 +1886,7 @@ def reveal_type(obj, /):
 
 
 def assert_never(arg, /):
-    var value = _pyrepr(arg)
+    value = _pyrepr(arg)
     if len(value) > 100:
         value = value[:100] + "..."
     raise AssertionError("Expected code to be unreachable, but got: " + value)
@@ -1904,10 +1904,10 @@ _overload_registry = {}
 def overload(func):
     # Records func as one overload of its (module, qualname); returns a
     # function that raises when called
-    var f = getattr(func, "__func__", func)
+    f = getattr(func, "__func__", func)
     try:
-        var key = f.__module__ + ":" + f.__qualname__
-        var lineno = f.__code__.co_firstlineno
+        key = f.__module__ + ":" + f.__qualname__
+        lineno = f.__code__.co_firstlineno
         if key not in _overload_registry:
             _overload_registry[key] = {}
         _overload_registry[key][lineno] = func
@@ -1917,8 +1917,8 @@ def overload(func):
 
 
 def get_overloads(func):
-    var f = getattr(func, "__func__", func)
-    var key = f.__module__ + ":" + f.__qualname__
+    f = getattr(func, "__func__", func)
+    key = f.__module__ + ":" + f.__qualname__
     if key not in _overload_registry:
         return []
     return list(_overload_registry[key].values())
@@ -1950,7 +1950,7 @@ def no_type_check(arg):
     # type hints
     if _is_class(arg):
         for key in dir(arg):
-            var obj = getattr(arg, key, None)
+            obj = getattr(arg, key, None)
             if obj is None:
                 continue
             if getattr(obj, "__qualname__", None) != arg.__qualname__ + "." + getattr(obj, "__name__", ""):
@@ -2017,7 +2017,7 @@ def get_args(tp):
     if isinstance(tp, _AnnotatedAlias):
         return (tp.__origin__,) + tp.__metadata__
     if isinstance(tp, _GenericAlias) or isinstance(tp, types.GenericAlias):
-        var res = tp.__args__
+        res = tp.__args__
         if isinstance(tp, _GenericAlias) and _should_unflatten_callable_args(tp, res):
             res = (list(res[:-1]), res[-1])
         return res
@@ -2032,12 +2032,12 @@ def _strip_annotations(t):
     if isinstance(t, _GenericAlias) and (t.__origin__ is Required or t.__origin__ is NotRequired):
         return _strip_annotations(t.__args__[0])
     if isinstance(t, _GenericAlias):
-        var stripped = tuple([_strip_annotations(a) for a in t.__args__])
+        stripped = tuple([_strip_annotations(a) for a in t.__args__])
         if stripped == t.__args__:
             return t
         return t.copy_with(stripped)
     if isinstance(t, types.GenericAlias):
-        var stripped2 = tuple([_strip_annotations(a) for a in t.__args__])
+        stripped2 = tuple([_strip_annotations(a) for a in t.__args__])
         if stripped2 == t.__args__:
             return t
         return types.GenericAlias(t.__origin__, stripped2)
@@ -2045,13 +2045,13 @@ def _strip_annotations(t):
 
 
 def _class_globals(cls):
-    var d = {}
+    d = {}
     try:
         d = cls.__dict__
     except Exception:
         return {}
     for k in d:
-        var v = d[k]
+        v = d[k]
         if isinstance(v, types.FunctionType):
             try:
                 return v.__globals__
@@ -2068,22 +2068,22 @@ def get_type_hints(obj, globalns=None, localns=None, include_extras=False):
     if getattr(obj, "__no_type_check__", None):
         return {}
     if _is_class(obj):
-        var hints = {}
+        hints = {}
         for base in reversed(list(obj.__mro__)):
-            var bd = {}
+            bd = {}
             try:
                 bd = base.__dict__
             except Exception:
                 continue
-            var base_globals = _class_globals(base) if globalns is None else globalns
-            var ann = _dget(bd, "__annotations__", {}) if isinstance(bd, dict) else {}
-            var base_locals = dict(bd) if localns is None else localns
+            base_globals = _class_globals(base) if globalns is None else globalns
+            ann = _dget(bd, "__annotations__", {}) if isinstance(bd, dict) else {}
+            base_locals = dict(bd) if localns is None else localns
             if localns is None and globalns is None:
-                var tmp = base_globals
+                tmp = base_globals
                 base_globals = base_locals
                 base_locals = tmp
             for name in ann:
-                var value = ann[name]
+                value = ann[name]
                 if value is None:
                     value = NoneType
                 if isinstance(value, str):
@@ -2091,7 +2091,7 @@ def get_type_hints(obj, globalns=None, localns=None, include_extras=False):
                 hints[name] = _eval_type(value, base_globals, base_locals)
         if include_extras:
             return hints
-        var out = {}
+        out = {}
         for k in hints:
             out[k] = _strip_annotations(hints[k])
         return out
@@ -2099,7 +2099,7 @@ def get_type_hints(obj, globalns=None, localns=None, include_extras=False):
         if isinstance(obj, types.ModuleType):
             globalns = obj if isinstance(obj, dict) else obj.__dict__
         else:
-            var nsobj = obj
+            nsobj = obj
             while hasattr(nsobj, "__wrapped__"):
                 nsobj = nsobj.__wrapped__
             globalns = getattr(nsobj, "__globals__", {})
@@ -2107,14 +2107,14 @@ def get_type_hints(obj, globalns=None, localns=None, include_extras=False):
             localns = globalns
     elif localns is None:
         localns = globalns
-    var hints2 = getattr(obj, "__annotations__", None)
+    hints2 = getattr(obj, "__annotations__", None)
     if hints2 is None:
         if isinstance(obj, types.FunctionType) or isinstance(obj, types.MethodType) or isinstance(obj, types.ModuleType) or isinstance(obj, types.BuiltinFunctionType):
             return {}
         raise TypeError(repr(obj) + " is not a module, class, method, or function.")
-    var res = {}
+    res = {}
     for name in hints2:
-        var value = hints2[name]
+        value = hints2[name]
         if value is None:
             value = NoneType
         if isinstance(value, str):
@@ -2122,7 +2122,7 @@ def get_type_hints(obj, globalns=None, localns=None, include_extras=False):
         res[name] = _eval_type(value, globalns, localns)
     if include_extras:
         return res
-    var out2 = {}
+    out2 = {}
     for k in res:
         out2[k] = _strip_annotations(res[k])
     return out2
@@ -2175,11 +2175,11 @@ def _check(value, tp, path):
         for k in value:
             if k not in tp.__annotations__:
                 return path + " has an unexpected key " + repr(k)
-            var r = _check(value[k], tp.__annotations__[k], path + "[" + repr(k) + "]")
+            r = _check(value[k], tp.__annotations__[k], path + "[" + repr(k) + "]")
             if r is not None:
                 return r
         return None
-    var origin = get_origin(tp)
+    origin = get_origin(tp)
     if origin is ClassVar or origin is Final or origin is Required or origin is NotRequired:
         return _check(value, tp.__args__[0], path)
     if tp is Callable or (isinstance(tp, _CallableGenericAlias)):
@@ -2187,13 +2187,13 @@ def _check(value, tp, path):
     if isinstance(tp, _SpecialGenericAlias):
         return None if isinstance(value, tp) else path + " is " + _describe(value) + ", not " + tp._name
     if origin is not None:
-        var args = get_args(tp)
+        args = get_args(tp)
         if not isinstance(value, origin):
             return path + " is " + _describe(value) + ", not " + _type_repr(origin)
         if origin is tuple:
             if len(args) == 2 and args[1] is Ellipsis:
                 for i in range(len(value)):
-                    var r2 = _check(value[i], args[0], path + "[" + str(i) + "]")
+                    r2 = _check(value[i], args[0], path + "[" + str(i) + "]")
                     if r2 is not None:
                         return r2
                 return None
@@ -2202,17 +2202,17 @@ def _check(value, tp, path):
             if len(value) != len(args):
                 return path + " has " + str(len(value)) + " items, not " + str(len(args))
             for i in range(len(args)):
-                var r3 = _check(value[i], args[i], path + "[" + str(i) + "]")
+                r3 = _check(value[i], args[i], path + "[" + str(i) + "]")
                 if r3 is not None:
                     return r3
             return None
         if origin is dict or _tname(value) == "dict":
             if len(args) == 2:
                 for k in value:
-                    var rk = _check(k, args[0], path + " key " + repr(k))
+                    rk = _check(k, args[0], path + " key " + repr(k))
                     if rk is not None:
                         return rk
-                    var rv = _check(value[k], args[1], path + "[" + repr(k) + "]")
+                    rv = _check(value[k], args[1], path + "[" + repr(k) + "]")
                     if rv is not None:
                         return rv
             return None
@@ -2221,9 +2221,9 @@ def _check(value, tp, path):
                 return None if _is_class(value) else path + " is " + _describe(value) + ", not a class"
             return None if issubclass(value, args[0]) else path + " is " + repr(value) + ", not a subclass of " + _type_repr(args[0])
         if len(args) == 1 and not isinstance(value, str):
-            var i = 0
+            i = 0
             for item in value:
-                var ri = _check(item, args[0], path + "[" + str(i) + "]")
+                ri = _check(item, args[0], path + "[" + str(i) + "]")
                 if ri is not None:
                     return ri
                 i = i + 1
@@ -2242,7 +2242,7 @@ def _check(value, tp, path):
 
 def check_type(value, tp, *, name="value"):
     # Raises TypeError when value does not fit the annotation tp (Nython)
-    var r = _check(value, tp, name)
+    r = _check(value, tp, name)
     if r is not None:
         raise TypeError(r)
     return value

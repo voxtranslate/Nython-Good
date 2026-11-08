@@ -1674,14 +1674,14 @@ class Misc:
         if len(args) != len(self._subst_format): return args
         # Nython: locals declared - a plain assignment would rebind the
         # module's getboolean/getint and the constants N, E, W, X, Y
-        var getboolean = self.tk.getboolean
+        getboolean = self.tk.getboolean
 
-        var getint = self.tk.getint
-        var E = None
-        var N = None
-        var W = None
-        var X = None
-        var Y = None
+        getint = self.tk.getint
+        E = None
+        N = None
+        W = None
+        X = None
+        Y = None
         def getint_event(s):
             """Tk changed behavior in 8.4.2, returning "??" rather more often."""
             try:

@@ -85,7 +85,7 @@ class Thread:
     def _bootstrap(self):
         _threads[thread_id()] = self
         # threading.settrace / setprofile's functions (round 79)
-        var hooked = _trace_hook is not None or _profile_hook is not None
+        hooked = _trace_hook is not None or _profile_hook is not None
         if hooked:
             _sys_hooks(_trace_hook, _profile_hook)
         try:
@@ -143,7 +143,7 @@ class Thread:
         self.name = n
 
     def __repr__(self):
-        var state = "initial"
+        state = "initial"
         if self._started:
             state = "started"
             if not self.is_alive():
@@ -177,7 +177,7 @@ class _ExceptHookArgs:
         self.thread = thread
 
 def excepthook(args):
-    var who = "<unknown>"
+    who = "<unknown>"
     if args.thread != None:
         who = args.thread.name
     eprint("Exception in thread " + who + ":")
@@ -190,10 +190,10 @@ def main_thread():
     return _main
 
 def current_thread():
-    var i = thread_os_id()
+    i = thread_os_id()
     if i == thread_main():
         return main_thread()
-    var t = _threads.get(i)
+    t = _threads.get(i)
     if t == None:
         return _DummyThread(i)
     return t
@@ -214,7 +214,7 @@ def activeCount():
     return thread_count()
 
 def enumerate():
-    var out = [main_thread()]
+    out = [main_thread()]
     for t in _threads.values():
         out.append(t)
     return out
@@ -304,7 +304,7 @@ class Lock:
         _free_native(self)
 
 def _free_native(obj):
-    var h = getattr(obj, "_id", None)
+    h = getattr(obj, "_id", None)
     if h is not None:
         try:
             sync_free(h)
@@ -336,7 +336,7 @@ class RLock(Lock):
         self._id = rmutex_create()   # (round 85)
 
     def __repr__(self):
-        var o = mutex_owner(self._id)
+        o = mutex_owner(self._id)
         return "<" + ("locked" if o else "unlocked") + " _thread.RLock object owner=" + str(o) + " at " + hex(id(self)) + ">"
 
 class Condition:
@@ -358,15 +358,15 @@ class Condition:
         return cond_wait_timeout(self._id, self._lock._id, timeout * 1000)
 
     def wait_for(self, predicate, timeout=None):
-        var deadline = None
+        deadline = None
         if timeout != None:
             deadline = monotonic() + timeout
-        var ok = predicate()
+        ok = predicate()
         while not ok:
             if deadline == None:
                 cond_wait(self._id, self._lock._id)
             else:
-                var left = deadline - monotonic()
+                left = deadline - monotonic()
                 if left <= 0:
                     return predicate()
                 cond_wait_timeout(self._id, self._lock._id, left * 1000)
@@ -508,8 +508,8 @@ class Barrier:
         with self._cond:
             if self.broken:
                 raise BrokenBarrierError()
-            var gen = self._generation
-            var index = self._count
+            gen = self._generation
+            index = self._count
             self._count = self._count + 1
             if self._count == self.parties:
                 if self._action != None:
@@ -518,7 +518,7 @@ class Barrier:
                 self._generation = self._generation + 1
                 self._cond.notify_all()
                 return index
-            var ok = self._cond.wait_for(lambda: self._generation != gen or self.broken, timeout)
+            ok = self._cond.wait_for(lambda: self._generation != gen or self.broken, timeout)
             if self.broken or not ok:
                 self.broken = True
                 self._cond.notify_all()
@@ -544,15 +544,15 @@ class local:
         _ny_setattr_raw(self, "_ny_tl", {})
 
     def _mine(self, make):
-        var tid = get_ident()
-        var d = self._ny_tl.get(tid)
+        tid = get_ident()
+        d = self._ny_tl.get(tid)
         if d == None and make:
             d = {}
             self._ny_tl[tid] = d
         return d
 
     def __getattr__(self, name):
-        var d = self._mine(False)
+        d = self._mine(False)
         if d == None or not (name in d):
             raise AttributeError("'_thread._local' object has no attribute '" + name + "'")
         return d[name]
@@ -561,7 +561,7 @@ class local:
         self._mine(True)[name] = value
 
     def __delattr__(self, name):
-        var d = self._mine(False)
+        d = self._mine(False)
         if d == None or not (name in d):
             raise AttributeError(name)
         del d[name]

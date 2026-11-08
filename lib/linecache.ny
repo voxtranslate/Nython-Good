@@ -37,7 +37,7 @@ def clearcache():
 def getline(filename, lineno, module_globals=None):
     """Get a line for a Python source file from the cache.
     Update the cache if it doesn't contain an entry for this file already."""
-    var lines = getlines(filename, module_globals)
+    lines = getlines(filename, module_globals)
     if 1 <= lineno and lineno <= len(lines):
         return lines[lineno - 1]
     return ""
@@ -47,7 +47,7 @@ def getlines(filename, module_globals=None):
     """Get the lines for a Python source file from the cache.
     Update the cache if it doesn't contain an entry for this file already."""
     if filename in cache:
-        var entry = cache[filename]
+        entry = cache[filename]
         if len(entry) != 1:
             return entry[2]
     try:
@@ -60,7 +60,7 @@ def getlines(filename, module_globals=None):
 def _stat(fullname):
     # (size, mtime) of a file, or None
     try:
-        var st = os.stat(fullname)
+        st = os.stat(fullname)
         if isinstance(st, dict):
             if not st.get("exists", True) or st.get("is_dir", False):
                 return None
@@ -73,7 +73,7 @@ def _stat(fullname):
 def checkcache(filename=None):
     """Discard cache entries that are out of date.
     (This is not checked upon each call!)"""
-    var filenames = []
+    filenames = []
     if filename is None:
         filenames = list(cache.keys())
     elif filename in cache:
@@ -81,15 +81,15 @@ def checkcache(filename=None):
     else:
         return
     for name in filenames:
-        var entry = cache[name]
+        entry = cache[name]
         if len(entry) == 1:
             # lazy cache entry, leave it lazy.
             continue
-        var size = entry[0]
-        var mtime = entry[1]
+        size = entry[0]
+        mtime = entry[1]
         if mtime is None:
             continue   # no-op for files loaded via a __loader__
-        var st = _stat(entry[3])
+        st = _stat(entry[3])
         if st is None or size != st[0] or mtime != st[1]:
             cache.pop(name, None)
 
@@ -103,14 +103,14 @@ def updatecache(filename, module_globals=None):
             cache.pop(filename, None)
     if not filename or (filename.startswith("<") and filename.endswith(">")):
         return []
-    var fullname = filename
-    var st = _stat(fullname)
+    fullname = filename
+    st = _stat(fullname)
     if st is None:
         return []
-    var lines = []
+    lines = []
     try:
-        var f = open(fullname, "r", encoding="utf-8")
-        var text = f.read()
+        f = open(fullname, "r", encoding="utf-8")
+        text = f.read()
         f.close()
         lines = text.splitlines(True)
     except Exception:

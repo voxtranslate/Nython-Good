@@ -44,16 +44,16 @@ def b16encode(s):
     return _bytes(s).hex().upper().encode("ascii")
 
 def b16decode(s, casefold=False):
-    var t = _bytes(s).decode("ascii")
+    t = _bytes(s).decode("ascii")
     try:
         return bytes.fromhex(t)
     except ValueError as e:
         raise binascii.Error(str(e))
 
 def encodebytes(s):
-    var e = b64encode(s)
-    var out = b""
-    var i = 0
+    e = b64encode(s)
+    out = b""
+    i = 0
     while i < len(e):
         out = out + e[i:i + 76] + b"\n"
         i = i + 76

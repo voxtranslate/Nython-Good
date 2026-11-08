@@ -50,7 +50,7 @@ class SemLock(object):
 
 
 def _rebuild(cls, ref):
-    var obj = object.__new__(cls)
+    obj = object.__new__(cls)
     obj._ref = ref
     if cls is Barrier:
         obj._action = None
@@ -69,7 +69,7 @@ class Lock(SemLock):
         return self._ref.ocall("locked")
 
     def __repr__(self):
-        var name = "unknown"
+        name = "unknown"
         try:
             name = "SomeOtherThread" if self._ref.ocall("locked") else "None"
             if self._ref.ocall("is_mine"):
@@ -90,8 +90,8 @@ class RLock(SemLock):
         SemLock.__init__(self)
 
     def __repr__(self):
-        var name = "unknown"
-        var count = 0
+        name = "unknown"
+        count = 0
         try:
             count = self._ref.ocall("count_of")
             if self._ref.ocall("is_mine"):
@@ -120,7 +120,7 @@ class Semaphore(SemLock):
         return self._ref.ocall("get_value")
 
     def __repr__(self):
-        var value = "unknown"
+        value = "unknown"
         try:
             value = self._ref.ocall("get_value")
         except Exception:
@@ -135,7 +135,7 @@ class BoundedSemaphore(Semaphore):
         Semaphore.__init__(self, value)
 
     def __repr__(self):
-        var value = "unknown"
+        value = "unknown"
         try:
             value = self._ref.ocall("get_value")
         except Exception:
@@ -174,11 +174,11 @@ class Condition(object):
         self._ref.ocall("notify_all")
 
     def wait_for(self, predicate, timeout=None):
-        var result = predicate()
+        result = predicate()
         if result:
             return result
-        var endtime = None
-        var waittime = None
+        endtime = None
+        waittime = None
         if timeout is not None:
             import time
             endtime = time.monotonic() + timeout
@@ -199,7 +199,7 @@ class Condition(object):
 
 
 def _condition_from_ref(ref, lock):
-    var c = object.__new__(Condition)
+    c = object.__new__(Condition)
     c._ref = ref
     c._lock = lock
     return c
@@ -226,7 +226,7 @@ class Event(object):
         return self._ref.ocall("wait", timeout)
 
     def __repr__(self):
-        var set_status = 'set' if self.is_set() else 'unset'
+        set_status = 'set' if self.is_set() else 'unset'
         return "<%s at %#x %s>" % (type(self).__name__, id(self), set_status)
 
 
@@ -243,7 +243,7 @@ class Barrier(object):
         return (_barrier_from_ref, (self._ref, self._parties, self._action, None))
 
     def wait(self, timeout=None):
-        var index = self._ref.ocall("wait", timeout)
+        index = self._ref.ocall("wait", timeout)
         if index == 0 and self._action is not None:
             self._action()
         return index
@@ -268,7 +268,7 @@ class Barrier(object):
 
 
 def _barrier_from_ref(ref, parties, action, timeout):
-    var b = object.__new__(Barrier)
+    b = object.__new__(Barrier)
     b._ref = ref
     b._parties = parties
     b._action = action
@@ -276,8 +276,8 @@ def _barrier_from_ref(ref, parties, action, timeout):
 
 
 def _from_ref(kind, ref):
-    var cls = {"Lock": Lock, "RLock": RLock, "Semaphore": Semaphore, "BoundedSemaphore": BoundedSemaphore,
+    cls = {"Lock": Lock, "RLock": RLock, "Semaphore": Semaphore, "BoundedSemaphore": BoundedSemaphore,
                "Event": Event}[kind]
-    var obj = object.__new__(cls)
+    obj = object.__new__(cls)
     obj._ref = ref
     return obj

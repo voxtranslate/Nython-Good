@@ -38,7 +38,7 @@ def is_forking(argv):
 
 
 def _main_path():
-    var argv = getattr(sys, "argv", None)
+    argv = getattr(sys, "argv", None)
     if argv and argv[0] and argv[0] not in ("-c", "-m", "-") and os.path.isfile(argv[0]):
         return os.path.abspath(argv[0])
     return None
@@ -47,14 +47,14 @@ def _main_path():
 def get_preparation_data(name):
     """Return info about parent needed by child to unpickle process object"""
     from multiprocessing import process
-    var d = dict(log_to_stderr=False, authkey=bytes(process.current_process().authkey))
+    d = dict(log_to_stderr=False, authkey=bytes(process.current_process().authkey))
     d["name"] = name
     if hasattr(sys, "path"):
         d["sys_path"] = list(sys.path)
     d["sys_argv"] = list(sys.argv)
     d["dir"] = os.getcwd()
     d["start_method"] = "spawn"
-    var mp = _main_path()
+    mp = _main_path()
     if mp is not None:
         d["init_main_from_path"] = mp
     # the main program's namespace in this process, when it is a child that
@@ -94,11 +94,11 @@ def _fixup_main_from_path(main_path):
     # run the parent's main program as __mp_main__; pickle resolves
     # "__main__" and "__mp_main__" in its namespace from now on
     import pickle
-    var ns = {"__name__": "__mp_main__", "__file__": main_path}
+    ns = {"__name__": "__mp_main__", "__file__": main_path}
     _main_ns.append(ns)
     pickle._ny_set_main(ns)
-    var f = open(main_path)
-    var src = f.read()
+    f = open(main_path)
+    src = f.read()
     f.close()
     exec(compile(src, main_path, "exec"), ns)
 
@@ -108,17 +108,17 @@ def _main(argv):
     import pickle
     from multiprocessing import process
     from multiprocessing import managers
-    var address = argv[1]
-    var token = argv[2]
+    address = argv[1]
+    token = argv[2]
     if ":" in address and not os.path.exists(address):
-        var hp = address.rsplit(":", 1)
+        hp = address.rsplit(":", 1)
         address = (hp[0], int(hp[1]))
-    var key = os.environ.get("NY_MP_AUTHKEY", "")
-    var authkey = bytes.fromhex(key)
+    key = os.environ.get("NY_MP_AUTHKEY", "")
+    authkey = bytes.fromhex(key)
     process.current_process().authkey = authkey
-    var data = managers._request(address, ("spawn_get", token), authkey)
-    var prep = pickle.loads(data[0])
+    data = managers._request(address, ("spawn_get", token), authkey)
+    prep = pickle.loads(data[0])
     prepare(prep)
-    var proc = pickle.loads(data[1])
-    var code = proc._bootstrap()
+    proc = pickle.loads(data[1])
+    code = proc._bootstrap()
     return code

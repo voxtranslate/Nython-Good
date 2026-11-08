@@ -136,7 +136,7 @@ _CONFIG_VARS = None
 
 
 def _getuserbase():
-    var env_base = os.environ.get("PYTHONUSERBASE", None)
+    env_base = os.environ.get("PYTHONUSERBASE", None)
     if env_base:
         return env_base
 
@@ -144,16 +144,16 @@ def _getuserbase():
         return os.path.expanduser(os.path.join(*args))
 
     if os.name == "nt":
-        var base = os.environ.get("APPDATA") or "~"
+        base = os.environ.get("APPDATA") or "~"
         return joinuser(base, "Nython")
     return joinuser("~", ".local")
 
 
 def _expand_vars(scheme, vars):
-    var res = {}
+    res = {}
     if vars is None:
         vars = {}
-    var cv = get_config_vars()
+    cv = get_config_vars()
     for key, value in _INSTALL_SCHEMES[scheme].items():
         if os.name in ("posix", "nt"):
             value = os.path.expanduser(value)
@@ -165,7 +165,7 @@ def _subst_vars(s, local_vars, cv):
     import re
 
     def repl(m):
-        var name = m.group(1)
+        name = m.group(1)
         if name in local_vars:
             return str(local_vars[name])
         if name in cv:
@@ -191,7 +191,7 @@ def _get_preferred_schemes():
 def get_preferred_scheme(key):
     if key == "prefix" and sys.prefix != sys.base_prefix:
         return "venv"
-    var scheme = _get_preferred_schemes()[key]
+    scheme = _get_preferred_schemes()[key]
     if scheme not in _INSTALL_SCHEMES:
         raise ValueError(repr(scheme) + " returned by sysconfig._get_preferred_schemes() is not a valid scheme name")
     return scheme
@@ -241,7 +241,7 @@ def get_config_vars(*args):
     variables relevant for the current platform."""
     global _CONFIG_VARS
     if _CONFIG_VARS is None:
-        var cv = {}
+        cv = {}
         cv["prefix"] = _PREFIX
         cv["exec_prefix"] = os.path.normpath(sys.exec_prefix)
         cv["py_version"] = _PY_VERSION
@@ -292,21 +292,21 @@ def get_platform():
     """Return a string that identifies the current platform."""
     if os.name == "nt":
         import platform
-        var m = platform.machine().lower()
+        m = platform.machine().lower()
         if "amd64" in m or "x86_64" in m:
             return "win-amd64"
         if "arm64" in m or "aarch64" in m:
             return "win-arm64"
         return "win32"
-    var u = os.uname()
-    var osname = u.sysname.lower().replace("/", "")
-    var machine = u.machine.replace(" ", "_").replace("/", "_")
+    u = os.uname()
+    osname = u.sysname.lower().replace("/", "")
+    machine = u.machine.replace(" ", "_").replace("/", "_")
     if osname == "linux":
         return osname + "-" + machine
     if osname == "darwin":
         import platform
-        var rel = platform.mac_ver()[0] or "11.0"
-        var parts = rel.split(".")
+        rel = platform.mac_ver()[0] or "11.0"
+        parts = rel.split(".")
         if int(parts[0]) >= 11:
             rel = parts[0] + ".0"
         else:
@@ -340,16 +340,16 @@ def parse_config_h(fp, vars=None):
     import re
     if vars is None:
         vars = {}
-    var define_rx = re.compile("#define ([A-Z][A-Za-z0-9_]+) (.*)\n")
-    var undef_rx = re.compile("/[*] #undef ([A-Z][A-Za-z0-9_]+) [*]/\n")
+    define_rx = re.compile("#define ([A-Z][A-Za-z0-9_]+) (.*)\n")
+    undef_rx = re.compile("/[*] #undef ([A-Z][A-Za-z0-9_]+) [*]/\n")
     while True:
-        var line = fp.readline()
+        line = fp.readline()
         if not line:
             break
-        var m = define_rx.match(line)
+        m = define_rx.match(line)
         if m:
-            var n = m.group(1)
-            var v = m.group(2)
+            n = m.group(1)
+            v = m.group(2)
             try:
                 if n in ("_LARGEFILE_SOURCE",):
                     v = 1

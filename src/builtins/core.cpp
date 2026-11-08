@@ -791,6 +791,8 @@ Value dispatch_core(NythonExecutor& E,
         // through the builtin bridge)
         if (name == "_ny_sys_info") {
             std::string k = args.empty() ? std::string() : E.getStringValue(args[0]);
+            if (k == "pycache_prefix")   // (round 88)
+                return nyrt::pycache_prefix().empty() ? NONE_VALUE : E.makeStringValue(nyrt::pycache_prefix());
             if (k == "flags") {
                 auto& f = nyrt::cli_flags();
                 std::vector<Value> v;

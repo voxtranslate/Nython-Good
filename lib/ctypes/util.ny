@@ -10,7 +10,7 @@
 import os, sys, re, subprocess
 
 def _arch_tag():
-    var m = os.uname().machine if hasattr(os, "uname") else ""
+    m = os.uname().machine if hasattr(os, "uname") else ""
     if m in ("x86_64", "amd64"):
         return "x86-64"
     if m in ("aarch64", "arm64"):
@@ -21,7 +21,7 @@ def _arch_tag():
 
 def _findSoname_ldconfig(name):
     try:
-        var out = subprocess.run(["/sbin/ldconfig", "-p"], capture_output=True, text=True,
+        out = subprocess.run(["/sbin/ldconfig", "-p"], capture_output=True, text=True,
                                  env=dict(os.environ, LC_ALL="C", LANG="C")).stdout
     except (OSError, FileNotFoundError):
         try:
@@ -29,18 +29,18 @@ def _findSoname_ldconfig(name):
                                  env=dict(os.environ, LC_ALL="C", LANG="C")).stdout
         except (OSError, FileNotFoundError):
             return None
-    var tag = _arch_tag()
-    var want = "lib" + name + ".so"
-    var fallback = None
+    tag = _arch_tag()
+    want = "lib" + name + ".so"
+    fallback = None
     for line in out.splitlines():
         line = line.strip()
         if not line.startswith(want):
             continue
-        var soname = line.split(" ", 1)[0]
+        soname = line.split(" ", 1)[0]
         if soname != want and not soname.startswith(want + "."):
             continue
         if "(" in line:
-            var info = line[line.index("(") + 1:line.index(")")]
+            info = line[line.index("(") + 1:line.index(")")]
             if tag and tag != "x86-64" and tag not in info:
                 continue
             if tag == "x86-64" and "x86-64" not in info:
@@ -49,19 +49,19 @@ def _findSoname_ldconfig(name):
     return fallback
 
 def _findLib_dirs(name):
-    var dirs = []
+    dirs = []
     for var_ in ("LD_LIBRARY_PATH",):
-        var v = os.environ.get(var_, "")
+        v = os.environ.get(var_, "")
         if v:
             dirs.extend(v.split(":"))
     dirs.extend(["/lib64", "/usr/lib64", "/lib", "/usr/lib", "/usr/local/lib",
                  "/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu",
                  "/lib/aarch64-linux-gnu", "/usr/lib/aarch64-linux-gnu"])
-    var pat = re.compile("^lib" + re.escape(name) + r"\.so(\.[0-9]+)*$")
-    var best = None
+    pat = re.compile("^lib" + re.escape(name) + r"\.so(\.[0-9]+)*$")
+    best = None
     for d in dirs:
         try:
-            var entries = os.listdir(d)
+            entries = os.listdir(d)
         except OSError:
             continue
         for e in sorted(entries):
@@ -80,11 +80,11 @@ def find_library(name):
     return _findSoname_ldconfig(name) or _findLib_dirs(name)
 
 def _find_darwin(name):
-    var possible = ["lib" + name + ".dylib", name + ".dylib", name + ".framework/" + name]
-    var dirs = ["/usr/local/lib", "/opt/homebrew/lib", "/usr/lib", "/System/Library/Frameworks"]
+    possible = ["lib" + name + ".dylib", name + ".dylib", name + ".framework/" + name]
+    dirs = ["/usr/local/lib", "/opt/homebrew/lib", "/usr/lib", "/System/Library/Frameworks"]
     for n in possible:
         for d in dirs:
-            var p = os.path.join(d, n)
+            p = os.path.join(d, n)
             if os.path.exists(p):
                 return p
     # system libraries live in the dyld shared cache, not on disk
@@ -103,7 +103,7 @@ def _find_windows(name):
     if name in ("c", "m"):
         return find_msvcrt()
     for d in os.environ.get("PATH", "").split(os.pathsep):
-        var fname = os.path.join(d, name)
+        fname = os.path.join(d, name)
         if os.path.isfile(fname):
             return fname
         if fname.lower().endswith(".dll"):

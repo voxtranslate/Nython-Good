@@ -86,16 +86,16 @@ def _posix_splitroot(p):
 
 
 def _nt_splitroot(p):
-    var normp = p.replace("/", "\\")
+    normp = p.replace("/", "\\")
     if normp[:1] == "\\":
         if normp[1:2] == "\\":
             # UNC drives, e.g. \\server\share or \\?\UNC\server\share
             # Device drives, e.g. \\.\device or \\?\device
-            var start = 8 if normp[:8].upper() == "\\\\?\\UNC\\" else 2
-            var index = normp.find("\\", start)
+            start = 8 if normp[:8].upper() == "\\\\?\\UNC\\" else 2
+            index = normp.find("\\", start)
             if index == -1:
                 return [p, "", ""]
-            var index2 = normp.find("\\", index + 1)
+            index2 = normp.find("\\", index + 1)
             if index2 == -1:
                 return [p, "", ""]
             return [p[:index2], p[index2:index2 + 1], p[index2 + 1:]]
@@ -108,10 +108,10 @@ def _nt_splitroot(p):
 
 
 def _posix_join(paths):
-    var path = paths[0]
-    var i = 1
+    path = paths[0]
+    i = 1
     while i < len(paths):
-        var b = paths[i]
+        b = paths[i]
         if b.startswith("/"):
             path = b
         elif not path or path.endswith("/"):
@@ -123,17 +123,17 @@ def _posix_join(paths):
 
 
 def _nt_join(paths):
-    var r = _nt_splitroot(paths[0])
-    var result_drive = r[0]
-    var result_root = r[1]
-    var result_path = r[2]
-    var i = 1
+    r = _nt_splitroot(paths[0])
+    result_drive = r[0]
+    result_root = r[1]
+    result_path = r[2]
+    i = 1
     while i < len(paths):
-        var q = _nt_splitroot(paths[i])
+        q = _nt_splitroot(paths[i])
         i = i + 1
-        var p_drive = q[0]
-        var p_root = q[1]
-        var p_path = q[2]
+        p_drive = q[0]
+        p_root = q[1]
+        p_path = q[2]
         if p_root:
             # Second path is absolute
             if p_drive or not result_drive:
@@ -165,7 +165,7 @@ _PY_TYPE_NAMES = {"map": "dict", "string": "str", "none": "NoneType", "builtin":
 
 
 def _tname(x):
-    var n = x.__class__.__name__ if hasattr(x, "__class__") else type(x).__name__
+    n = x.__class__.__name__ if hasattr(x, "__class__") else type(x).__name__
     return _PY_TYPE_NAMES.get(n, n)
 
 
@@ -173,7 +173,7 @@ def _fspath_str(arg):
     if isinstance(arg, str):
         return arg
     if hasattr(arg, "__fspath__"):
-        var s = arg.__fspath__()
+        s = arg.__fspath__()
         if isinstance(s, str):
             return s
         raise TypeError("argument should be a str or an os.PathLike object where __fspath__ returns a str, not " + repr(_tname(s)))
@@ -194,11 +194,11 @@ class _PathParents:
 
     def __getitem__(self, idx):
         if isinstance(idx, slice):
-            var out = []
+            out = []
             for i in range(*idx.indices(len(self))):
                 out.append(self[i])
             return tuple(out)
-        var n = len(self)
+        n = len(self)
         if idx >= n or idx < -n:
             raise IndexError(idx)
         if idx < 0:
@@ -206,7 +206,7 @@ class _PathParents:
         return self._path._from_parsed_parts(self._drv, self._root, self._tail[:-idx - 1])
 
     def __iter__(self):
-        var i = 0
+        i = 0
         while i < len(self._tail):
             yield self[i]
             i = i + 1
@@ -235,7 +235,7 @@ class PurePath:
     _shown_name = "PureWindowsPath" if _IS_WINDOWS else "PurePosixPath"
 
     def __init__(self, *args):
-        var paths = []
+        paths = []
         for arg in args:
             if isinstance(arg, PurePath):
                 if arg._windows and not self._windows:
@@ -262,42 +262,42 @@ class PurePath:
     def _parse_path(self, path):
         if not path:
             return ["", "", []]
-        var sep = self._sep
+        sep = self._sep
         if self._windows:
             path = path.replace("/", "\\")
-        var r = self._splitroot(path)
-        var drv = r[0]
-        var root = r[1]
-        var rel = r[2]
+        r = self._splitroot(path)
+        drv = r[0]
+        root = r[1]
+        rel = r[2]
         if not root and drv.startswith(sep) and not drv.endswith(sep):
-            var drv_parts = drv.split(sep)
+            drv_parts = drv.split(sep)
             if len(drv_parts) == 4 and drv_parts[2] not in ["?", "."]:
                 # e.g. //server/share
                 root = sep
             elif len(drv_parts) == 6:
                 # e.g. //?/unc/server/share
                 root = sep
-        var parsed = []
+        parsed = []
         for x in rel.split(sep):
             if x and x != ".":
                 parsed.append(x)
         return [drv, root, parsed]
 
     def _load_parts(self):
-        var paths = self._raw_paths
-        var path = ""
+        paths = self._raw_paths
+        path = ""
         if len(paths) == 1:
             path = paths[0]
         elif len(paths) > 1:
             path = _nt_join(paths) if self._windows else _posix_join(paths)
-        var r = self._parse_path(path)
+        r = self._parse_path(path)
         self._drv = r[0]
         self._root = r[1]
         self._tail = r[2]
         self._str = self._format_parsed_parts(r[0], r[1], r[2]) or "."
 
     def _format_parsed_parts(self, drv, root, tail):
-        var sep = self._sep
+        sep = self._sep
         if drv or root:
             return drv + root + sep.join(tail)
         if tail and self._windows and _nt_splitroot(tail[0])[0]:
@@ -305,8 +305,8 @@ class PurePath:
         return sep.join(tail)
 
     def _from_parsed_parts(self, drv, root, tail):
-        var path_str = self._format_parsed_parts(drv, root, tail)
-        var path = self.with_segments(path_str)
+        path_str = self._format_parsed_parts(drv, root, tail)
+        path = self.with_segments(path_str)
         path._str = path_str or "."
         path._drv = drv
         path._root = root
@@ -338,7 +338,7 @@ class PurePath:
         return self._str.encode("utf-8")
 
     def _class_name(self):
-        var n = self.__class__.__name__
+        n = self.__class__.__name__
         if n == "PurePath":
             return self._shown_name
         return n
@@ -350,9 +350,9 @@ class PurePath:
         """Return the path as a 'file' URI."""
         if not self.is_absolute():
             raise ValueError("relative path can't be expressed as a file URI")
-        var drive = self.drive
-        var prefix = "file://"
-        var path = ""
+        drive = self.drive
+        prefix = "file://"
+        path = ""
         if self._windows:
             if len(drive) == 2 and drive[1] == ":":
                 # It's a path on a local drive => 'file:///c:/a/b'
@@ -437,8 +437,8 @@ class PurePath:
 
         This includes the leading period. For example: '.txt'
         """
-        var name = self.name
-        var i = name.rfind(".")
+        name = self.name
+        i = name.rfind(".")
         if 0 < i and i < len(name) - 1:
             return name[i:]
         return ""
@@ -449,11 +449,11 @@ class PurePath:
 
         These include the leading periods. For example: ['.tar', '.gz']
         """
-        var name = self.name
+        name = self.name
         if name.endswith("."):
             return []
         name = name.lstrip(".")
-        var out = []
+        out = []
         for s in name.split(".")[1:]:
             out.append("." + s)
         return out
@@ -461,8 +461,8 @@ class PurePath:
     @property
     def stem(self):
         """The final path component, minus its last suffix."""
-        var name = self.name
-        var i = name.rfind(".")
+        name = self.name
+        i = name.rfind(".")
         if 0 < i and i < len(name) - 1:
             return name[:i]
         return name
@@ -473,7 +473,7 @@ class PurePath:
             raise ValueError(repr(self) + " has an empty name")
         if not name or self._sep in name or (self._windows and "/" in name) or name == ".":
             raise ValueError("Invalid name " + repr(name))
-        var tail = list(self._tail)
+        tail = list(self._tail)
         tail[-1] = name
         return self._from_parsed_parts(self._drv, self._root, tail)
 
@@ -490,10 +490,10 @@ class PurePath:
             raise ValueError("Invalid suffix " + repr(suffix))
         if (suffix and not suffix.startswith(".")) or suffix == ".":
             raise ValueError("Invalid suffix " + repr(suffix))
-        var name = self.name
+        name = self.name
         if not name:
             raise ValueError(repr(self) + " has an empty name")
-        var old_suffix = self.suffix
+        old_suffix = self.suffix
         if not old_suffix:
             name = name + suffix
         else:
@@ -512,9 +512,9 @@ class PurePath:
             other = self.with_segments(other, *_deprecated)
         elif not isinstance(other, PurePath):
             other = self.with_segments(other)
-        var candidates = [other] + list(other.parents)
-        var step = 0
-        var found = None
+        candidates = [other] + list(other.parents)
+        step = 0
+        found = None
         for path in candidates:
             if self.is_relative_to(path):
                 found = path
@@ -526,7 +526,7 @@ class PurePath:
             step = step + 1
         if found is None:
             raise ValueError(repr(str(self)) + " and " + repr(str(other)) + " have different anchors")
-        var parts = [".."] * step + self._tail[len(found._tail):]
+        parts = [".."] * step + self._tail[len(found._tail):]
         return self.with_segments(*parts)
 
     def is_relative_to(self, other, *_deprecated):
@@ -595,7 +595,7 @@ class PurePath:
         if self._drv.startswith("\\\\"):
             # UNC paths are never reserved.
             return False
-        var name = self._tail[-1].split(".")[0].split(":")[0].rstrip(" ")
+        name = self._tail[-1].split(".")[0].split(":")[0].rstrip(" ")
         return name.upper() in _WIN_RESERVED
 
     def match(self, path_pattern, case_sensitive=None):
@@ -606,17 +606,17 @@ class PurePath:
             path_pattern = str(path_pattern)
         if case_sensitive is None:
             case_sensitive = not self._windows
-        var pat = self.with_segments(path_pattern)
-        var pat_parts = list(pat.parts)
+        pat = self.with_segments(path_pattern)
+        pat_parts = list(pat.parts)
         if not pat_parts:
             raise ValueError("empty pattern")
-        var parts = list(self.parts)
+        parts = list(self.parts)
         if not case_sensitive:
-            var lp = []
+            lp = []
             for p in parts:
                 lp.append(p.lower())
             parts = lp
-            var lq = []
+            lq = []
             for q in pat_parts:
                 lq.append(q.lower())
             pat_parts = lq
@@ -629,7 +629,7 @@ class PurePath:
             parts = parts[1:]
         elif len(pat_parts) > len(parts):
             return False
-        var i = 1
+        i = 1
         while i <= len(pat_parts):
             if not _fnmatch_mod.fnmatchcase(parts[-i], pat_parts[-i]):
                 return False
@@ -661,13 +661,13 @@ _SAFE_URI = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-~/
 
 
 def _quote_path(path):
-    var out = []
+    out = []
     for b in path.encode("utf-8"):
-        var ch = chr(b)
+        ch = chr(b)
         if b < 128 and ch in _SAFE_URI:
             out.append(ch)
         else:
-            var h = hex(b)[2:].upper()
+            h = hex(b)[2:].upper()
             if len(h) < 2:
                 h = "0" + h
             out.append("%" + h)
@@ -717,7 +717,7 @@ class _PathStatResult:
         return hash(self._tuple())
 
     def __repr__(self):
-        var t = self._tuple()
+        t = self._tuple()
         return ("os.stat_result(st_mode=" + str(t[0]) + ", st_ino=" + str(t[1]) + ", st_dev=" + str(t[2]) +
                 ", st_nlink=" + str(t[3]) + ", st_uid=" + str(t[4]) + ", st_gid=" + str(t[5]) +
                 ", st_size=" + str(t[6]) + ", st_atime=" + str(t[7]) + ", st_mtime=" + str(t[8]) +
@@ -729,12 +729,12 @@ def _S_IFMT(mode):
 
 
 def _oserror(cls, eno, strerror, filename=None, filename2=None):
-    var text = "[Errno " + str(eno) + "] " + strerror
+    text = "[Errno " + str(eno) + "] " + strerror
     if filename is not None:
         text = text + ": " + repr(filename)
     if filename2 is not None:
         text = text + " -> " + repr(filename2)
-    var e = cls(text)
+    e = cls(text)
     e.errno = eno
     e.strerror = strerror
     e.filename = filename
@@ -761,15 +761,15 @@ class _ConcretePath(PurePath):
         PurePath.__init__(self, *args)
 
     def _make_child_relpath(self, name):
-        var path_str = self._str
-        var tail = self._tail
+        path_str = self._str
+        tail = self._tail
         if tail:
             path_str = path_str + self._sep + name
         elif path_str != ".":
             path_str = path_str + name
         else:
             path_str = name
-        var path = self.with_segments(path_str)
+        path = self.with_segments(path_str)
         path._str = path_str
         path._drv = self._drv
         path._root = self._root
@@ -878,16 +878,16 @@ class _ConcretePath(PurePath):
             return False
         if self._windows:
             return self.is_absolute() and len(self._tail) == 0
-        var p = os_path_realpath(self._str)
+        p = os_path_realpath(self._str)
         if p == "/":
             return True
         try:
-            var st = os_lstat(self._str)
+            st = os_lstat(self._str)
             if os_islink(self._str):
                 return False
-            var parent = os_lstat(os_path_join(self._str, ".."))
-            var dev1 = st.get("dev", 0)
-            var dev2 = parent.get("dev", 0)
+            parent = os_lstat(os_path_join(self._str, ".."))
+            dev1 = st.get("dev", 0)
+            dev2 = parent.get("dev", 0)
             if dev1 != dev2:
                 return True
             return st["ino"] == parent["ino"]
@@ -898,8 +898,8 @@ class _ConcretePath(PurePath):
         """Return whether other_path is the same or not as this file
         (as returned by os.path.samefile()).
         """
-        var st = self.stat()
-        var other_st = None
+        st = self.stat()
+        other_st = None
         if isinstance(other_path, _ConcretePath):
             other_st = other_path.stat()
         else:
@@ -909,7 +909,7 @@ class _ConcretePath(PurePath):
         return os_path_realpath(self._str).lower() == os_path_realpath(_fspath_str(other_path)).lower()
 
     def _listdir(self):
-        var p = self._str
+        p = self._str
         if not os_isdir(p):
             if not _lexists(p):
                 raise _oserror(FileNotFoundError, 2, "No such file or directory", p)
@@ -922,18 +922,18 @@ class _ConcretePath(PurePath):
         The children are yielded in arbitrary order, and the
         special entries '.' and '..' are not included.
         """
-        var names = self._listdir()
+        names = self._listdir()
         for name in names:
             yield self._make_child_relpath(name)
 
     def _glob_parts(self, pattern):
-        var pat = self.with_segments(pattern)
+        pat = self.with_segments(pattern)
         if pat._drv or pat._root:
             raise NotImplementedError("Non-relative patterns are unsupported")
-        var parts = list(pat._tail)
+        parts = list(pat._tail)
         if not parts:
             raise ValueError("Unacceptable pattern: " + repr(pattern))
-        var raw = _fspath_str(pattern)
+        raw = _fspath_str(pattern)
         if raw.endswith("/") or (self._windows and raw.endswith("\\")):
             parts.append("")
         return parts
@@ -942,28 +942,28 @@ class _ConcretePath(PurePath):
         if i >= len(parts):
             out.append(path)
             return
-        var part = parts[i]
+        part = parts[i]
         if part == "":
             if path.is_dir():
                 out.append(path)
             return
         if part == "**":
             # this directory and every directory below it
-            var seen = []
-            var stack = [path]
-            var dirs = []
+            seen = []
+            stack = [path]
+            dirs = []
             while stack:
-                var d = stack.pop(0)
+                d = stack.pop(0)
                 dirs.append(d)
                 try:
-                    var names = d._listdir()
+                    names = d._listdir()
                 except OSError:
                     names = []
                 for nm in names:
-                    var child = d._make_child_relpath(nm)
+                    child = d._make_child_relpath(nm)
                     if os_isdir(child._str):
                         stack.append(child)
-            var nxt = i + 1
+            nxt = i + 1
             while nxt < len(parts) and parts[nxt] == "**":
                 nxt = nxt + 1
             if nxt >= len(parts):
@@ -976,25 +976,25 @@ class _ConcretePath(PurePath):
         if part == "..":
             self._glob_select(path._make_child_relpath(".."), parts, i + 1, case_sensitive, out)
             return
-        var last = i == len(parts) - 1
+        last = i == len(parts) - 1
         if not _fnmatch_has_magic(part):
-            var child2 = path._make_child_relpath(part)
+            child2 = path._make_child_relpath(part)
             if last:
                 if _lexists(child2._str):
                     out.append(child2)
             elif os_isdir(child2._str):
                 self._glob_select(child2, parts, i + 1, case_sensitive, out)
             return
-        var names2 = []
+        names2 = []
         try:
             names2 = path._listdir()
         except OSError:
             return
-        var pat = part if case_sensitive else part.lower()
+        pat = part if case_sensitive else part.lower()
         for name in names2:
-            var cand = name if case_sensitive else name.lower()
+            cand = name if case_sensitive else name.lower()
             if _fnmatch_mod.fnmatchcase(cand, pat):
-                var child3 = path._make_child_relpath(name)
+                child3 = path._make_child_relpath(name)
                 if last:
                     out.append(child3)
                 elif os_isdir(child3._str):
@@ -1005,10 +1005,10 @@ class _ConcretePath(PurePath):
         kind, including directories) matching the given relative pattern.
         """
         _ny_sys_audit("pathlib.Path.glob", self, pattern)   # round 86: CPython's events
-        var parts = self._glob_parts(pattern)
+        parts = self._glob_parts(pattern)
         if case_sensitive is None:
             case_sensitive = not self._windows
-        var out = []
+        out = []
         self._glob_select(self, parts, 0, case_sensitive, out)
         for p in out:
             yield p
@@ -1019,10 +1019,10 @@ class _ConcretePath(PurePath):
         this subtree.
         """
         _ny_sys_audit("pathlib.Path.rglob", self, pattern)
-        var parts = self._glob_parts(pattern)
+        parts = self._glob_parts(pattern)
         if case_sensitive is None:
             case_sensitive = not self._windows
-        var out = []
+        out = []
         self._glob_select(self, ["**"] + parts, 0, case_sensitive, out)
         for p in out:
             yield p
@@ -1030,24 +1030,24 @@ class _ConcretePath(PurePath):
     def walk(self, top_down=True, on_error=None, follow_symlinks=False):
         """Walk the directory tree from this directory, similar to os.walk()."""
         _ny_sys_audit("pathlib.Path.walk", self, on_error, follow_symlinks)
-        var paths = [self]
+        paths = [self]
         while paths:
-            var path = paths.pop()
+            path = paths.pop()
             if isinstance(path, tuple):
                 yield path
                 continue
-            var names = None
+            names = None
             try:
                 names = path._listdir()
             except OSError as error:
                 if on_error is not None:
                     on_error(error)
                 continue
-            var dirnames = []
-            var filenames = []
+            dirnames = []
+            filenames = []
             for name in names:
-                var full = os_path_join(path._str, name)
-                var is_dir = os_isdir(full) and (follow_symlinks or not os_islink(full))
+                full = os_path_join(path._str, name)
+                is_dir = os_isdir(full) and (follow_symlinks or not os_islink(full))
                 if is_dir:
                     dirnames.append(name)
                 else:
@@ -1056,7 +1056,7 @@ class _ConcretePath(PurePath):
                 yield (path, dirnames, filenames)
             else:
                 paths.append((path, dirnames, filenames))
-            var k = len(dirnames) - 1
+            k = len(dirnames) - 1
             while k >= 0:
                 paths.append(path._make_child_relpath(dirnames[k]))
                 k = k - 1
@@ -1069,7 +1069,7 @@ class _ConcretePath(PurePath):
         """
         if self.is_absolute():
             return self
-        var cwd = os_getcwd()
+        cwd = os_getcwd()
         if self._windows and self._drv:
             # A drive-relative path (C:foo) resolves against that drive's cwd;
             # Nython knows only the current drive's.
@@ -1081,10 +1081,10 @@ class _ConcretePath(PurePath):
         Make the path absolute, resolving all symlinks on the way and also
         normalizing it.
         """
-        var p = self._str
+        p = self._str
         if strict and not os_exists(p):
             os_stat(p)
-        var s = os_path_realpath(p)
+        s = os_path_realpath(p)
         return self.with_segments(s)
 
     def owner(self):
@@ -1118,7 +1118,7 @@ class _ConcretePath(PurePath):
         """
         Open the file in bytes mode, read it, and close the file.
         """
-        var f = self.open("rb")
+        f = self.open("rb")
         try:
             return f.read()
         finally:
@@ -1128,7 +1128,7 @@ class _ConcretePath(PurePath):
         """
         Open the file in text mode, read it, and close the file.
         """
-        var f = self.open("r", -1, encoding, errors)
+        f = self.open("r", -1, encoding, errors)
         try:
             return f.read()
         finally:
@@ -1140,7 +1140,7 @@ class _ConcretePath(PurePath):
         """
         if not (isinstance(data, bytes) or isinstance(data, bytearray)):
             data = memoryview(data)          # any buffer (round 84), CPython's message otherwise
-        var f = self.open("wb")
+        f = self.open("wb")
         try:
             f.write(data)
         finally:
@@ -1153,7 +1153,7 @@ class _ConcretePath(PurePath):
         """
         if not isinstance(data, str):
             raise TypeError("data must be str, not " + _tname(data))
-        var f = self.open("w", -1, encoding, errors, newline)
+        f = self.open("w", -1, encoding, errors, newline)
         try:
             f.write(data)
         finally:
@@ -1164,11 +1164,11 @@ class _ConcretePath(PurePath):
         """
         Create this file with the given access mode, if it doesn't exist.
         """
-        var p = self._str
+        p = self._str
         if exist_ok and _lexists(p):
             os_utime(p)
             return
-        var f = _builtin_open(p, "ab" if exist_ok else "xb")
+        f = _builtin_open(p, "ab" if exist_ok else "xb")
         f.close()
         if mode != 0o666:
             os_chmod(p, mode & 0o755)
@@ -1177,7 +1177,7 @@ class _ConcretePath(PurePath):
         """
         Create a new directory at this given path.
         """
-        var p = self._str
+        p = self._str
         if _mkdir_one(p):
             if mode != 0o777:
                 os_chmod(p, mode & ~0o022 & 0o7777)
@@ -1186,7 +1186,7 @@ class _ConcretePath(PurePath):
             if not exist_ok or not os_isdir(p):
                 raise _oserror(FileExistsError, 17, "File exists", p)
             return
-        var parent = self.parent
+        parent = self.parent
         if not os_isdir(parent._str):
             if not parents or parent == self:
                 if _lexists(parent._str):
@@ -1215,7 +1215,7 @@ class _ConcretePath(PurePath):
         Remove this file or link.
         If the path is a directory, use rmdir() instead.
         """
-        var p = self._str
+        p = self._str
         if not _lexists(p):
             if missing_ok:
                 return
@@ -1237,7 +1237,7 @@ class _ConcretePath(PurePath):
             return _oserror(NotADirectoryError, 20, "Not a directory", src, dst)
         if os_isdir(src) and os_isdir(dst):
             return _oserror(OSError, 39, "Directory not empty", src, dst)
-        var parent = os_path_split(dst)[0]
+        parent = os_path_split(dst)[0]
         if parent and not os_isdir(parent):
             return _oserror(FileNotFoundError, 2, "No such file or directory", src, dst)
         if self._windows and _lexists(dst):
@@ -1254,7 +1254,7 @@ class _ConcretePath(PurePath):
 
         Returns the new Path instance pointing to the target path.
         """
-        var dst = _fspath_str(target)
+        dst = _fspath_str(target)
         if not os_rename(self._str, dst):
             raise self._rename_error(self._str, dst)
         return self.with_segments(target)
@@ -1265,7 +1265,7 @@ class _ConcretePath(PurePath):
 
         Returns the new Path instance pointing to the target path.
         """
-        var dst = _fspath_str(target)
+        dst = _fspath_str(target)
         if self._windows and os_isfile(dst) and _lexists(self._str):
             os_unlink(dst)
         if not os_rename(self._str, dst):
@@ -1290,10 +1290,10 @@ class _ConcretePath(PurePath):
         (as returned by os.path.expanduser)
         """
         if not (self._drv or self._root) and self._tail and self._tail[0][:1] == "~":
-            var homedir = os_path_expanduser(self._tail[0])
+            homedir = os_path_expanduser(self._tail[0])
             if homedir[:1] == "~":
                 raise RuntimeError("Could not determine home directory.")
-            var r = self._parse_path(homedir)
+            r = self._parse_path(homedir)
             return self._from_parsed_parts(r[0], r[1], r[2] + self._tail[1:])
         return self
 

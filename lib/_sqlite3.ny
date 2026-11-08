@@ -372,7 +372,7 @@ def enable_callback_tracebacks(enable, /):
 # _deprecated_version, which sqlite3.version warns about)
 def enable_shared_cache(do_enable):
     # (sqlite3.enable_shared_cache, 3.11's dbapi2 wrapper, is what warns)
-    var rc = _sql_shared_cache(bool(do_enable))
+    rc = _sql_shared_cache(bool(do_enable))
     if rc != 0:
         raise OperationalError("Changing the shared_cache flag failed")
 

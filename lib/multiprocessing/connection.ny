@@ -89,8 +89,8 @@ class _PipeConnection(object):
     def send_bytes(self, buf, offset=0, size=None):
         self._check_closed()
         self._check_writable()
-        var m = bytes(buf)
-        var n = len(m)
+        m = bytes(buf)
+        n = len(m)
         if offset < 0:
             raise ValueError("offset is negative")
         if n < offset:
@@ -116,14 +116,14 @@ class _PipeConnection(object):
     def recv_bytes(self, maxlength=None):
         if maxlength is not None and maxlength < 0:
             raise ValueError("negative maxlength")
-        var m = self._recv()
-        var data = m[1:]
+        m = self._recv()
+        data = m[1:]
         if maxlength is not None and len(data) > maxlength:
             raise OSError("bad message length")
         return data
 
     def recv_bytes_into(self, buf, offset=0):
-        var data = self.recv_bytes()
+        data = self.recv_bytes()
         if offset < 0 or offset > len(buf):
             raise ValueError("offset out of bounds")
         if offset + len(data) > len(buf):
@@ -132,7 +132,7 @@ class _PipeConnection(object):
         return len(data)
 
     def recv(self):
-        var m = self._recv()
+        m = self._recv()
         if m[:1] == b"P":
             return pickle.loads(m[1:])
         return pickle.loads(m[1:])
@@ -165,7 +165,7 @@ _received = []
 
 
 def _rebuild_pipe(rbox, wbox, readable, writable):
-    var c = _PipeConnection(rbox, wbox, readable, writable)
+    c = _PipeConnection(rbox, wbox, readable, writable)
     _received.append(c)
     return c
 
@@ -184,9 +184,9 @@ _atexit_mod.register(_close_received)
 
 def Pipe(duplex=True):
     """Returns pair of connection objects at either end of a pipe"""
-    var a = _mg._create("Queue", 0)
+    a = _mg._create("Queue", 0)
     if duplex:
-        var b = _mg._create("Queue", 0)
+        b = _mg._create("Queue", 0)
         return _PipeConnection(a, b), _PipeConnection(b, a)
     return _PipeConnection(a, None, True, False), _PipeConnection(None, a, False, True)
 
@@ -213,7 +213,7 @@ class _SocketConnection(object):
             self._sock.close()
 
     def send_bytes(self, buf, offset=0, size=None):
-        var m = bytes(buf)
+        m = bytes(buf)
         if size is None:
             size = len(m) - offset
         _mg._send_msg(self._sock, m[offset:offset + size])
@@ -222,7 +222,7 @@ class _SocketConnection(object):
         _mg._send_msg(self._sock, pickle.dumps(obj, 5))
 
     def recv_bytes(self, maxlength=None):
-        var data = _mg._recv_msg(self._sock)
+        data = _mg._recv_msg(self._sock)
         if maxlength is not None and len(data) > maxlength:
             raise OSError("bad message length")
         return data
@@ -241,9 +241,9 @@ class _SocketConnection(object):
 
 
 def _deliver_challenge(c, authkey):
-    var msg = os.urandom(32)
+    msg = os.urandom(32)
     c.send_bytes(_mg._CHALLENGE + msg)
-    var response = c.recv_bytes(256)
+    response = c.recv_bytes(256)
     if response == _mg._digest(authkey, msg):
         c.send_bytes(_mg._WELCOME)
     else:
@@ -252,11 +252,11 @@ def _deliver_challenge(c, authkey):
 
 
 def _answer_challenge(c, authkey):
-    var message = c.recv_bytes(256)
+    message = c.recv_bytes(256)
     if not message.startswith(_mg._CHALLENGE):
         raise AuthenticationError('Protocol error, expected challenge: ' + repr(message))
     c.send_bytes(_mg._digest(authkey, message[len(_mg._CHALLENGE):]))
-    var response = c.recv_bytes(256)
+    response = c.recv_bytes(256)
     if response != _mg._WELCOME:
         raise AuthenticationError('digest sent was rejected')
 
@@ -264,7 +264,7 @@ def _answer_challenge(c, authkey):
 class Listener(object):
 
     def __init__(self, address=None, family=None, backlog=1, authkey=None):
-        var s = None
+        s = None
         if family is None:
             family = "AF_UNIX" if isinstance(address, str) or (address is None and _mg._UNIX) else "AF_INET"
         if family == "AF_UNIX":
@@ -289,9 +289,9 @@ class Listener(object):
     def accept(self):
         if self._sock is None:
             raise OSError('listener is closed')
-        var pair = self._sock.accept()
+        pair = self._sock.accept()
         self._last_accepted = pair[1]
-        var c = _SocketConnection(pair[0])
+        c = _SocketConnection(pair[0])
         if self._authkey is not None:
             _deliver_challenge(c, self._authkey)
             _answer_challenge(c, self._authkey)
@@ -323,8 +323,8 @@ class Listener(object):
 
 
 def Client(address, family=None, authkey=None):
-    var s = _mg._connect(address)
-    var c = _SocketConnection(s)
+    s = _mg._connect(address)
+    c = _SocketConnection(s)
     if authkey is not None:
         _answer_challenge(c, authkey)
         _deliver_challenge(c, authkey)
@@ -333,9 +333,9 @@ def Client(address, family=None, authkey=None):
 
 def wait(object_list, timeout=None):
     """Wait till an object in object_list is ready/readable."""
-    var deadline = None if timeout is None else time.monotonic() + timeout
+    deadline = None if timeout is None else time.monotonic() + timeout
     while True:
-        var ready = []
+        ready = []
         for o in object_list:
             if hasattr(o, "poll"):
                 if o.poll(0):

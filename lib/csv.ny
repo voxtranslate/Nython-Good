@@ -60,7 +60,7 @@ class Error(Exception):
 
 
 def _tn(x):
-    var n = type(x).__name__
+    n = type(x).__name__
     if n == "string":
         return "str"
     if n == "map":
@@ -76,9 +76,9 @@ _field_limit = [131072]
 def field_size_limit(*args):
     if len(args) > 1:
         raise TypeError("field_size_limit expected at most 1 argument, got " + str(len(args)))
-    var old = _field_limit[0]
+    old = _field_limit[0]
     if len(args) == 1:
-        var new_limit = args[0]
+        new_limit = args[0]
         if not isinstance(new_limit, int) or isinstance(new_limit, bool):
             raise TypeError("limit must be an integer")
         _field_limit[0] = new_limit
@@ -139,7 +139,7 @@ def _make_dialect(dialect, kw):
             raise TypeError("'" + k + "' is an invalid keyword argument for Dialect()")
     if dialect is not None and isinstance(dialect, _CsvDialect) and len(kw) == 0:
         return dialect
-    var v = {}
+    v = {}
     for name in _PARAMS:
         if name in kw:
             v[name] = kw[name]
@@ -147,19 +147,19 @@ def _make_dialect(dialect, kw):
             v[name] = getattr(dialect, name)
         else:
             v[name] = _UNSET
-    var delimiter = _char_param("delimiter", v["delimiter"], ",", False)
-    var doublequote = True if id(v["doublequote"]) == id(_UNSET) else bool(v["doublequote"])
-    var escapechar = _char_param("escapechar", v["escapechar"], None, True)
-    var lt = v["lineterminator"]
+    delimiter = _char_param("delimiter", v["delimiter"], ",", False)
+    doublequote = True if id(v["doublequote"]) == id(_UNSET) else bool(v["doublequote"])
+    escapechar = _char_param("escapechar", v["escapechar"], None, True)
+    lt = v["lineterminator"]
     if id(lt) == id(_UNSET):
         lt = "\r\n"
     elif lt is None:
         raise TypeError("lineterminator must be set")
     elif not isinstance(lt, str):
         raise TypeError("\"lineterminator\" must be a string")
-    var quotechar = _char_param("quotechar", v["quotechar"], "\"", True)
-    var quoting = v["quoting"]
-    var quoting_given = id(quoting) != id(_UNSET)
+    quotechar = _char_param("quotechar", v["quotechar"], "\"", True)
+    quoting = v["quoting"]
+    quoting_given = id(quoting) != id(_UNSET)
     if not quoting_given:
         quoting = QUOTE_MINIMAL
     elif not isinstance(quoting, int) or isinstance(quoting, bool):
@@ -170,8 +170,8 @@ def _make_dialect(dialect, kw):
         quoting = QUOTE_NONE
     if quoting != QUOTE_NONE and quotechar is None:
         raise TypeError("quotechar must be set if quoting enabled")
-    var sis = False if id(v["skipinitialspace"]) == id(_UNSET) else bool(v["skipinitialspace"])
-    var strict = False if id(v["strict"]) == id(_UNSET) else bool(v["strict"])
+    sis = False if id(v["skipinitialspace"]) == id(_UNSET) else bool(v["skipinitialspace"])
+    strict = False if id(v["strict"]) == id(_UNSET) else bool(v["strict"])
     return _CsvDialect(delimiter, doublequote, escapechar, lt, quotechar, quoting, sis, strict)
 
 
@@ -285,7 +285,7 @@ class _CsvReader:
         return self
 
     def _save_field(self):
-        var s = "".join(self._field)
+        s = "".join(self._field)
         self._field = []
         self._field_len = 0
         if self._numeric:
@@ -301,8 +301,8 @@ class _CsvReader:
         self._field_len = self._field_len + 1
 
     def _process(self, c):
-        var d = self.dialect
-        var st = self._state
+        d = self.dialect
+        st = self._state
         if st == _START_RECORD:
             if c is None:
                 return
@@ -405,12 +405,12 @@ class _CsvReader:
         # the fields of a whole record on one line with no quote or escape
         # character and no line break inside: the state machine's result
         # without running it; None when the line needs the state machine
-        var d = self.dialect
+        d = self.dialect
         if (d.quotechar is not None and d.quoting != QUOTE_NONE and d.quotechar in line) or (d.escapechar is not None and d.escapechar in line):
             return None
         if d.skipinitialspace and d.delimiter == " ":
             return None
-        var body = line
+        body = line
         if body.endswith("\r\n"):
             body = body[:-2]
         elif body.endswith("\n") or body.endswith("\r"):
@@ -419,10 +419,10 @@ class _CsvReader:
             return None
         if body == "":
             return []
-        var parts = body.split(d.delimiter)
-        var limit = _field_limit[0]
+        parts = body.split(d.delimiter)
+        limit = _field_limit[0]
         for k in range(len(parts)):
-            var p = parts[k]
+            p = parts[k]
             if d.skipinitialspace:
                 p = p.lstrip(" ")
                 parts[k] = p
@@ -439,7 +439,7 @@ class _CsvReader:
         self._state = _START_RECORD
         self._numeric = False
         while True:
-            var line = None
+            line = None
             try:
                 line = next(self._it)
             except StopIteration:
@@ -454,7 +454,7 @@ class _CsvReader:
                             " (the file should be opened in text mode)")
             self.line_num = self.line_num + 1
             if self._state == _START_RECORD:
-                var fast = self._fast_line(line)
+                fast = self._fast_line(line)
                 if fast is not None:
                     return fast
             for c in line:
@@ -462,7 +462,7 @@ class _CsvReader:
             self._process(None)
             if self._state == _START_RECORD:
                 break
-        var fields = self._fields
+        fields = self._fields
         self._fields = []
         return fields
 
@@ -494,9 +494,9 @@ class _CsvWriter:
     def __init__(self, f, dialect):
         self.dialect = dialect
         self._write = f.write
-        var d = dialect
+        d = dialect
         # the characters that make a field need quoting (or escaping)
-        var special = d.delimiter + "\n\r" + d.lineterminator
+        special = d.delimiter + "\n\r" + d.lineterminator
         if d.quotechar is not None:
             special = special + d.quotechar
         if d.escapechar is not None:
@@ -506,9 +506,9 @@ class _CsvWriter:
     def _field_text(self, field, quoted):
         # one field as written: quoted when the quoting mode says so or
         # when it holds a special character; quotes doubled or escaped
-        var d = self.dialect
-        var s = field
-        var special = False
+        d = self.dialect
+        s = field
+        special = False
         for c in self._special:
             if c in s:
                 special = True
@@ -517,10 +517,10 @@ class _CsvWriter:
             if quoted:
                 return d.quotechar + s + d.quotechar
             return s
-        var out = []
+        out = []
         for c in s:
             if c in self._special:
-                var want_escape = False
+                want_escape = False
                 if d.quoting == QUOTE_NONE:
                     want_escape = True
                 else:
@@ -543,17 +543,17 @@ class _CsvWriter:
         return "".join(out)
 
     def writerow(self, row):
-        var d = self.dialect
+        d = self.dialect
         try:
             iter(row)
         except TypeError:
             raise Error("iterable expected, not " + _tn(row))
         if isinstance(row, (int, float)) or row is None:
             raise Error("iterable expected, not " + _tn(row))
-        var parts = []
-        var reclen = 0
+        parts = []
+        reclen = 0
         for field in row:
-            var quoted = False
+            quoted = False
             if d.quoting == QUOTE_NONNUMERIC:
                 quoted = not _is_number(field)
             elif d.quoting == QUOTE_ALL:
@@ -562,7 +562,7 @@ class _CsvWriter:
                 quoted = isinstance(field, str)
             elif d.quoting == QUOTE_NOTNULL:
                 quoted = field is not None
-            var text = ""
+            text = ""
             if field is None:
                 text = ""
             elif isinstance(field, str):
@@ -576,7 +576,7 @@ class _CsvWriter:
                 if d.quoting == QUOTE_NONE or (field is None and (d.quoting == QUOTE_STRINGS or d.quoting == QUOTE_NOTNULL)):
                     raise Error("empty field must be quoted if delimiter is a space and skipinitialspace is true")
                 quoted = True
-            var piece = self._field_text(text, quoted)
+            piece = self._field_text(text, quoted)
             parts.append(piece)
             reclen = reclen + len(piece)
         if len(parts) == 1 and reclen == 0:
@@ -591,7 +591,7 @@ class _CsvWriter:
 
 
 def writer(csvfile, dialect=None, **fmtparams):
-    var d = _make_dialect(dialect, fmtparams)
+    d = _make_dialect(dialect, fmtparams)
     if not hasattr(csvfile, "write"):
         raise TypeError("argument 1 must have a \"write\" method")
     return _CsvWriter(csvfile, d)
@@ -629,14 +629,14 @@ class DictReader:
     def __next__(self):
         if self.line_num == 0:
             self.fieldnames
-        var row = next(self.reader)
+        row = next(self.reader)
         self.line_num = self.reader.line_num
         while row == []:
             row = next(self.reader)
-        var names = self.fieldnames
-        var d = dict(zip(names, row))
-        var lf = len(names)
-        var lr = len(row)
+        names = self.fieldnames
+        d = dict(zip(names, row))
+        lf = len(names)
+        lr = len(row)
         if lf < lr:
             d[self.restkey] = row[lf:]
         elif lf > lr:
@@ -658,12 +658,12 @@ class DictWriter:
         self.writer = writer(f, dialect, *args, **kwds)
 
     def writeheader(self):
-        var header = dict(zip(self.fieldnames, self.fieldnames))
+        header = dict(zip(self.fieldnames, self.fieldnames))
         return self.writerow(header)
 
     def _dict_to_list(self, rowdict):
         if self.extrasaction == "raise":
-            var wrong = []
+            wrong = []
             for k in rowdict.keys():
                 if k not in self.fieldnames:
                     wrong.append(k)
@@ -691,7 +691,7 @@ def _sniff_delim_char(c):
 def _close_quote(data, q, start, after):
     # the first k >= start with data[k] == q and after(k + 1) true (the
     # lazy .*?(?P=quote) of Python's patterns), or -1
-    var k = data.find(q, start)
+    k = data.find(q, start)
     while k >= 0:
         if after(k + 1):
             return k
@@ -703,24 +703,24 @@ def _sniff_matches(data, which):
     # Sniffer's four regular expressions, findall()ed by hand: a list of
     # (quote, delim, space) for each match (delim/space None when the
     # pattern has no such group)
-    var out = []
-    var n = len(data)
-    var i = 0
+    out = []
+    n = len(data)
+    i = 0
     while i < n:
-        var m = None
-        var mend = -1
+        m = None
+        mend = -1
         if which == 0 or which == 2:
             # (?P<delim>[^\w\n"'])(?P<space> ?)(?P<quote>["']).*?(?P=quote)<end>
-            var dch = data[i]
+            dch = data[i]
             if _sniff_delim_char(dch):
-                var sp = ""
-                var qpos = i + 1
+                sp = ""
+                qpos = i + 1
                 if qpos < n and data[qpos] == " ":
                     sp = " "
                     qpos = qpos + 1
                 if qpos < n and (data[qpos] == "\"" or data[qpos] == "'"):
-                    var q = data[qpos]
-                    var k = -1
+                    q = data[qpos]
+                    k = -1
                     if which == 0:
                         k = _close_quote(data, q, qpos + 1, lambda p: p < n and data[p] == dch)
                         if k >= 0:
@@ -733,21 +733,21 @@ def _sniff_matches(data, which):
                         m = (q, dch, sp)
         else:
             # (?:^|\n)(?P<quote>["']).*?(?P=quote)<end>
-            var qp = -1
+            qp = -1
             if (i == 0 or data[i - 1] == "\n") and (data[i] == "\"" or data[i] == "'"):
                 qp = i
             elif data[i] == "\n" and i + 1 < n and (data[i + 1] == "\"" or data[i + 1] == "'"):
                 qp = i + 1
             if qp >= 0:
-                var q2 = data[qp]
+                q2 = data[qp]
                 if which == 1:
-                    var k2 = _close_quote(data, q2, qp + 1, lambda p: p < n and _sniff_delim_char(data[p]))
+                    k2 = _close_quote(data, q2, qp + 1, lambda p: p < n and _sniff_delim_char(data[p]))
                     if k2 >= 0:
-                        var sp2 = " " if k2 + 2 < n and data[k2 + 2] == " " else ""
+                        sp2 = " " if k2 + 2 < n and data[k2 + 2] == " " else ""
                         m = (q2, data[k2 + 1], sp2)
                         mend = k2 + 2 + len(sp2)
                 else:
-                    var k3 = _close_quote(data, q2, qp + 1, lambda p: p >= n or data[p] == "\n")
+                    k3 = _close_quote(data, q2, qp + 1, lambda p: p >= n or data[p] == "\n")
                     if k3 >= 0:
                         m = (q2, None, None)
                         mend = k3 + 1
@@ -764,13 +764,13 @@ def _has_doublequote(data, delim, quotechar):
     # one line) that is quoted, possibly after and before non-word
     # characters, and has a quote inside
     for line in data.split("\n"):
-        var fields = line.split(delim) if delim else [line]
+        fields = line.split(delim) if delim else [line]
         for f in fields:
-            var a = f.find(quotechar)
-            var b = f.rfind(quotechar)
+            a = f.find(quotechar)
+            b = f.rfind(quotechar)
             if a < 0 or f.count(quotechar) < 3:
                 continue
-            var ok = True
+            ok = True
             for c in f[:a] + f[b + 1:]:
                 if _is_wordch(c):
                     ok = False
@@ -785,13 +785,13 @@ class Sniffer:
         self.preferred = [",", "\t", ";", " ", ":"]
 
     def sniff(self, sample, delimiters=None):
-        var g = self._guess_quote_and_delimiter(sample, delimiters)
-        var quotechar = g[0]
-        var doublequote = g[1]
-        var delimiter = g[2]
-        var skipinitialspace = g[3]
+        g = self._guess_quote_and_delimiter(sample, delimiters)
+        quotechar = g[0]
+        doublequote = g[1]
+        delimiter = g[2]
+        skipinitialspace = g[3]
         if not delimiter:
-            var g2 = self._guess_delimiter(sample, delimiters)
+            g2 = self._guess_delimiter(sample, delimiters)
             delimiter = g2[0]
             skipinitialspace = g2[1]
         if not delimiter:
@@ -809,18 +809,18 @@ class Sniffer:
         return dialect
 
     def _guess_quote_and_delimiter(self, data, delimiters):
-        var matches = []
+        matches = []
         for which in range(4):
             matches = _sniff_matches(data, which)
             if matches:
                 break
         if not matches:
             return ("", False, None, 0)
-        var quotes = {}
-        var delims = {}
-        var spaces = 0
+        quotes = {}
+        delims = {}
+        spaces = 0
         for m in matches:
-            var key = m[0]
+            key = m[0]
             if key:
                 quotes[key] = quotes.get(key, 0) + 1
             if m[1] is None:
@@ -830,9 +830,9 @@ class Sniffer:
                 delims[key] = delims.get(key, 0) + 1
             if m[2]:
                 spaces = spaces + 1
-        var quotechar = max(quotes, key=lambda k: quotes[k])
-        var delim = ""
-        var skipinitialspace = 0
+        quotechar = max(quotes, key=lambda k: quotes[k])
+        delim = ""
+        skipinitialspace = 0
         if delims:
             delim = max(delims, key=lambda k: delims[k])
             skipinitialspace = delims[delim] == spaces
@@ -841,34 +841,34 @@ class Sniffer:
         return (quotechar, _has_doublequote(data, delim, quotechar), delim, skipinitialspace)
 
     def _guess_delimiter(self, data, delimiters):
-        var lines = [ln for ln in data.split("\n") if ln]
-        var ascii_chars = [chr(c) for c in range(127)]
-        var chunkLength = min(10, len(lines))
-        var iteration = 0
-        var charFrequency = {}
-        var modes = {}
-        var delims = {}
-        var start = 0
-        var end = chunkLength
+        lines = [ln for ln in data.split("\n") if ln]
+        ascii_chars = [chr(c) for c in range(127)]
+        chunkLength = min(10, len(lines))
+        iteration = 0
+        charFrequency = {}
+        modes = {}
+        delims = {}
+        start = 0
+        end = chunkLength
         while start < len(lines):
             iteration = iteration + 1
             for line in lines[start:end]:
                 for char in ascii_chars:
-                    var metaFrequency = charFrequency.get(char, {})
-                    var freq = line.count(char)
+                    metaFrequency = charFrequency.get(char, {})
+                    freq = line.count(char)
                     metaFrequency[freq] = metaFrequency.get(freq, 0) + 1
                     charFrequency[char] = metaFrequency
             for char in charFrequency.keys():
-                var items = list(charFrequency[char].items())
+                items = list(charFrequency[char].items())
                 if len(items) == 1 and items[0][0] == 0:
                     continue
                 if len(items) > 1:
-                    var best = items[0]
+                    best = items[0]
                     for it in items:
                         if it[1] > best[1]:
                             best = it
-                    var rest = 0
-                    var removed = False
+                    rest = 0
+                    removed = False
                     for it in items:
                         if not removed and it[0] == best[0] and it[1] == best[1]:
                             removed = True
@@ -877,18 +877,18 @@ class Sniffer:
                     modes[char] = (best[0], best[1] - rest)
                 else:
                     modes[char] = items[0]
-            var total = float(min(chunkLength * iteration, len(lines)))
-            var consistency = 1.0
-            var threshold = 0.9
+            total = float(min(chunkLength * iteration, len(lines)))
+            consistency = 1.0
+            threshold = 0.9
             while len(delims) == 0 and consistency >= threshold:
                 for k in modes:
-                    var v = modes[k]
+                    v = modes[k]
                     if v[0] > 0 and v[1] > 0:
                         if (v[1] / total) >= consistency and (delimiters is None or k in delimiters):
                             delims[k] = v
                 consistency = consistency - 0.01
             if len(delims) == 1:
-                var delim = list(delims.keys())[0]
+                delim = list(delims.keys())[0]
                 return (delim, lines[0].count(delim) == lines[0].count(delim + " "))
             start = end
             end = end + chunkLength
@@ -898,18 +898,18 @@ class Sniffer:
             for d in self.preferred:
                 if d in delims:
                     return (d, lines[0].count(d) == lines[0].count(d + " "))
-        var pairs = sorted([(delims[k], k) for k in delims])
-        var delim2 = pairs[-1][1]
+        pairs = sorted([(delims[k], k) for k in delims])
+        delim2 = pairs[-1][1]
         return (delim2, lines[0].count(delim2) == lines[0].count(delim2 + " "))
 
     def has_header(self, sample):
-        var rdr = reader(_split_keepends(sample), self.sniff(sample))
-        var header = next(rdr)
-        var columns = len(header)
-        var columnTypes = {}
+        rdr = reader(_split_keepends(sample), self.sniff(sample))
+        header = next(rdr)
+        columns = len(header)
+        columnTypes = {}
         for i in range(columns):
             columnTypes[i] = None
-        var checked = 0
+        checked = 0
         for row in rdr:
             if checked > 20:
                 break
@@ -917,7 +917,7 @@ class Sniffer:
             if len(row) != columns:
                 continue
             for col in list(columnTypes.keys()):
-                var thisType = "complex"
+                thisType = "complex"
                 if not _is_complex_text(row[col]):
                     thisType = len(row[col])
                 if thisType != columnTypes[col]:
@@ -925,9 +925,9 @@ class Sniffer:
                         columnTypes[col] = thisType
                     else:
                         del columnTypes[col]
-        var hasHeader = 0
+        hasHeader = 0
         for col in columnTypes:
-            var colType = columnTypes[col]
+            colType = columnTypes[col]
             if isinstance(colType, int):
                 if len(header[col]) != colType:
                     hasHeader = hasHeader + 1
@@ -956,9 +956,9 @@ def _is_complex_text(s):
 
 def _split_keepends(s):
     # io.StringIO(s)'s lines: split after each \n
-    var out = []
-    var start = 0
-    var k = s.find("\n")
+    out = []
+    start = 0
+    k = s.find("\n")
     while k >= 0:
         out.append(s[start:k + 1])
         start = k + 1

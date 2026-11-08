@@ -23,9 +23,9 @@ class JSONDecodeError(ValueError):
     colno: The column corresponding to pos
     """
     def __init__(self, msg, doc, pos):
-        var lineno = doc.count("\n", 0, pos) + 1
-        var colno = pos - doc.rfind("\n", 0, pos)
-        var errmsg = "%s: line %d column %d (char %d)" % (msg, lineno, colno, pos)
+        lineno = doc.count("\n", 0, pos) + 1
+        colno = pos - doc.rfind("\n", 0, pos)
+        errmsg = "%s: line %d column %d (char %d)" % (msg, lineno, colno, pos)
         ValueError.__init__(self, errmsg)
         self.msg = msg
         self.doc = doc
@@ -42,7 +42,7 @@ def scanstring(s, end, strict=True):
     character in s after the quote that started the JSON string.
     Returns a tuple of the decoded string and the index of the character in s
     after the end quote."""
-    var r = _json_scanstring(s, end, strict)
+    r = _json_scanstring(s, end, strict)
     if not r[0]:
         raise JSONDecodeError(r[1], s, r[2])
     return (r[1], r[2])
@@ -86,16 +86,16 @@ class JSONDecoder:
         """Return the Python representation of ``s`` (a ``str`` instance
         containing a JSON document)."""
         if self.__class__.raw_decode == JSONDecoder.raw_decode:
-            var r = _json_scan(s, 0, self.strict, self._raw, True)
+            r = _json_scan(s, 0, self.strict, self._raw, True)
             if not r[0]:
                 raise JSONDecodeError(r[1], s, r[2])
             if self._hooked:
                 return self._hook(r[1])
             return r[1]
         # a subclass's raw_decode, called as Python's decode calls it
-        var start = _skip_ws(s, 0)
-        var got = self.raw_decode(s, start)
-        var end = _skip_ws(s, got[1])
+        start = _skip_ws(s, 0)
+        got = self.raw_decode(s, start)
+        end = _skip_ws(s, got[1])
         if end != len(s):
             raise JSONDecodeError("Extra data", s, end)
         return got[0]
@@ -104,7 +104,7 @@ class JSONDecoder:
         """Decode a JSON document from ``s`` (a ``str`` beginning with
         a JSON document) and return a 2-tuple of the Python
         representation and the index in ``s`` where the document ended."""
-        var r = _json_scan(s, idx, self.strict, self._raw, False)
+        r = _json_scan(s, idx, self.strict, self._raw, False)
         if not r[0]:
             raise JSONDecodeError(r[1], s, r[2])
         if self._hooked:
@@ -113,7 +113,7 @@ class JSONDecoder:
 
     def scan_once(self, s, idx):
         """(value, end) at idx; StopIteration(idx) when no value starts there."""
-        var r = _json_scan(s, idx, self.strict, self._raw, False)
+        r = _json_scan(s, idx, self.strict, self._raw, False)
         if not r[0]:
             if r[1] == "Expecting value" and r[2] == idx:
                 raise StopIteration(idx)
@@ -129,30 +129,30 @@ class JSONDecoder:
         # Python's scanner calls them; lists and dicts are finished in place.
         if isinstance(node, list):
             for i in range(len(node)):
-                var x = node[i]
+                x = node[i]
                 if isinstance(x, list) or isinstance(x, dict) or isinstance(x, tuple):
                     node[i] = self._hook(x)
             return node
         if isinstance(node, dict):
             for k in list(node.keys()):
-                var v = node[k]
+                v = node[k]
                 if isinstance(v, list) or isinstance(v, dict) or isinstance(v, tuple):
                     node[k] = self._hook(v)
             if self.object_hook is not None:
                 return self.object_hook(node)
             return node
         if isinstance(node, tuple):
-            var tag = node[0]
+            tag = node[0]
             if tag == "o":
-                var flat = node[1]
-                var pairs = []
-                var i = 0
+                flat = node[1]
+                pairs = []
+                i = 0
                 while i < len(flat):
                     pairs.append((flat[i], self._hook(flat[i + 1])))
                     i = i + 2
                 if self.object_pairs_hook is not None:
                     return self.object_pairs_hook(pairs)
-                var d = {}
+                d = {}
                 for kv in pairs:
                     d[kv[0]] = kv[1]
                 if self.object_hook is not None:
@@ -167,7 +167,7 @@ class JSONDecoder:
 
 
 def _skip_ws(s, i):
-    var n = len(s)
+    n = len(s)
     while i < n and (s[i] == " " or s[i] == "\t" or s[i] == "\n" or s[i] == "\r"):
         i = i + 1
     return i

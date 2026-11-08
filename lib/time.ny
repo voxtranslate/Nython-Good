@@ -49,7 +49,7 @@ class struct_time:
     n_unnamed_fields = 0
 
     def __init__(self, seq, dict=None):
-        var items = list(seq)
+        items = list(seq)
         if len(items) < 9:
             raise TypeError("time.struct_time() takes an at least 9-sequence (" + str(len(items)) + "-sequence given)")
         if len(items) > 11:
@@ -114,7 +114,7 @@ class struct_time:
         return list(self._t).index(x)
 
     def __repr__(self):
-        var parts = []
+        parts = []
         for i in range(9):
             parts.append(_FIELDS[i] + "=" + repr(self._t[i]))
         return "time.struct_time(" + ", ".join(parts) + ")"
@@ -241,7 +241,7 @@ def _clk(clk_id):
 
 if _sys_platform_posix():
     def _load_clocks():
-        var g = globals()
+        g = globals()
         for pair in _ny_os_call("clock_constants"):
             g[pair[0]] = pair[1]
     _load_clocks()
@@ -261,14 +261,14 @@ if _sys_platform_posix():
 
     def clock_settime(clk_id, time):
         """Set the time of the specified clock clk_id."""
-        var c = _clk(clk_id)
+        c = _clk(clk_id)
         if not isinstance(time, float):
             time = _clk(time)
         _ny_os_call("clock_settime", c, time)
 
     def clock_settime_ns(clk_id, time):
         """Set the time of the specified clock clk_id with nanoseconds."""
-        var c = _clk(clk_id)
+        c = _clk(clk_id)
         if isinstance(time, float) or not isinstance(time, int):
             raise TypeError("expect int, got " + type(time).__name__)
         _ny_os_call("clock_settime_ns", c, time)
@@ -290,16 +290,16 @@ if _sys_platform_posix():
 # ── conversions ──
 def gmtime(secs=None):
     """Convert seconds since the Epoch to a time tuple expressing UTC."""
-    var s = _secs(secs)
+    s = _secs(secs)
     return _from_map(time_gmtime(s), "GMT", 0)
 
 
 def localtime(secs=None):
     """Convert seconds since the Epoch to a time tuple expressing local time."""
-    var s = _secs(secs)
-    var m = time_localtime(s)
-    var whole = s // 1
-    var gmtoff = int(time_timegm(m) - whole)
+    s = _secs(secs)
+    m = time_localtime(s)
+    whole = s // 1
+    gmtoff = int(time_timegm(m) - whole)
     return _from_map(m, time_strftime("%Z", whole), gmtoff)
 
 
@@ -325,11 +325,11 @@ def mktime(t):
 def _checked(t):
     # time.strftime's checktm: out-of-range fields are ValueErrors; a zero
     # month, day of month or day of year stands for the first
-    var y = t[0]
-    var mon = t[1]
-    var mday = t[2]
-    var yday = t[7]
-    var isdst = t[8]
+    y = t[0]
+    mon = t[1]
+    mday = t[2]
+    yday = t[7]
+    isdst = t[8]
     if mon == 0:
         mon = 1
     elif mon < 0 or mon > 12:
@@ -359,13 +359,13 @@ def _checked(t):
 
 
 def _offset_text(gmtoff, colon):
-    var sign = "+"
-    var off = gmtoff
+    sign = "+"
+    off = gmtoff
     if off < 0:
         sign = "-"
         off = -off
-    var hh = off // 3600
-    var mm = (off % 3600) // 60
+    hh = off // 3600
+    mm = (off % 3600) // 60
     return sign + ("%02d" % hh) + (":" if colon else "") + ("%02d" % mm)
 
 
@@ -379,24 +379,24 @@ def strftime(format, t=None, utc=False):
         # the old time.strftime(fmt, secs, utc) builtin
         return time_strftime(format, t, utc)
     t = _tuple_arg(t, "strftime")
-    var m = _checked(t)
+    m = _checked(t)
     # %z and %Z from the tuple's zone, as CPython hands tm_zone/tm_gmtoff on
-    var zone = getattr(t, "tm_zone", None)
-    var gmtoff = getattr(t, "tm_gmtoff", None)
+    zone = getattr(t, "tm_zone", None)
+    gmtoff = getattr(t, "tm_gmtoff", None)
     if zone is None or gmtoff is None:
-        var lt = localtime(mktime(t)) if t[8] >= 0 else localtime()
+        lt = localtime(mktime(t)) if t[8] >= 0 else localtime()
         if zone is None:
             zone = lt.tm_zone if t[8] >= 0 else ""
         if gmtoff is None:
             gmtoff = lt.tm_gmtoff
-    var out = []
-    var i = 0
-    var n = len(format)
-    var plain = ""
+    out = []
+    i = 0
+    n = len(format)
+    plain = ""
     while i < n:
-        var ch = format[i]
+        ch = format[i]
         if ch == "%" and i + 1 < n:
-            var d = format[i + 1]
+            d = format[i + 1]
             if d == "z" or d == "Z":
                 if len(plain) > 0:
                     out.append(time_strftime(plain, m))
@@ -423,7 +423,7 @@ def asctime(t=None):
     if t is None:
         t = localtime()
     t = _tuple_arg(t, "asctime")
-    var m = _checked(t)
+    m = _checked(t)
     return "%s %s%3d %.2d:%.2d:%.2d %d" % (_DAYNAMES[m["weekday"] % 7], _MONTHNAMES[m["month"] - 1],
                                            m["day"], m["hour"], m["minute"], m["second"], m["year"])
 
@@ -435,12 +435,12 @@ def ctime(secs=None):
 
 # ── the local zone ──
 def _zone_info():
-    var year = 365 * 24 * 3600 + 6 * 3600
-    var t = (time_now() // year) * year
-    var jan = localtime(t)
-    var jul = localtime(t + year // 2)
-    var janzone = -jan.tm_gmtoff
-    var julzone = -jul.tm_gmtoff
+    year = 365 * 24 * 3600 + 6 * 3600
+    t = (time_now() // year) * year
+    jan = localtime(t)
+    jul = localtime(t + year // 2)
+    janzone = -jan.tm_gmtoff
+    julzone = -jul.tm_gmtoff
     if janzone < julzone:
         return [julzone, janzone, 1 if janzone != julzone else 0, (jul.tm_zone, jan.tm_zone)]
     return [janzone, julzone, 1 if janzone != julzone else 0, (jan.tm_zone, jul.tm_zone)]
@@ -527,7 +527,7 @@ def _match_len(alt, s, i):
 
 
 def _words_by_length(words):
-    var ws = [w for w in words if len(w) > 0]
+    ws = [w for w in words if len(w) > 0]
     return sorted(ws, key=lambda w: -len(w))
 
 
@@ -547,13 +547,13 @@ def _sixty(s, i):
 def _z_lengths(s, i):
     # (?P<z>[+-]\d\d:?[0-5]\d(:?[0-5]\d(\.\d{1,6})?)?|(?-i:Z)), its
     # lengths in the order a backtracking regex tries them
-    var out = []
+    out = []
     if i < len(s) and s[i] == "Z":
         return [1]
     if not (i < len(s) and (s[i] == "+" or s[i] == "-") and _d(s, i + 1) and _d(s, i + 2)):
         return out
     for c1 in [True, False]:
-        var j = i + 3
+        j = i + 3
         if c1:
             if not (j < len(s) and s[j] == ":"):
                 continue
@@ -563,7 +563,7 @@ def _z_lengths(s, i):
         j = j + 2
         # the optional seconds group (greedy: tried first)
         for c2 in [True, False]:
-            var k = j
+            k = j
             if c2:
                 if not (k < len(s) and s[k] == ":"):
                     continue
@@ -572,8 +572,8 @@ def _z_lengths(s, i):
                 continue
             k = k + 2
             if k < len(s) and s[k] == "." and _d(s, k + 1):
-                var q = k + 1
-                var nd = 0
+                q = k + 1
+                nd = 0
                 while nd < 6 and _d(s, q):
                     q = q + 1
                     nd = nd + 1
@@ -595,20 +595,20 @@ class _NyStrptime:
     def candidates(self, directive, i):
         # the lengths one directive can match at data[i], in the order the
         # regex alternatives would try them
-        var s = self.data
-        var out = []
-        var alts = _ALTS.get(directive)
+        s = self.data
+        out = []
+        alts = _ALTS.get(directive)
         if alts is not None:
             for alt in alts:
-                var n = _match_len(alt, s, i)
+                n = _match_len(alt, s, i)
                 if n > 0:
                     out.append(n)
             return out
         if directive == "z":
             return _z_lengths(s, i)
-        var words = _WORDS.get(directive)
+        words = _WORDS.get(directive)
         if directive == "Z":
-            var zs = ["utc", "gmt"]
+            zs = ["utc", "gmt"]
             for z in tzname:
                 zs.append(z.lower())
             words = _words_by_length(zs)
@@ -621,15 +621,15 @@ class _NyStrptime:
 
     def tokens(self):
         # the format as [kind, value]: "%" directives, "ws" runs, literals
-        var f = self.fmt
-        var out = []
-        var i = 0
+        f = self.fmt
+        out = []
+        i = 0
         while i < len(f):
-            var ch = f[i]
+            ch = f[i]
             if ch == "%":
                 if i + 1 >= len(f):
                     raise ValueError("stray % in format '" + f + "'")
-                var d = f[i + 1]
+                d = f[i + 1]
                 if d == "c":
                     out = out + _NyStrptime("", "%a %b %d %H:%M:%S %Y").tokens()
                 elif d == "x":
@@ -655,27 +655,27 @@ class _NyStrptime:
     def match(self, toks, t, i):
         # the end index of a match of toks[t:] at data[i], or -1; found
         # holds the directives' texts of the successful path
-        var s = self.data
+        s = self.data
         if t == len(toks):
             return i
-        var kind = toks[t][0]
-        var val = toks[t][1]
+        kind = toks[t][0]
+        val = toks[t][1]
         if kind == "lit":
             if i < len(s) and s[i].lower() == val.lower():
                 return self.match(toks, t + 1, i + 1)
             return -1
         if kind == "ws":
-            var j = i
+            j = i
             while j < len(s) and s[j].isspace():
                 j = j + 1
             while j > i:
-                var r = self.match(toks, t + 1, j)
+                r = self.match(toks, t + 1, j)
                 if r >= 0:
                     return r
                 j = j - 1
             return -1
         for n in self.candidates(val, i):
-            var r2 = self.match(toks, t + 1, i + n)
+            r2 = self.match(toks, t + 1, i + n)
             if r2 >= 0:
                 self.found[val] = s[i:i + n]
                 return r2
@@ -683,14 +683,14 @@ class _NyStrptime:
 
 
 def _calc_julian_from_U_or_W(year, week_of_year, day_of_week, week_starts_Mon):
-    var first_weekday = _weekday0(year, 1, 1)
+    first_weekday = _weekday0(year, 1, 1)
     if not week_starts_Mon:
         first_weekday = (first_weekday + 1) % 7
         day_of_week = (day_of_week + 1) % 7
-    var week_0_length = (7 - first_weekday) % 7
+    week_0_length = (7 - first_weekday) % 7
     if week_of_year == 0:
         return 1 + day_of_week - first_weekday
-    var days_to_week = week_0_length + (7 * (week_of_year - 1))
+    days_to_week = week_0_length + (7 * (week_of_year - 1))
     return 1 + days_to_week + day_of_week
 
 
@@ -702,7 +702,7 @@ _DBM = [0, 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
 
 
 def _ord(y, m, d):
-    var p = y - 1
+    p = y - 1
     return p * 365 + p // 4 - p // 100 + p // 400 + _DBM[m] + (1 if m > 2 and _is_leap(y) else 0) + d
 
 
@@ -713,22 +713,22 @@ def _weekday0(y, m, d):
 def _ymd_of_ord(n):
     # date.fromordinal
     n = n - 1
-    var n400 = n // 146097
+    n400 = n // 146097
     n = n % 146097
-    var year = n400 * 400 + 1
-    var n100 = n // 36524
+    year = n400 * 400 + 1
+    n100 = n // 36524
     n = n % 36524
-    var n4 = n // 1461
+    n4 = n // 1461
     n = n % 1461
-    var n1 = n // 365
+    n1 = n // 365
     n = n % 365
     year = year + n100 * 100 + n4 * 4 + n1
     if n1 == 4 or n100 == 4:
         return [year - 1, 12, 31]
-    var month = 1
-    var leap = _is_leap(year)
+    month = 1
+    leap = _is_leap(year)
     while month < 12:
-        var nxt = _DBM[month + 1] + (1 if month + 1 > 2 and leap else 0)
+        nxt = _DBM[month + 1] + (1 if month + 1 > 2 and leap else 0)
         if nxt > n:
             break
         month = month + 1
@@ -747,9 +747,9 @@ def _strptime(data_string, format="%a %b %d %H:%M:%S %Y"):
         raise TypeError("strptime() argument 0 must be str, not " + repr(type(data_string)))
     if not isinstance(format, str):
         raise TypeError("strptime() argument 1 must be str, not " + repr(type(format)))
-    var p = _NyStrptime(data_string, format)
+    p = _NyStrptime(data_string, format)
     # a format's tokens are kept, as _strptime keeps its compiled regexes
-    var toks = _TOKENS.get(format)
+    toks = _TOKENS.get(format)
     if toks is None:
         toks = p.tokens()
         if len(_TOKENS) > 100:
@@ -757,35 +757,35 @@ def _strptime(data_string, format="%a %b %d %H:%M:%S %Y"):
         _TOKENS[format] = toks
     # the regex is matched at the start (re.match): the longest prefix the
     # first successful path reaches, then "unconverted data remains"
-    var end = p.match(toks, 0, 0)
+    end = p.match(toks, 0, 0)
     if end < 0:
         raise ValueError("time data " + repr(data_string) + " does not match format " + repr(format))
     if end != len(data_string):
         raise ValueError("unconverted data remains: " + data_string[end:])
-    var found = p.found
+    found = p.found
     # the directives in the format's order (a regex's groupdict order)
-    var order = []
+    order = []
     for tok in toks:
         if tok[0] == "dir" and tok[1] in found and not (tok[1] in order):
             order.append(tok[1])
-    var iso_year = None
-    var year = None
-    var month = 1
-    var day = 1
-    var hour = 0
-    var minute = 0
-    var second = 0
-    var fraction = 0
-    var tz = -1
-    var gmtoff = None
-    var gmtoff_fraction = 0
-    var iso_week = None
-    var week_of_year = None
-    var week_of_year_start = None
-    var weekday = None
-    var julian = None
+    iso_year = None
+    year = None
+    month = 1
+    day = 1
+    hour = 0
+    minute = 0
+    second = 0
+    fraction = 0
+    tz = -1
+    gmtoff = None
+    gmtoff_fraction = 0
+    iso_week = None
+    week_of_year = None
+    week_of_year_start = None
+    weekday = None
+    julian = None
     for key in order:
-        var v = found[key]
+        v = found[key]
         if key == "y":
             year = int(v)
             year = year + 2000 if year <= 68 else year + 1900
@@ -805,7 +805,7 @@ def _strptime(data_string, format="%a %b %d %H:%M:%S %Y"):
             hour = int(v)
         elif key == "I":
             hour = int(v)
-            var ampm = found.get("p", "").lower()
+            ampm = found.get("p", "").lower()
             if ampm == "" or ampm == "am":
                 if hour == 12:
                     hour = 0
@@ -835,7 +835,7 @@ def _strptime(data_string, format="%a %b %d %H:%M:%S %Y"):
         elif key == "V":
             iso_week = int(v)
         elif key == "z":
-            var z = v
+            z = v
             if z == "Z":
                 gmtoff = 0
             else:
@@ -845,17 +845,17 @@ def _strptime(data_string, format="%a %b %d %H:%M:%S %Y"):
                         if z[5] != ":":
                             raise ValueError("Inconsistent use of : in " + v)
                         z = z[:5] + z[6:]
-                var hours = int(z[1:3])
-                var minutes = int(z[3:5])
-                var seconds = int(z[5:7]) if len(z[5:7]) > 0 else 0
+                hours = int(z[1:3])
+                minutes = int(z[3:5])
+                seconds = int(z[5:7]) if len(z[5:7]) > 0 else 0
                 gmtoff = (hours * 60 * 60) + (minutes * 60) + seconds
-                var rem = z[8:]
+                rem = z[8:]
                 gmtoff_fraction = int(rem + "0" * (6 - len(rem)))
                 if z.startswith("-"):
                     gmtoff = -gmtoff
                     gmtoff_fraction = -gmtoff_fraction
         elif key == "Z":
-            var fz = v.lower()
+            fz = v.lower()
             if fz == "utc" or fz == "gmt" or fz == tzname[0].lower():
                 tz = 0
             elif daylight and fz == tzname[1].lower():
@@ -871,7 +871,7 @@ def _strptime(data_string, format="%a %b %d %H:%M:%S %Y"):
         if weekday is None:
             raise ValueError("ISO week directive '%V' must be used with the ISO year directive '%G' and a weekday directive ('%A', '%a', '%w', or '%u').")
         raise ValueError("ISO week directive '%V' is incompatible with the year directive '%Y'. Use the ISO year '%G' instead.")
-    var leap_year_fix = False
+    leap_year_fix = False
     if year is None and month == 2 and day == 29:
         year = 1904
         leap_year_fix = True
@@ -881,10 +881,10 @@ def _strptime(data_string, format="%a %b %d %H:%M:%S %Y"):
         if week_of_year is not None:
             julian = _calc_julian_from_U_or_W(year, week_of_year, weekday, week_of_year_start == 0)
         elif iso_year is not None and iso_week is not None:
-            var first = _ord(iso_year, 1, 1)
-            var fwd = (first + 6) % 7
-            var w1 = first - fwd + (7 if fwd > 3 else 0)
-            var ymd = _ymd_of_ord(w1 + (iso_week - 1) * 7 + weekday)
+            first = _ord(iso_year, 1, 1)
+            fwd = (first + 6) % 7
+            w1 = first - fwd + (7 if fwd > 3 else 0)
+            ymd = _ymd_of_ord(w1 + (iso_week - 1) * 7 + weekday)
             year = ymd[0]
             month = ymd[1]
             day = ymd[2]
@@ -896,13 +896,13 @@ def _strptime(data_string, format="%a %b %d %H:%M:%S %Y"):
             raise ValueError("day is out of range for month")
         julian = _ord(year, month, day) - _ord(year, 1, 1) + 1
     else:
-        var ymd2 = _ymd_of_ord((julian - 1) + _ord(year, 1, 1))
+        ymd2 = _ymd_of_ord((julian - 1) + _ord(year, 1, 1))
         year = ymd2[0]
         month = ymd2[1]
         day = ymd2[2]
     if weekday is None:
         weekday = _weekday0(year, month, day)
-    var tzn = found.get("Z")
+    tzn = found.get("Z")
     if leap_year_fix:
         year = 1900
     return [(year, month, day, hour, minute, second, weekday, julian, tz, tzn, gmtoff), fraction, gmtoff_fraction]
@@ -910,7 +910,7 @@ def _strptime(data_string, format="%a %b %d %H:%M:%S %Y"):
 
 def strptime(string, format="%a %b %d %H:%M:%S %Y"):
     """Parse a string to a time tuple according to a format specification."""
-    var r = _strptime(string, format)
+    r = _strptime(string, format)
     return struct_time(r[0])
 
 

@@ -179,8 +179,8 @@ def _ny_standin_of_type(t):
 def _ny_class_of(x):
     """The class isinstance(x, SomeABC) asks about: type(x), or the stand-in
     of a kind the runtime's own type object stands for."""
-    var t = type(x)
-    var s = _ny_standin_of_type(t)
+    t = type(x)
+    s = _ny_standin_of_type(t)
     if s is not None:
         return s
     if not isinstance(t, str):
@@ -214,7 +214,7 @@ def _ny_type_arg(x, message):
     # a class argument: a type, or a kind's name (type(None) is "none"
     # here) taken as its stand-in; anything else is the TypeError Python
     # raises
-    var s = _ny_standin_of_type(x)
+    s = _ny_standin_of_type(x)
     if s is not None:
         return s
     if not _is_type(x):
@@ -249,7 +249,7 @@ _builtin_ns_cache = {}
 def _builtin_namespace(name):
     if name in _builtin_ns_cache:
         return _builtin_ns_cache[name]
-    var ns = {}
+    ns = {}
     if name in _builtin_ns_text:
         for n in _builtin_ns_text[name].split():
             ns[n] = None if (n == "__hash__" and name in _builtin_unhashable) else True
@@ -264,7 +264,7 @@ def _ny_namespace(B):
         # the prelude's object, with what CPython's object defines
         if "object" in _builtin_ns_cache:
             return _builtin_ns_cache["object"]
-        var ns = dict(_builtin_namespace("object"))
+        ns = dict(_builtin_namespace("object"))
         for k in object.__dict__:
             if not (k in ns):
                 ns[k] = True
@@ -302,24 +302,24 @@ def _lookup_static(cls, name, nss):
 
 
 def _abstract_set(cls, namespace, bases):
-    var abstracts = set()
+    abstracts = set()
     for name in namespace:
         if getattr(namespace[name], "__isabstractmethod__", False):
             abstracts.add(name)
-    var nss = None
+    nss = None
     for base in bases:
         for name in getattr(base, "__abstractmethods__", ()):
             if nss is None:
                 nss = [_ny_namespace(B) for B in _ny_mro(cls)]
-            var value = _lookup_static(cls, name, nss)
+            value = _lookup_static(cls, name, nss)
             if getattr(value, "__isabstractmethod__", False):
                 abstracts.add(name)
     return frozenset(abstracts)
 
 
 def _abstract_error(cls, abstracts):
-    var names = sorted(abstracts)
-    var s = "s" if len(names) > 1 else ""
+    names = sorted(abstracts)
+    s = "s" if len(names) > 1 else ""
     raise TypeError("Can't instantiate abstract class " + cls.__name__ +
                     " without an implementation for abstract method" + s +
                     " '" + "', '".join(names) + "'")
@@ -355,7 +355,7 @@ class ABCMeta(type):
     _abc_invalidation_counter = 0
 
     def __new__(mcls, name, bases, namespace, /, **kwargs):
-        var cls = super().__new__(mcls, name, bases, namespace, **kwargs)
+        cls = super().__new__(mcls, name, bases, namespace, **kwargs)
         cls.__abstractmethods__ = _abstract_set(cls, namespace, bases)
         # Set up inheritance registry (a dict: registration order)
         cls._abc_registry = {}
@@ -366,7 +366,7 @@ class ABCMeta(type):
 
     def __call__(cls, *args, **kwargs):
         # CPython refuses an abstract class in object.__new__
-        var abstracts = cls.__abstractmethods__
+        abstracts = cls.__abstractmethods__
         if abstracts:
             _abstract_error(cls, abstracts)
         return super().__call__(*args, **kwargs)
@@ -409,7 +409,7 @@ class ABCMeta(type):
     def __instancecheck__(cls, instance):
         """Override for isinstance(instance, cls)."""
         # Inline the cache checking
-        var subclass = _ny_class_of(instance)
+        subclass = _ny_class_of(instance)
         if subclass in cls._abc_cache:
             return True
         if (cls._abc_negative_cache_version == ABCMeta._abc_invalidation_counter and
@@ -433,8 +433,8 @@ class ABCMeta(type):
             return False
         # Check the subclass hook (object's declines: a class that does not
         # name object as a base does not find the prelude's object here)
-        var hook = getattr(cls, "__subclasshook__", None)
-        var ok = NotImplemented if hook is None else hook(subclass)
+        hook = getattr(cls, "__subclasshook__", None)
+        ok = NotImplemented if hook is None else hook(subclass)
         if ok is not NotImplemented:
             if not isinstance(ok, bool):
                 raise AssertionError("__subclasshook__ must return True, False or NotImplemented")
@@ -489,17 +489,17 @@ def update_abstractmethods(cls):
         # implementation or a python implementation (especially during
         # testing), and we want to handle both cases.
         return cls
-    var abstracts = set()
-    var nss = [_ny_namespace(B) for B in _ny_mro(cls)]
+    abstracts = set()
+    nss = [_ny_namespace(B) for B in _ny_mro(cls)]
     # Check the existing abstract methods of the parents, keep only the ones
     # that are not implemented.
     for scls in cls.__bases__:
         for name in getattr(scls, "__abstractmethods__", ()):
-            var value = _lookup_static(cls, name, nss)
+            value = _lookup_static(cls, name, nss)
             if getattr(value, "__isabstractmethod__", False):
                 abstracts.add(name)
     # Also add any other newly added abstract methods.
-    var own = nss[0]
+    own = nss[0]
     for name in own:
         if getattr(own[name], "__isabstractmethod__", False):
             abstracts.add(name)

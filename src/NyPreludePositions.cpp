@@ -444,6 +444,8 @@ def _ny_exc_line(e):
     var msg = ""
     try:
         msg = str(e)
+        if isinstance(e, SyntaxError) and isinstance(getattr(e, "lineno", None), int):
+            msg = str(getattr(e, "msg", None))   # round 88 (part O): after its File lines, the message alone (pythonrun.c)
     except BaseException:
         msg = "<exception str() failed>"
     if msg == "":
@@ -462,6 +464,8 @@ def _ny_format_exc(e, last_line, seen, cache):
     var tb = getattr(e, "__traceback__", None)
     if tb is not None:
         out += "Traceback (most recent call last):\n" + _ny_tb_lines(tb, cache)
+    if isinstance(e, SyntaxError):
+        out += _ny_syntax_block(e)   # round 88 (part O): CPython's File/text/caret lines
     if last_line:
         out += _ny_exc_line(e)
     return out

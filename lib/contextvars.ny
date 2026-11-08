@@ -61,7 +61,7 @@ def _cur_obj():
     # The Context object current on this thread/task: the one run() entered,
     # or the thread's implicit one (made on first need; it only identifies
     # the context for Token checks - no API hands it out, as in CPython).
-    var o = thread_local_get(_KEY_OBJ, None)
+    o = thread_local_get(_KEY_OBJ, None)
     if o is None:
         o = Context()
         o._entered = True
@@ -94,8 +94,8 @@ class Context:
     def run(self, callable, *args, **kwargs):
         if self._entered:
             raise RuntimeError("cannot enter context: " + repr(self) + " is already entered")
-        var prev_obj = thread_local_get(_KEY_OBJ, None)
-        var prev_data = _cur_data()
+        prev_obj = thread_local_get(_KEY_OBJ, None)
+        prev_data = _cur_data()
         if prev_obj is not None:
             prev_obj._data = prev_data
         self._entered = True
@@ -113,7 +113,7 @@ class Context:
                 thread_local_set(_KEY_OBJ, prev_obj)
 
     def copy(self):
-        var c = Context()
+        c = Context()
         c._data = self._live()
         return c
 
@@ -123,7 +123,7 @@ class Context:
 
     def __getitem__(self, key):
         self._check(key)
-        var d = self._live()
+        d = self._live()
         if key in d:
             return d[key]
         raise KeyError(key)
@@ -140,7 +140,7 @@ class Context:
 
     def get(self, key, default=None):
         self._check(key)
-        var d = self._live()
+        d = self._live()
         if key in d:
             return d[key]
         return default
@@ -157,8 +157,8 @@ class Context:
     def __eq__(self, other):
         if not isinstance(other, Context):
             return NotImplemented
-        var a = self._live()
-        var b = other._live()
+        a = self._live()
+        b = other._live()
         if len(a) != len(b):
             return False
         for k in a:
@@ -167,7 +167,7 @@ class Context:
         return True
 
     def __ne__(self, other):
-        var r = self.__eq__(other)
+        r = self.__eq__(other)
         if r is NotImplemented:
             return r
         return not r
@@ -192,7 +192,7 @@ class ContextVar:
     def get(self, *args):
         if len(args) > 1:
             raise TypeError("get expected at most 1 argument, got " + str(len(args)))
-        var d = thread_local_get(_KEY_DATA, _EMPTY)
+        d = thread_local_get(_KEY_DATA, _EMPTY)
         if self in d:
             return d[self]
         if len(args) == 1:
@@ -202,12 +202,12 @@ class ContextVar:
         raise LookupError(self)
 
     def set(self, value):
-        var obj = _cur_obj()
-        var d = _cur_data()
-        var old = Token.MISSING
+        obj = _cur_obj()
+        d = _cur_data()
+        old = Token.MISSING
         if self in d:
             old = d[self]
-        var nd = dict(d)
+        nd = dict(d)
         nd[self] = value
         _set_data(nd)
         return Token._make(obj, self, old)
@@ -221,7 +221,7 @@ class ContextVar:
             raise ValueError(repr(token) + " was created by a different ContextVar")
         if token._ctx is not _cur_obj():
             raise ValueError(repr(token) + " was created in a different Context")
-        var nd = dict(_cur_data())
+        nd = dict(_cur_data())
         if token._old is Token.MISSING:
             if self in nd:
                 del nd[self]
@@ -234,7 +234,7 @@ class ContextVar:
         return GenericAlias(cls, item)
 
     def __repr__(self):
-        var s = "<ContextVar name=" + repr(self._name)
+        s = "<ContextVar name=" + repr(self._name)
         if self._default is not _NOARG:
             s += " default=" + repr(self._default)
         return s + " at " + _addr(self) + ">"
@@ -274,11 +274,11 @@ class Token:
         return GenericAlias(cls, item)
 
     def __repr__(self):
-        var u = " used" if self._used else ""
+        u = " used" if self._used else ""
         return "<Token" + u + " var=" + repr(self._var) + " at " + _addr(self) + ">"
 
 
 def copy_context():
-    var c = Context()
+    c = Context()
     c._data = _cur_data()
     return c

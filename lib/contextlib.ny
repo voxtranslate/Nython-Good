@@ -93,7 +93,7 @@ class ContextDecorator:
         return self
 
     def __call__(self, func):
-        var cm_source = self
+        cm_source = self
         def inner(*args, **kwds):
             with cm_source._recreate_cm():
                 return func(*args, **kwds)
@@ -104,8 +104,8 @@ class ContextDecorator:
 def _copy_wrapper_attrs(wrapper, wrapped):
     # functools.wraps, without importing functools
     for attr in ["__module__", "__name__", "__qualname__", "__doc__"]:
-        var v = None
-        var have = True
+        v = None
+        have = True
         try:
             v = getattr(wrapped, attr)
         except AttributeError:
@@ -125,7 +125,7 @@ class _GeneratorContextManager(ContextDecorator, AbstractContextManager):
         self.args = args
         self.kwds = kwds
         # the generator function's docstring, as Python's
-        var doc = getattr(func, "__doc__", None)
+        doc = getattr(func, "__doc__", None)
         if doc is None:
             doc = "Helper for @contextmanager decorator."
         self.__doc__ = doc
@@ -144,7 +144,7 @@ class _GeneratorContextManager(ContextDecorator, AbstractContextManager):
 
     def __exit__(self, typ, value, traceback):
         if typ is None:
-            var stopped = False
+            stopped = False
             try:
                 next(self.gen)
             except StopIteration:
@@ -159,7 +159,7 @@ class _GeneratorContextManager(ContextDecorator, AbstractContextManager):
             # Need to force instantiation so we can reliably
             # tell if we get the same exception back
             value = typ()
-        var outcome = _cm_throw(self.gen, value)
+        outcome = _cm_throw(self.gen, value)
         if outcome == "stopped":
             # Suppress StopIteration *unless* it's the same exception that
             # was passed to throw().  This prevents a StopIteration
@@ -291,7 +291,7 @@ class AsyncContextDecorator:
         return self
 
     def __call__(self, func):
-        var cm_source = self
+        cm_source = self
         async def inner(*args, **kwds):
             async with cm_source._recreate_cm():
                 return await func(*args, **kwds)
@@ -307,7 +307,7 @@ class _AsyncGeneratorContextManager(AbstractAsyncContextManager, AsyncContextDec
         self.func = func
         self.args = args
         self.kwds = kwds
-        var doc = getattr(func, "__doc__", None)
+        doc = getattr(func, "__doc__", None)
         if doc is None:
             doc = "Helper for @asynccontextmanager decorator."
         self.__doc__ = doc
@@ -323,7 +323,7 @@ class _AsyncGeneratorContextManager(AbstractAsyncContextManager, AsyncContextDec
 
     async def __aexit__(self, typ, value, traceback):
         if typ is None:
-            var stopped = False
+            stopped = False
             try:
                 _agen_next(self.gen)
             except StopAsyncIteration:
@@ -336,7 +336,7 @@ class _AsyncGeneratorContextManager(AbstractAsyncContextManager, AsyncContextDec
                 _await(self.gen.aclose())
         if value is None:
             value = typ()
-        var outcome = _acm_throw(self.gen, value)
+        outcome = _acm_throw(self.gen, value)
         if outcome == "stopped":
             return True
         if outcome == "propagate":
@@ -585,7 +585,7 @@ class _BaseExitStack:
 
     def pop_all(self):
         "Preserve the context stack by transferring it to a new instance."
-        var new_stack = self.__class__()
+        new_stack = self.__class__()
         new_stack._exit_callbacks = self._exit_callbacks
         self._exit_callbacks = []
         return new_stack
@@ -614,7 +614,7 @@ class _BaseExitStack:
         """
         if not _has_method(cm, "__enter__") or not _has_method(cm, "__exit__"):
             raise TypeError("'" + _cls_label(cm) + "' object does not support the context manager protocol")
-        var result = cm.__enter__()
+        result = cm.__enter__()
         self._exit_callbacks.append(_ExitStackCMExit(cm))
         return result
 
@@ -635,11 +635,11 @@ def _has_method(obj, name):
 
 
 def _cls_label(obj):
-    var cls = obj.__class__ if hasattr(obj, "__class__") else None
+    cls = obj.__class__ if hasattr(obj, "__class__") else None
     if cls is None:
         return "builtins." + _tname(obj)
-    var mod = getattr(cls, "__module__", "builtins")
-    var name = getattr(cls, "__qualname__", cls.__name__)
+    mod = getattr(cls, "__module__", "builtins")
+    name = getattr(cls, "__qualname__", cls.__name__)
     return mod + "." + name
 
 
@@ -717,7 +717,7 @@ class AsyncExitStack(_BaseExitStack, AbstractAsyncContextManager):
         """
         if not _has_method(cm, "__aenter__") or not _has_method(cm, "__aexit__"):
             raise TypeError("'" + _cls_label(cm) + "' object does not support the asynchronous context manager protocol")
-        var result = _await(cm.__aenter__())
+        result = _await(cm.__aenter__())
         self._exit_callbacks.append(_AsyncExitStackCMExit(cm))
         return result
 
@@ -758,21 +758,21 @@ class AsyncExitStack(_BaseExitStack, AbstractAsyncContextManager):
 
 def _unwind(stack, exc_details):
     # the exits of an ExitStack / AsyncExitStack, last in first out
-    var exc_type = exc_details[0] if len(exc_details) > 0 else None
-    var exc = exc_details[1] if len(exc_details) > 1 else None
-    var tb = exc_details[2] if len(exc_details) > 2 else None
-    var received_exc = exc_type is not None
+    exc_type = exc_details[0] if len(exc_details) > 0 else None
+    exc = exc_details[1] if len(exc_details) > 1 else None
+    tb = exc_details[2] if len(exc_details) > 2 else None
+    received_exc = exc_type is not None
     # the exception being handled while the exits run (Python's
     # sys.exc_info()): the one the with block raised
-    var frame_exc = exc
-    var suppressed_exc = False
-    var pending_raise = False
+    frame_exc = exc
+    suppressed_exc = False
+    pending_raise = False
     # Callbacks are invoked in LIFO order to match the behaviour of
     # nested context managers
     while len(stack._exit_callbacks) > 0:
-        var cb = stack._exit_callbacks.pop()
-        var raised = None
-        var suppressing = False
+        cb = stack._exit_callbacks.pop()
+        raised = None
+        suppressing = False
         try:
             suppressing = cb(exc_type, exc, tb)
         except BaseException as new_exc:
@@ -803,10 +803,10 @@ def _fix_exception_context(new_exc, old_exc, frame_exc):
     # Python's: the context chain of new_exc is followed to the end, or to
     # the exception that was being handled anyway (frame_exc), and old_exc
     # becomes the context there
-    var e = new_exc
-    var seen = 0
+    e = new_exc
+    seen = 0
     while seen < 10000:
-        var exc_context = _attr_or_none(e, "__context__")
+        exc_context = _attr_or_none(e, "__context__")
         if exc_context is None or _same(exc_context, old_exc):
             # context is already set correctly (see issue 20317)
             return

@@ -64,12 +64,12 @@ def _re_escape(c):
 # or "" for an empty set and "!" for "any character". `i` is the index just
 # after "[", `j` the index of the closing "]".
 def _bracket_body(pat, i, j):
-    var stuff = pat[i:j]
+    stuff = pat[i:j]
     if "-" not in stuff:
         stuff = stuff.replace("\\", "\\\\")
     else:
-        var chunks = []
-        var k = i + 2 if pat[i] == "!" else i + 1
+        chunks = []
+        k = i + 2 if pat[i] == "!" else i + 1
         while True:
             k = pat.find("-", k, j)
             if k < 0:
@@ -77,24 +77,24 @@ def _bracket_body(pat, i, j):
             chunks.append(pat[i:k])
             i = k + 1
             k = k + 3
-        var chunk = pat[i:j]
+        chunk = pat[i:j]
         if chunk:
             chunks.append(chunk)
         else:
             chunks[-1] = chunks[-1] + "-"
         # Remove empty ranges (invalid in a regex).
-        var m = len(chunks) - 1
+        m = len(chunks) - 1
         while m > 0:
             if chunks[m - 1][-1] > chunks[m][0]:
                 chunks[m - 1] = chunks[m - 1][:-1] + chunks[m][1:]
                 del chunks[m]
             m = m - 1
-        var esc = []
+        esc = []
         for s in chunks:
             esc.append(s.replace("\\", "\\\\").replace("-", "\\-"))
         stuff = "-".join(esc)
     # Escape set operations (&&, ~~ and ||).
-    var out = []
+    out = []
     for ch in stuff:
         if ch == "&" or ch == "~" or ch == "|":
             out.append("\\" + ch)
@@ -105,24 +105,24 @@ def _bracket_body(pat, i, j):
 
 # The ranges a regex class body (as _bracket_body makes it) denotes.
 def _class_ranges(body):
-    var atoms = []          # [char, is_range_hyphen]
-    var n = len(body)
-    var p = 0
+    atoms = []          # [char, is_range_hyphen]
+    n = len(body)
+    p = 0
     while p < n:
-        var ch = body[p]
+        ch = body[p]
         if ch == "\\" and p + 1 < n:
             atoms.append([body[p + 1], False])
             p = p + 2
         else:
             atoms.append([ch, ch == "-"])
             p = p + 1
-    var ranges = []
-    var q = 0
-    var na = len(atoms)
+    ranges = []
+    q = 0
+    na = len(atoms)
     while q < na:
-        var lo = atoms[q][0]
+        lo = atoms[q][0]
         if q + 2 < na and atoms[q + 1][1]:
-            var hi = atoms[q + 2][0]
+            hi = atoms[q + 2][0]
             if lo <= hi:
                 ranges.append([lo, hi])
             q = q + 3
@@ -135,13 +135,13 @@ def _class_ranges(body):
 # Pattern -> parts as CPython's fnmatch._translate makes them (regex text,
 # with none for "*"), and the matcher's tokens.
 def _parse(pat):
-    var parts = []
-    var toks = []
-    var i = 0
-    var n = len(pat)
-    var lit = []
+    parts = []
+    toks = []
+    i = 0
+    n = len(pat)
+    lit = []
     while i < n:
-        var c = pat[i]
+        c = pat[i]
         i = i + 1
         if c == "*":
             if len(lit) > 0:
@@ -157,7 +157,7 @@ def _parse(pat):
             parts.append(".")
             toks.append([_ANY, None])
         elif c == "[":
-            var j = i
+            j = i
             if j < n and pat[j] == "!":
                 j = j + 1
             if j < n and pat[j] == "]":
@@ -168,7 +168,7 @@ def _parse(pat):
                 parts.append("\\[")
                 lit.append("[")
             else:
-                var stuff = _bracket_body(pat, i, j)
+                stuff = _bracket_body(pat, i, j)
                 i = j + 1
                 if len(lit) > 0:
                     toks.append([_LIT, "".join(lit)])
@@ -180,7 +180,7 @@ def _parse(pat):
                     parts.append(".")
                     toks.append([_ANY, None])
                 else:
-                    var neg = False
+                    neg = False
                     if stuff[0] == "!":
                         neg = True
                         stuff = "^" + stuff[1:]
@@ -200,14 +200,14 @@ def _parse(pat):
 # [tokens, width] with every token one character wide (literal runs their
 # length).
 def _compile(pat):
-    var c = _cache.get(pat)
+    c = _cache.get(pat)
     if c is not None:
         return c
-    var toks = _parse(pat)[1]
-    var segs = []
-    var cur = []
-    var width = 0
-    var star = False
+    toks = _parse(pat)[1]
+    segs = []
+    cur = []
+    width = 0
+    star = False
     for t in toks:
         if t[0] == _STAR:
             segs.append([cur, width])
@@ -226,7 +226,7 @@ def _compile(pat):
 
 
 def _in_set(spec, ch):
-    var hit = False
+    hit = False
     for r in spec[1]:
         if r[0] <= ch and ch <= r[1]:
             hit = True
@@ -237,7 +237,7 @@ def _in_set(spec, ch):
 # Does segment `seg` match `s` at position `pos` (its width already fits)?
 def _seg_at(seg, s, pos):
     for t in seg[0]:
-        var k = t[0]
+        k = t[0]
         if k == _LIT:
             if not s.startswith(t[1], pos):
                 return False
@@ -254,31 +254,31 @@ def _seg_at(seg, s, pos):
 
 
 def _match(s, pat):
-    var c = _compile(pat)
-    var segs = c[0]
-    var n = len(s)
-    var first = segs[0]
+    c = _compile(pat)
+    segs = c[0]
+    n = len(s)
+    first = segs[0]
     if not c[1]:
         return first[1] == n and _seg_at(first, s, 0)
-    var last = segs[-1]
+    last = segs[-1]
     if first[1] + last[1] > n:
         return False
     if not _seg_at(first, s, 0):
         return False
-    var end = n - last[1]
+    end = n - last[1]
     if not _seg_at(last, s, end):
         return False
-    var pos = first[1]
-    var k = 1
-    var nsegs = len(segs) - 1
+    pos = first[1]
+    k = 1
+    nsegs = len(segs) - 1
     while k < nsegs:
-        var seg = segs[k]
-        var w = seg[1]
-        var head = seg[0][0] if len(seg[0]) > 0 else None
-        var found = False
+        seg = segs[k]
+        w = seg[1]
+        head = seg[0][0] if len(seg[0]) > 0 else None
+        found = False
         while pos + w <= end:
             if head is not None and head[0] == _LIT:
-                var at = s.find(head[1], pos)
+                at = s.find(head[1], pos)
                 if at < 0 or at + w > end:
                     return False
                 pos = at
@@ -294,8 +294,8 @@ def _match(s, pat):
 
 
 def _check_types(name, pat):
-    var nb = isinstance(name, bytes) or isinstance(name, bytearray)
-    var pb = isinstance(pat, bytes) or isinstance(pat, bytearray)
+    nb = isinstance(name, bytes) or isinstance(name, bytearray)
+    pb = isinstance(pat, bytes) or isinstance(pat, bytearray)
     if nb != pb:
         if pb:
             raise TypeError("cannot use a bytes pattern on a string-like object")
@@ -316,8 +316,8 @@ def fnmatch(name, pat):
 
 def filter(names, pat):
     """Construct a list from those elements of the iterable NAMES that match PAT."""
-    var result = []
-    var p = _normcase(_to_str(pat))
+    result = []
+    p = _normcase(_to_str(pat))
     for name in names:
         _check_types(name, pat)
         if _match(_normcase(_to_str(name)), p):
@@ -327,10 +327,10 @@ def filter(names, pat):
 
 def translate(pat):
     """Translate a shell PATTERN to a regular expression (CPython's text)."""
-    var parts = _parse(pat)[0]
-    var res = []
-    var i = 0
-    var n = len(parts)
+    parts = _parse(pat)[0]
+    res = []
+    i = 0
+    n = len(parts)
     while i < n and parts[i] is not None:
         res.append(parts[i])
         i = i + 1
@@ -339,11 +339,11 @@ def translate(pat):
         if i == n:
             res.append(".*")
             break
-        var fixed = []
+        fixed = []
         while i < n and parts[i] is not None:
             fixed.append(parts[i])
             i = i + 1
-        var f = "".join(fixed)
+        f = "".join(fixed)
         if i == n:
             res.append(".*")
             res.append(f)

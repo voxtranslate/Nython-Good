@@ -78,7 +78,7 @@ def _normcase(p):
 
 def _is_internal_frame(frame):
     """Signal whether the frame is a CPython or logging module internal."""
-    var filename = _normcase(frame.f_code.co_filename)
+    filename = _normcase(frame.f_code.co_filename)
     return filename == _srcfile or ("importlib" in filename and "_bootstrap" in filename)
 
 # If you don't want threading information in the log, set this to False
@@ -210,12 +210,12 @@ def _releaseLock():
 # ── LogRecord ────────────────────────────────────────────────────────────────
 
 def _basename(p):
-    var i = max(p.rfind("/"), p.rfind("\\"))
+    i = max(p.rfind("/"), p.rfind("\\"))
     return p[i + 1:]
 
 
 def _splitext0(p):
-    var i = p.rfind(".")
+    i = p.rfind(".")
     if i <= 0:
         return p
     return p[:i]
@@ -238,7 +238,7 @@ class LogRecord:
         """
         Initialize a logging record with interesting information.
         """
-        var ct = time_ns()
+        ct = time_ns()
         self.name = name
         self.msg = msg
         if args and len(args) == 1 and isinstance(args[0], dict) and args[0]:
@@ -287,7 +287,7 @@ class LogRecord:
         Return the message for this LogRecord after merging any user-supplied
         arguments with the message.
         """
-        var msg = str(self.msg)
+        msg = str(self.msg)
         if self.args:
             msg = msg % self.args
         return msg
@@ -321,7 +321,7 @@ def makeLogRecord(dict):
     a socket connection (which is sent as a dictionary) into a LogRecord
     instance.
     """
-    var rv = _logRecordFactory(None, None, "", 0, "", (), None, None)
+    rv = _logRecordFactory(None, None, "", 0, "", (), None, None)
     for k in dict:
         setattr(rv, k, dict[k])
     return rv
@@ -330,11 +330,11 @@ def makeLogRecord(dict):
 # ── Formatter styles ─────────────────────────────────────────────────────────
 
 def _record_values(record, defaults):
-    var values = {}
+    values = {}
     if defaults:
         for k in defaults:
             values[k] = defaults[k]
-    var d = record.__dict__
+    d = record.__dict__
     for k in d:
         values[k] = d[k]
     return values
@@ -363,15 +363,15 @@ class PercentStyle:
     def _fields(self):
         # names in %(name)<flags><width><.prec><conv>, as CPython's
         # validation_pattern finds them
-        var out = []
-        var s = self._fmt
-        var i = s.find("%(")
+        out = []
+        s = self._fmt
+        i = s.find("%(")
         while i >= 0:
-            var j = s.find(")", i + 2)
+            j = s.find(")", i + 2)
             if j < 0:
                 break
-            var name = s[i + 2:j]
-            var k = j + 1
+            name = s[i + 2:j]
+            k = j + 1
             while k < len(s) and s[k] in "#0+ -":
                 k = k + 1
             while k < len(s) and (s[k] in "0123456789*"):
@@ -410,35 +410,35 @@ class StrFormatStyle(PercentStyle):
 
     def validate(self):
         """Validate the input format, ensure it is the correct string formatting style"""
-        var fields = []
-        var s = self._fmt
-        var i = 0
-        var n = len(s)
+        fields = []
+        s = self._fmt
+        i = 0
+        n = len(s)
         while i < n:
-            var c = s[i]
+            c = s[i]
             if c == "{":
                 if i + 1 < n and s[i + 1] == "{":
                     i = i + 2
                     continue
-                var j = s.find("}", i)
+                j = s.find("}", i)
                 if j < 0:
                     raise ValueError("invalid format: Single '{' encountered in format string")
-                var body = s[i + 1:j]
-                var name = body
+                body = s[i + 1:j]
+                name = body
                 for sep in ["!", ":"]:
-                    var p = name.find(sep)
+                    p = name.find(sep)
                     if p >= 0:
                         name = name[:p]
-                var field = name
+                field = name
                 for sep in [".", "["]:
-                    var p2 = field.find(sep)
+                    p2 = field.find(sep)
                     if p2 >= 0:
                         field = field[:p2]
                 if not field or not _is_ident_start(field[0]) or not all([_is_ident_char(ch) for ch in field]):
                     raise ValueError("invalid field name/expression: " + repr(name))
-                var bang = body.find("!")
+                bang = body.find("!")
                 if bang >= 0:
-                    var conv = body[bang + 1:bang + 2]
+                    conv = body[bang + 1:bang + 2]
                     if conv not in "rsa" or not conv:
                         raise ValueError("invalid conversion: " + repr(conv))
                 fields.append(field)
@@ -460,18 +460,18 @@ class StringTemplateStyle(PercentStyle):
     asctime_search = "$" + "{asctime}"
 
     def usesTime(self):
-        var fmt = self._fmt
+        fmt = self._fmt
         return fmt.find("$asctime") >= 0 or fmt.find(self.asctime_search) >= 0
 
     def _scan(self, values):
         # string.Template's rules: $$, $identifier, ${identifier}
-        var s = self._fmt
-        var out = []
-        var fields = []
-        var i = 0
-        var n = len(s)
+        s = self._fmt
+        out = []
+        fields = []
+        i = 0
+        n = len(s)
         while i < n:
-            var c = s[i]
+            c = s[i]
             if c != "$":
                 out.append(c)
                 i = i + 1
@@ -480,16 +480,16 @@ class StringTemplateStyle(PercentStyle):
                 out.append("$")
                 i = i + 2
                 continue
-            var name = None
+            name = None
             if i + 1 < n and s[i + 1] == "{":
-                var j = s.find("}", i + 2)
+                j = s.find("}", i + 2)
                 if j >= 0:
-                    var nm = s[i + 2:j]
+                    nm = s[i + 2:j]
                     if nm and _is_ident_start(nm[0]) and all([_is_ident_char(ch) for ch in nm]):
                         name = nm
                         i = j + 1
             elif i + 1 < n and _is_ident_start(s[i + 1]):
-                var k = i + 1
+                k = i + 1
                 while k < n and _is_ident_char(s[k]):
                     k = k + 1
                 name = s[i + 1:k]
@@ -527,11 +527,11 @@ _STYLES = {
 def _exc_str(value):
     # str(exception) as CPython gives it: a KeyError shows its key's repr
     # (Nython's KeyError("k") reads k; the runtime's own carry the quotes)
-    var s = str(value)
+    s = str(value)
     if isinstance(value, KeyError):
-        var a = getattr(value, "args", ())
+        a = getattr(value, "args", ())
         if len(a) == 1:
-            var a0 = a[0]
+            a0 = a[0]
             if not isinstance(a0, str):
                 return repr(a0)
             if not (len(a0) >= 2 and a0[0] == a0[-1] and (a0[0] == "'" or a0[0] == "\"")):
@@ -542,23 +542,23 @@ def _exc_str(value):
 def _exception_text(ei):
     # "Traceback (most recent call last):" + the exception line, as
     # traceback.format_exception lays it out (Nython keeps no frames).
-    var value = ei[1] if ei and len(ei) > 1 else None
-    var etype = ei[0] if ei and len(ei) > 0 else None
+    value = ei[1] if ei and len(ei) > 1 else None
+    etype = ei[0] if ei and len(ei) > 0 else None
     if value is None and etype is None:
         return "NoneType: None"
     if etype is None:
         etype = type(value)
-    var tname = getattr(etype, "__qualname__", None) or getattr(etype, "__name__", None) or str(etype)
-    var mod = getattr(etype, "__module__", None)
+    tname = getattr(etype, "__qualname__", None) or getattr(etype, "__name__", None) or str(etype)
+    mod = getattr(etype, "__module__", None)
     if mod is not None and mod not in ["__main__", "builtins"] and isinstance(mod, str):
         tname = mod + "." + tname
-    var msg = ""
+    msg = ""
     if value is not None:
         try:
             msg = _exc_str(value)
         except Exception:
             msg = "<exception str() failed>"
-    var line = tname if msg == "" else tname + ": " + msg
+    line = tname if msg == "" else tname + ": " + msg
     return "Traceback (most recent call last):\n" + line
 
 
@@ -610,14 +610,14 @@ class Formatter:
         time of the record. Otherwise, an ISO8601-like (or RFC 3339-like)
         format is used: "%Y-%m-%d %H:%M:%S,uuu".
         """
-        var conv = self.converter
-        var ct = None
+        conv = self.converter
+        ct = None
         if conv is None:
             ct = time_localtime(record.created)
         else:
             ct = conv(record.created)
-        var tm = _broken_down(ct)
-        var s = ""
+        tm = _broken_down(ct)
+        s = ""
         if datefmt:
             s = time_strftime(datefmt, tm)
         else:
@@ -632,7 +632,7 @@ class Formatter:
         """
         # the whole traceback, as traceback.print_exception lays it out
         # (round 78: the engines' tracebacks have their frames)
-        var s = ""
+        s = ""
         if ei and len(ei) > 1 and ei[1] is not None:
             import traceback
             s = "".join(traceback.format_exception(ei[0], ei[1], ei[2] if len(ei) > 2 else None))
@@ -678,7 +678,7 @@ class Formatter:
         record.message = record.getMessage()
         if self.usesTime():
             record.asctime = self.formatTime(record, self.datefmt)
-        var s = self.formatMessage(record)
+        s = self.formatMessage(record)
         if record.exc_info:
             # Cache the traceback text to avoid converting it multiple times
             # (it's constant anyway)
@@ -741,7 +741,7 @@ class BufferingFormatter:
         """
         Format the specified records and return the result as a string.
         """
-        var rv = ""
+        rv = ""
         if len(records) > 0:
             rv = rv + self.formatHeader(records)
             for record in records:
@@ -832,7 +832,7 @@ class Filterer:
         a false value.
         """
         for f in self.filters:
-            var result = None
+            result = None
             if hasattr(f, "filter"):
                 result = f.filter(record)
             else:
@@ -857,7 +857,7 @@ def _contains_same(lst, x):
 
 
 def _remove_same(lst, x):
-    var i = 0
+    i = 0
     while i < len(lst):
         if id(lst[i]) == id(x):
             del lst[i]
@@ -979,7 +979,7 @@ class Handler(Filterer):
         If a formatter is set, use it. Otherwise, use the default formatter
         for the module.
         """
-        var fmt = self.formatter
+        fmt = self.formatter
         if not fmt:
             fmt = _defaultFormatter
         return fmt.format(record)
@@ -1004,7 +1004,7 @@ class Handler(Filterer):
         Returns an instance of the log record that was emitted
         if it passed all filters, otherwise a false value is returned.
         """
-        var rv = self.filter(record)
+        rv = self.filter(record)
         if isinstance(rv, LogRecord):
             record = rv
         if rv:
@@ -1061,9 +1061,9 @@ class Handler(Filterer):
         """
         if raiseExceptions:
             try:
-                var err = sys.stderr
+                err = sys.stderr
                 err.write("--- Logging error ---\n")
-                var e = _ny_exc_current()
+                e = _ny_exc_current()
                 if e is not None:
                     err.write(_exception_text((type(e), e, None)) + "\n")
                 err.write("Call stack:\n")
@@ -1077,7 +1077,7 @@ class Handler(Filterer):
                 pass
 
     def __repr__(self):
-        var level = getLevelName(self.level)
+        level = getLevelName(self.level)
         return "<" + self.__class__.__name__ + " (" + str(level) + ")>"
 
 
@@ -1123,8 +1123,8 @@ class StreamHandler(Handler):
         output to the stream.
         """
         try:
-            var msg = self.format(record)
-            var stream = self.stream
+            msg = self.format(record)
+            stream = self.stream
             # issue 35046: merged two stream.writes into one.
             stream.write(msg + self.terminator)
             self.flush()
@@ -1143,7 +1143,7 @@ class StreamHandler(Handler):
         """
         if id(stream) == id(self.stream):
             return None
-        var result = self.stream
+        result = self.stream
         self.acquire()
         try:
             self.flush()
@@ -1153,8 +1153,8 @@ class StreamHandler(Handler):
         return result
 
     def __repr__(self):
-        var level = getLevelName(self.level)
-        var name = str(getattr(self.stream, "name", ""))
+        level = getLevelName(self.level)
+        name = str(getattr(self.stream, "name", ""))
         #  bpo-36015: name can be an int
         if name:
             name = name + " "
@@ -1203,7 +1203,7 @@ class FileHandler(StreamHandler):
                     try:
                         self.flush()
                     finally:
-                        var stream = self.stream
+                        stream = self.stream
                         self.stream = None
                         if hasattr(stream, "close"):
                             stream.close()
@@ -1242,7 +1242,7 @@ class FileHandler(StreamHandler):
             StreamHandler.emit(self, record)
 
     def __repr__(self):
-        var level = getLevelName(self.level)
+        level = getLevelName(self.level)
         return "<" + self.__class__.__name__ + " " + self.baseFilename + " (" + str(level) + ")>"
 
 
@@ -1343,7 +1343,7 @@ class Manager:
         logger and fix up the parent/child references which pointed to the
         placeholder to now point to the logger.
         """
-        var rv = None
+        rv = None
         if not isinstance(name, str):
             raise TypeError("A logger name must be a string")
         _acquireLock()
@@ -1351,7 +1351,7 @@ class Manager:
             if name in self.loggerDict:
                 rv = self.loggerDict[name]
                 if isinstance(rv, PlaceHolder):
-                    var ph = rv
+                    ph = rv
                     rv = (self.loggerClass or _loggerClass)(name)
                     rv.manager = self
                     self.loggerDict[name] = rv
@@ -1387,15 +1387,15 @@ class Manager:
         Ensure that there are either loggers or placeholders all the way
         from the specified logger to the root of the logger hierarchy.
         """
-        var name = alogger.name
-        var i = name.rfind(".")
-        var rv = None
+        name = alogger.name
+        i = name.rfind(".")
+        rv = None
         while (i > 0) and not rv:
-            var substr = name[:i]
+            substr = name[:i]
             if substr not in self.loggerDict:
                 self.loggerDict[substr] = PlaceHolder(alogger)
             else:
-                var obj = self.loggerDict[substr]
+                obj = self.loggerDict[substr]
                 if isinstance(obj, Logger):
                     rv = obj
                 else:
@@ -1410,8 +1410,8 @@ class Manager:
         Ensure that children of the placeholder ph are connected to the
         specified logger.
         """
-        var name = alogger.name
-        var namelen = len(name)
+        name = alogger.name
+        namelen = len(name)
         for c in ph.loggerMap:
             #The if means ... if not c.parent.name.startswith(nm)
             if c.parent.name[:namelen] != name:
@@ -1426,7 +1426,7 @@ class Manager:
         _acquireLock()
         try:
             for name in self.loggerDict:
-                var logger = self.loggerDict[name]
+                logger = self.loggerDict[name]
                 if isinstance(logger, Logger):
                     logger._cache.clear()
             self.root._cache.clear()
@@ -1537,18 +1537,18 @@ class Logger(Filterer):
         file name, line number and function name.
         """
         # CPython 3.12's, over the engines' frames (round 78)
-        var f = currentframe()
+        f = currentframe()
         if f is None:
             return ("(unknown file)", 0, "(unknown function)", None)
         while stacklevel > 0:
-            var next_f = f.f_back
+            next_f = f.f_back
             if next_f is None:
                 break
             f = next_f
             if not _is_internal_frame(f):
                 stacklevel = stacklevel - 1
-        var co = f.f_code
-        var sinfo = None
+        co = f.f_code
+        sinfo = None
         if stack_info:
             import traceback
             sinfo = "Stack (most recent call last):\n" + "".join(traceback.format_stack(f))
@@ -1562,8 +1562,8 @@ class Logger(Filterer):
         A factory method which can be overridden in subclasses to create
         specialized LogRecords.
         """
-        var factory = self.manager.logRecordFactory or _logRecordFactory
-        var rv = factory(name, level, fn, lno, msg, args, exc_info, func, sinfo)
+        factory = self.manager.logRecordFactory or _logRecordFactory
+        rv = factory(name, level, fn, lno, msg, args, exc_info, func, sinfo)
         if extra is not None:
             for key in extra:
                 if (key in ["message", "asctime"]) or hasattr(rv, key):
@@ -1577,13 +1577,13 @@ class Logger(Filterer):
         Low-level logging routine which creates a LogRecord and then calls
         all the handlers of this logger to handle the record.
         """
-        var fc = self.findCaller(stack_info, stacklevel)
+        fc = self.findCaller(stack_info, stacklevel)
         if exc_info:
             if isinstance(exc_info, BaseException):
                 exc_info = (type(exc_info), exc_info, exc_info.__traceback__)
             elif not isinstance(exc_info, tuple):
                 exc_info = sys.exc_info()
-        var record = self.makeRecord(self.name, level, fc[0], fc[1], msg, args,
+        record = self.makeRecord(self.name, level, fc[0], fc[1], msg, args,
                                      exc_info, fc[2], extra, fc[3])
         self.handle(record)
 
@@ -1596,7 +1596,7 @@ class Logger(Filterer):
         """
         if self.disabled:
             return
-        var maybe_record = self.filter(record)
+        maybe_record = self.filter(record)
         if not maybe_record:
             return
         if isinstance(maybe_record, LogRecord):
@@ -1634,8 +1634,8 @@ class Logger(Filterer):
         attribute set to zero is found - that will be the last logger which
         is checked for the existence of handlers.
         """
-        var c = self
-        var rv = False
+        c = self
+        rv = False
         while c:
             if c.handlers:
                 rv = True
@@ -1656,8 +1656,8 @@ class Logger(Filterer):
         logger with the "propagate" attribute set to zero is found - that
         will be the last logger whose handlers are called.
         """
-        var c = self
-        var found = 0
+        c = self
+        found = 0
         while c:
             for hdlr in list(c.handlers):
                 found = found + 1
@@ -1682,7 +1682,7 @@ class Logger(Filterer):
         Loop through this logger and its parents in the logger hierarchy,
         looking for a non-zero logging level. Return the first one found.
         """
-        var logger = self
+        logger = self
         while logger:
             if logger.level:
                 return logger.level
@@ -1695,11 +1695,11 @@ class Logger(Filterer):
         """
         if self.disabled:
             return False
-        var hit = self._cache.get(level)
+        hit = self._cache.get(level)
         if hit is not None:
             return hit
         _acquireLock()
-        var is_enabled = False
+        is_enabled = False
         try:
             if self.manager.disable >= level:
                 is_enabled = False
@@ -1733,11 +1733,11 @@ class Logger(Filterer):
         """
         Return the set of loggers that are immediate children of this one.
         """
-        var out = []
+        out = []
         _acquireLock()
         try:
             for name in self.manager.loggerDict:
-                var item = self.manager.loggerDict[name]
+                item = self.manager.loggerDict[name]
                 if isinstance(item, Logger) and item.parent is not None and _same(item.parent, self):
                     out.append(item)
         finally:
@@ -1745,7 +1745,7 @@ class Logger(Filterer):
         return set(out)
 
     def __repr__(self):
-        var level = getLevelName(self.getEffectiveLevel())
+        level = getLevelName(self.getEffectiveLevel())
         return "<" + self.__class__.__name__ + " " + self.name + " (" + str(level) + ")>"
 
 
@@ -1762,7 +1762,7 @@ class RootLogger(Logger):
         Logger.__init__(self, "root", level)
 
     def __repr__(self):
-        var level = getLevelName(self.getEffectiveLevel())
+        level = getLevelName(self.getEffectiveLevel())
         return "<RootLogger root (" + str(level) + ")>"
 
 
@@ -1800,7 +1800,7 @@ class LoggerAdapter:
         LoggerAdapter subclass for your specific needs.
         """
         if self.merge_extra and "extra" in kwargs:
-            var merged = dict(self.extra or {})
+            merged = dict(self.extra or {})
             for k in kwargs["extra"]:
                 merged[k] = kwargs["extra"][k]
             kwargs["extra"] = merged
@@ -1835,7 +1835,7 @@ class LoggerAdapter:
         contextual information from this adapter instance.
         """
         if self.isEnabledFor(level):
-            var mk = self.process(msg, kwargs)
+            mk = self.process(msg, kwargs)
             self.logger.log(level, mk[0], *args, **mk[1])
 
     def isEnabledFor(self, level):
@@ -1862,8 +1862,8 @@ class LoggerAdapter:
         return self.logger.name
 
     def __repr__(self):
-        var logger = self.logger
-        var level = getLevelName(logger.getEffectiveLevel())
+        logger = self.logger
+        level = getLevelName(logger.getEffectiveLevel())
         return "<" + self.__class__.__name__ + " " + logger.name + " (" + str(level) + ")>"
 
 
@@ -1894,15 +1894,15 @@ def basicConfig(**kwargs):
     """
     _acquireLock()
     try:
-        var force = kwargs.pop("force", False)
-        var encoding = kwargs.pop("encoding", None)
-        var errors = kwargs.pop("errors", "backslashreplace")
+        force = kwargs.pop("force", False)
+        encoding = kwargs.pop("encoding", None)
+        errors = kwargs.pop("errors", "backslashreplace")
         if force:
             for h in list(root.handlers):
                 root.removeHandler(h)
                 h.close()
         if len(root.handlers) == 0:
-            var handlers = kwargs.pop("handlers", None)
+            handlers = kwargs.pop("handlers", None)
             if handlers is None:
                 if "stream" in kwargs and "filename" in kwargs:
                     raise ValueError("'stream' and 'filename' should not be specified together")
@@ -1910,32 +1910,32 @@ def basicConfig(**kwargs):
                 if "stream" in kwargs or "filename" in kwargs:
                     raise ValueError("'stream' or 'filename' should not be specified together with 'handlers'")
             if handlers is None:
-                var filename = kwargs.pop("filename", None)
-                var mode = kwargs.pop("filemode", "a")
-                var h = None
+                filename = kwargs.pop("filename", None)
+                mode = kwargs.pop("filemode", "a")
+                h = None
                 if filename:
                     if "b" in mode:
                         errors = None
                     h = FileHandler(filename, mode, encoding, False, errors)
                 else:
-                    var stream = kwargs.pop("stream", None)
+                    stream = kwargs.pop("stream", None)
                     h = StreamHandler(stream)
                 handlers = [h]
-            var dfs = kwargs.pop("datefmt", None)
-            var style = kwargs.pop("style", "%")
+            dfs = kwargs.pop("datefmt", None)
+            style = kwargs.pop("style", "%")
             if style not in _STYLES:
                 raise ValueError("Style must be one of: " + ",".join(list(_STYLES.keys())))
-            var fs = kwargs.pop("format", _STYLES[style][1])
-            var fmt = Formatter(fs, dfs, style)
+            fs = kwargs.pop("format", _STYLES[style][1])
+            fmt = Formatter(fs, dfs, style)
             for hd in handlers:
                 if hd.formatter is None:
                     hd.setFormatter(fmt)
                 root.addHandler(hd)
-            var level = kwargs.pop("level", None)
+            level = kwargs.pop("level", None)
             if level is not None:
                 root.setLevel(level)
             if kwargs:
-                var keys = ", ".join(list(kwargs.keys()))
+                keys = ", ".join(list(kwargs.keys()))
                 raise ValueError("Unrecognised argument(s): " + keys)
     finally:
         _releaseLock()
@@ -2055,7 +2055,7 @@ def shutdown(handlerList=None):
     """
     if handlerList is None:
         handlerList = _handlerList
-    var hs = list(handlerList)
+    hs = list(handlerList)
     hs.reverse()
     for h in hs:
         try:
@@ -2122,8 +2122,8 @@ def _showwarning(message, category, filename, lineno, file=None, line=None):
         if _warnings_showwarning is not None:
             _warnings_showwarning(message, category, filename, lineno, file, line)
     else:
-        var s = warnings.formatwarning(message, category, filename, lineno, line)
-        var logger = getLogger("py.warnings")
+        s = warnings.formatwarning(message, category, filename, lineno, line)
+        logger = getLogger("py.warnings")
         if not logger.handlers:
             logger.addHandler(NullHandler())
         # bpo-46557: Log str(s) as msg instead of logger.warning("%s", s)
