@@ -141,7 +141,7 @@ if NYTHON:
     first = read(entry)
     check("cache: the entry names the front end's version, the mode and flags, the source's size and hash",
           [first.split("\n")[0], first.split("\n")[1].split(" ")[:5]],
-          ["nython-pyfront CPython-3.12.3+nython-1", ["key", "exec", "0", "1", "28"]])
+          ["nython-pyfront CPython-3.12.3+nython-1", ["key", "exec", "0", "1", str(os.path.getsize(os.path.join(C, "helper.py")))]])
     m0 = os.stat(entry).st_mtime_ns
     got = run_c(["prog.py"])
     check("cache: a second run reuses the entry (not rewritten)", [got[:2], os.stat(entry).st_mtime_ns == m0], [[0, "42\n"], True])
@@ -173,8 +173,8 @@ if NYTHON:
     pfx = os.path.join(T, "pfx")
     got = run_c(["-c", "import sys, helper\nprint(sys.pycache_prefix, helper.f(1))"], {"PYTHONPYCACHEPREFIX": pfx})
     cabs = os.path.realpath(C)
-    check("cache: PYTHONPYCACHEPREFIX puts the entry under the prefix, at the source's absolute directory",
-          [got[:2], os.path.exists(os.path.join(pfx, cabs.lstrip("/"), "helper.py.nython-pyfront")),
+    check("cache: PYTHONPYCACHEPREFIX puts the entry under the prefix, at the source's absolute directory (without its drive)",
+          [got[:2], os.path.exists(os.path.join(pfx, os.path.splitdrive(cabs)[1].lstrip("/\\"), "helper.py.nython-pyfront")),
            os.path.exists(os.path.join(C, "__pycache__"))], [[0, pfx + " 21\n"], True, False])
     R = os.path.join(T, "readonly")
     os.mkdir(R)

@@ -6766,7 +6766,10 @@ private:
             }
             return g("source");
         }
-        if(v.type==VMType::BYTES) return v.bdata();
+        if(v.type==VMType::BYTES){   // (round 88: bytes' UTF-8 BOM is their encoding's mark, as CPython's tokenizer reads it)
+            const std::string& b=v.bdata();
+            return b.compare(0,3,"\xEF\xBB\xBF")==0?b.substr(3):b;
+        }
         if(v.type==VMType::STRING) return v.s;
         // (round 83: compile()'s own message names AST objects, as CPython's)
         raise_native_exception("TypeError",std::string(who)+"() arg 1 must be a string, bytes or "+(std::string(who)=="compile"?"AST":"code")+" object");

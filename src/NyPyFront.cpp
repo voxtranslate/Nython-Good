@@ -381,12 +381,13 @@ static PyCont* new_cont() {
     t_pool->conts.push_back(std::make_unique<PyCont>());
     return t_pool->conts.back().get();
 }
-PyObject* PyLong_FromLong(long v) {
+PyObject* PyLong_FromLongLong(long long v) {
     PyObject* o = pyf_new(OB_INT);
     o->ival = v;
     o->s = std::to_string(v);
     return o;
 }
+PyObject* PyLong_FromLong(long v) { return PyLong_FromLongLong(v); }
 PyObject* PyDict_New() { PyObject* o = pyf_new(OB_DICT); o->cont = new_cont(); return o; }
 static int cont_set(PyObject* d, PyObject* k, PyObject* v) {
     PyCont* c = d->cont;
@@ -1077,9 +1078,8 @@ std::string cache_path(const std::string& path) {
 #ifdef _WIN32
     char full[4096];
     if (_fullpath(full, dir.empty() ? "." : dir.c_str(), sizeof full)) abs = full;
-    std::string rel;
-    for (char c : abs) rel += c == ':' ? '_' : c;   // (no drive colon inside a path)
-    abs = rel;
+    // the drive dropped, as cache_from_source does (C:\src\m.py -> PREFIX\src\m.py)
+    if (abs.size() >= 2 && abs[1] == ':' && !is_sep(abs[0])) abs.erase(0, 2);
 #else
     if (abs.empty() || abs[0] != '/') {
         char cwd[4096];

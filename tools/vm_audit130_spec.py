@@ -809,6 +809,32 @@ FLAGGED = [
     ("single", "if x:\n    pass", 0x200), ("single", "x = 1\ny = 2\n", 0),
 ]
 
+# sources with CRLF (and lone CR) line endings - as a Windows editor saves
+# them: compile() of their bytes and of their text, and the printed form of
+# the file run byte for byte as a child's main file
+CRLF = [
+    "def f(x):\r\n    return x +\r\n\r\nprint(f(1)\r\n",
+    "x = 1\r\nif x\r\n    y = 2\r\n",
+    's = """abc\r\ndef\r\n"""\r\nt = (1,\r\n     2\r\n     3)\r\n',
+    "x = 1\r\n  y = 2\r\n",
+    'class A:\r\n    def m(self):\r\n        x = "unterminated\r\n',
+    "def g():\r\n\tif 1:\r\n        pass\r\n",
+    "a = [1, 2\r\nb = 3\r\n",
+    "x = 1\r\ny = f'{x!z}'\r\n",
+    "def f():\r\n    return\r\n  x = 1\r\n",
+    "import os\r\nfor i in range(3):\r\nprint(i)\r\n",
+    "x = (1 +\r\n",
+    "x = 1\ry = 2 +\r\n",
+    'x = """a\r\nb\r\nc\r\n',
+    "def f(a, a):\r\n    pass\r\n",
+    "x = 1\r\nprint(x))\r\n",
+    "\ufeffx = 1\r\nprint(x))\r\n",
+    "x = 1 + \\\r\n    2 +\r\n",
+    "x = '''a\r\nb''' +\r\n",
+    "if x:\r\n    pass\r\n  else:\r\n    pass\r\n",
+    "x = 1\r\ny = 2\r\n",
+]
+
 
 def fields(e):
     a1 = list(e.args[1]) if len(e.args) > 1 and isinstance(e.args[1], tuple) else None
@@ -832,6 +858,18 @@ def run(args, cwd, src=None, name="prog.py"):
             fh.write(src)
     r = subprocess.run([sys.executable] + args, capture_output=True, cwd=cwd, timeout=120)
     return [r.returncode, r.stderr.decode("utf-8", "replace").replace("\r\n", "\n").replace(cwd + os.sep, "").replace(cwd, "<T>")]
+
+
+def runb(args, cwd, data, name):
+    # (the file written byte for byte: its line endings as given)
+    with open(os.path.join(cwd, name), "wb") as fh:
+        fh.write(data)
+    return run(args, cwd)
+
+
+def crlf_case(s):
+    return [outcome(lambda: compile(s.encode("utf-8"), "<crlf>", "exec", dont_inherit=True)),
+            outcome(lambda: compile(s, "<crlf>", "exec", dont_inherit=True))]
 
 
 def syntax_tail(err):
@@ -887,6 +925,8 @@ HEADER = '''# nython: python    (the checks run under python3.12 too: Python's s
 #   %(ninteractive)d inputs to codeop.compile_command (code / incomplete / error),
 #     %(nflagged)d compile() calls with flags (PyCF_ONLY_AST, ALLOW_INCOMPLETE_INPUT,
 #     TYPE_COMMENTS, ALLOW_TOP_LEVEL_AWAIT, BARRY_AS_BDFL, DONT_IMPLY_DEDENT)
+#   %(ncrlf)d sources with CRLF / CR line endings: compile() of their bytes and
+#     of their text, and printed as a main file
 #   Nython-only: SyntaxError.ny_repairs and nython --explain-syntax (the
 #     least-cost repair engine after Diekmann & Tratt 2020), Nython-language
 #     source keeping Nython's constructs and getting CPython's message where
@@ -1014,6 +1054,17 @@ def flagged(m, s, fl):
 
 for m, s, fl, want in FLAGGED:
     check("compile flags=%#x %r" % (fl, s), flagged(m, s, fl), want)
+
+# ── CRLF and CR line endings: the positions CPython gives them ───────────────
+def runb(args, data, name):
+    with open(os.path.join(T, name), "wb") as fh:
+        fh.write(data)
+    return run(args)
+
+for i, (src, want_b, want_t, want_p) in enumerate(CRLF):
+    check("crlf #%d bytes %r" % (i, src[:40]), outcome(lambda: compile(src.encode("utf-8"), "<crlf>", "exec", dont_inherit=True)), want_b)
+    check("crlf #%d text %r" % (i, src[:40]), outcome(lambda: compile(src, "<crlf>", "exec", dont_inherit=True)), want_t)
+    check("crlf #%d printed %r" % (i, src[:40]), runb(["crlf.py"], src.encode("utf-8"), "crlf.py"), want_p)
 '''
 
 TAIL = r'''
@@ -1058,12 +1109,13 @@ def main():
             formatted.append((m, s, "".join(traceback.format_exception_only(type(e), e))))
     inter = [(m, s, interactive(m, s)) for m, s in INTERACTIVE]
     flags = [(m, s, fl, flagged(m, s, fl)) for m, s, fl in FLAGGED]
+    crlf = [tuple([s] + crlf_case(s) + [runb(["crlf.py"], tmp, s.encode("utf-8"), "crlf.py")]) for s in CRLF]
     nython_only = open(os.path.join(HERE, "vm_audit130_nython.ny"), encoding="utf-8").read()
     out = io.StringIO()
     ninvalid = sum(1 for c in cases if c[2] is not None)
     out.write(HEADER % {"ncases": len(cases), "ninvalid": ninvalid, "nvalid": len(cases) - ninvalid,
                         "nprinted": len(printed), "nimported": len(imported), "nformatted": len(formatted),
-                        "ninteractive": len(inter), "nflagged": len(flags)})
+                        "ninteractive": len(inter), "nflagged": len(flags), "ncrlf": len(crlf)})
     out.write("\nCASES = [\n")
     for c in cases:
         out.write("    %r,\n" % (c,))
@@ -1081,6 +1133,9 @@ def main():
         out.write("    %r,\n" % (c,))
     out.write("]\n\nFLAGGED = [\n")
     for c in flags:
+        out.write("    %r,\n" % (c,))
+    out.write("]\n\nCRLF = [\n")
+    for c in crlf:
         out.write("    %r,\n" % (c,))
     out.write("]\n")
     out.write(BODY.replace("%(ast_gaps)r", repr(sorted(AST_GAPS))))

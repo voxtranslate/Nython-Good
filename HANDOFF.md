@@ -844,14 +844,36 @@ which has no parse table:
   rules; continuation by re-checking the repaired *text*, so each next
   error is the real compiler's, with its message, not a cascade.
 
-**Verification**: vm_audit130 1344 checks on both engines (27 ast.parse
-checks skipped on Nython, listed in the test) and under python3.12;
+**Verification**: vm_audit130 1417 checks on both engines (27 ast.parse
+checks skipped on Nython, listed in the test), 1404 under python3.12;
 vm_audit122 169, 51 52, 108 224, 84 212, 119 85, 124 219, 63 65, 127 159,
 91 104, 71 97 on both engines; sweep `--base /tmp/t88/nython_base` 486
 runs, 0 not ok, 0 regressions, 2 fixed (vm_audit130 on both engines);
 ide_e2e 463 passed, ide_memprobe --check and ide_lint clean; cbp (85
 units), ny_classcheck, api_diff (524 modules, 10,679 names),
 `py_drop_var.py --check` clean.
+
+**Windows** (the merge's cross build): the front end compiles with
+MinGW-w64 - `PegAny` takes `NULL` of any integer type (one exact match
+for each: MinGW's NULL is a `long long` constant on Win64, glibc's
+`__null` a long; the `int`/`long` overloads were ambiguous there), and
+`PyLong_FromVoidPtr` keeps the whole pointer (symtable's block keys;
+`long` is 32 bits on Windows); the asdl struct hack no longer warns
+(-Warray-bounds); an entry under `PYTHONPYCACHEPREFIX` drops the source's
+drive, as cache_from_source does (`C:\src\m.py` -> `PREFIX\src\...`);
+`tools/cross_windows.sh` recompiles the front end's two units when a
+file of src/pyfront changes (it only looked at include/). vm_audit130 has
+20 sources with CRLF / CR line endings (compile() of their bytes and text,
+printed as a main file written byte for byte), and compile()/exec() of
+*bytes* drop a UTF-8 BOM as CPython's tokenizer does (both engines; a str
+keeps it: "invalid non-printable character U+FEFF"). Under Wine (64-bit):
+vm_audit130 1417 on both engines, vm_audit122 169, vm_audit127 157 (its
+POSIX-only checks skipped); `--explain-syntax` of a CRLF file named by a
+relative path (either separator) or an absolute `Z:\` path gives the
+report an LF file gives on Linux, with CPython's positions (--json too).
+Not cross-compiled for i686 here (no i686 MinGW in this container): the
+front end's units pass GCC's `-m32` syntax check (32-bit size_t and long,
+no __int128).
 
 **Not done / found**:
 - ast.parse of a source CPython's parser accepts and its compiler rejects

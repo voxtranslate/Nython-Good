@@ -20,6 +20,8 @@
 #   29 inputs to codeop.compile_command (code / incomplete / error),
 #     13 compile() calls with flags (PyCF_ONLY_AST, ALLOW_INCOMPLETE_INPUT,
 #     TYPE_COMMENTS, ALLOW_TOP_LEVEL_AWAIT, BARRY_AS_BDFL, DONT_IMPLY_DEDENT)
+#   20 sources with CRLF / CR line endings: compile() of their bytes and
+#     of their text, and printed as a main file
 #   Nython-only: SyntaxError.ny_repairs and nython --explain-syntax (the
 #     least-cost repair engine after Diekmann & Tratt 2020), Nython-language
 #     source keeping Nython's constructs and getting CPython's message where
@@ -827,6 +829,29 @@ FLAGGED = [
     ('single', 'x = 1\ny = 2\n', 0, ['SyntaxError', 'multiple statements found while compiling a single statement', '<flags>', 1, 6, 1, 7, 'x = 1\n', 2, ['<flags>', 1, 6, 'x = 1\n', 1, 7]]),
 ]
 
+CRLF = [
+    ('def f(x):\r\n    return x +\r\n\r\nprint(f(1)\r\n', ['SyntaxError', 'invalid syntax', '<crlf>', 2, 15, 2, 16, '    return x +\n', 2, ['<crlf>', 2, 15, '    return x +\n', 2, 16]], ['SyntaxError', 'invalid syntax', '<crlf>', 2, 15, 2, 16, '    return x +\n', 2, ['<crlf>', 2, 15, '    return x +\n', 2, 16]], [1, '  File "crlf.py", line 2\n    return x +\n              ^\nSyntaxError: invalid syntax\n']),
+    ('x = 1\r\nif x\r\n    y = 2\r\n', ['SyntaxError', "expected ':'", '<crlf>', 2, 5, 2, 6, 'if x\n', 2, ['<crlf>', 2, 5, 'if x\n', 2, 6]], ['SyntaxError', "expected ':'", '<crlf>', 2, 5, 2, 6, 'if x\n', 2, ['<crlf>', 2, 5, 'if x\n', 2, 6]], [1, '  File "crlf.py", line 2\n    if x\n        ^\nSyntaxError: expected \':\'\n']),
+    ('s = """abc\r\ndef\r\n"""\r\nt = (1,\r\n     2\r\n     3)\r\n', ['SyntaxError', 'invalid syntax. Perhaps you forgot a comma?', '<crlf>', 5, 6, 6, 7, '     2', 2, ['<crlf>', 5, 6, '     2', 6, 7]], ['SyntaxError', 'invalid syntax. Perhaps you forgot a comma?', '<crlf>', 5, 6, 6, 7, '     2', 2, ['<crlf>', 5, 6, '     2', 6, 7]], [1, '  File "crlf.py", line 5\n    2\n    ^\nSyntaxError: invalid syntax. Perhaps you forgot a comma?\n']),
+    ('x = 1\r\n  y = 2\r\n', ['IndentationError', 'unexpected indent', '<crlf>', 2, 2, 2, -1, '  y = 2\n', 2, ['<crlf>', 2, 2, '  y = 2\n', 2, -1]], ['IndentationError', 'unexpected indent', '<crlf>', 2, 2, 2, -1, '  y = 2\n', 2, ['<crlf>', 2, 2, '  y = 2\n', 2, -1]], [1, '  File "crlf.py", line 2\n    y = 2\nIndentationError: unexpected indent\n']),
+    ('class A:\r\n    def m(self):\r\n        x = "unterminated\r\n', ['SyntaxError', 'unterminated string literal (detected at line 3)', '<crlf>', 3, 13, 3, 13, '        x = "unterminated', 2, ['<crlf>', 3, 13, '        x = "unterminated', 3, 13]], ['SyntaxError', 'unterminated string literal (detected at line 3)', '<crlf>', 3, 13, 3, 13, '        x = "unterminated', 2, ['<crlf>', 3, 13, '        x = "unterminated', 3, 13]], [1, '  File "crlf.py", line 3\n    x = "unterminated\n        ^\nSyntaxError: unterminated string literal (detected at line 3)\n']),
+    ('def g():\r\n\tif 1:\r\n        pass\r\n', ['TabError', 'inconsistent use of tabs and spaces in indentation', '<crlf>', 3, 1, 3, 0, '        pass\n', 2, ['<crlf>', 3, 1, '        pass\n', 3, 0]], ['TabError', 'inconsistent use of tabs and spaces in indentation', '<crlf>', 3, 1, 3, 0, '        pass\n', 2, ['<crlf>', 3, 1, '        pass\n', 3, 0]], [1, '  File "crlf.py", line 3\n    pass\nTabError: inconsistent use of tabs and spaces in indentation\n']),
+    ('a = [1, 2\r\nb = 3\r\n', ['SyntaxError', "'[' was never closed", '<crlf>', 1, 5, 1, 0, 'a = [1, 2', 2, ['<crlf>', 1, 5, 'a = [1, 2', 1, 0]], ['SyntaxError', "'[' was never closed", '<crlf>', 1, 5, 1, 0, 'a = [1, 2', 2, ['<crlf>', 1, 5, 'a = [1, 2', 1, 0]], [1, '  File "crlf.py", line 1\n    a = [1, 2\n        ^\nSyntaxError: \'[\' was never closed\n']),
+    ("x = 1\r\ny = f'{x!z}'\r\n", ['SyntaxError', "f-string: invalid conversion character 'z': expected 's', 'r', or 'a'", '<crlf>', 2, 10, 2, 11, "y = f'{x!z}'\n", 2, ['<crlf>', 2, 10, "y = f'{x!z}'\n", 2, 11]], ['SyntaxError', "f-string: invalid conversion character 'z': expected 's', 'r', or 'a'", '<crlf>', 2, 10, 2, 11, "y = f'{x!z}'\n", 2, ['<crlf>', 2, 10, "y = f'{x!z}'\n", 2, 11]], [1, '  File "crlf.py", line 2\n    y = f\'{x!z}\'\n             ^\nSyntaxError: f-string: invalid conversion character \'z\': expected \'s\', \'r\', or \'a\'\n']),
+    ('def f():\r\n    return\r\n  x = 1\r\n', ['IndentationError', 'unindent does not match any outer indentation level', '<crlf>', 3, 8, 3, -1, '  x = 1\n', 2, ['<crlf>', 3, 8, '  x = 1\n', 3, -1]], ['IndentationError', 'unindent does not match any outer indentation level', '<crlf>', 3, 8, 3, -1, '  x = 1\n', 2, ['<crlf>', 3, 8, '  x = 1\n', 3, -1]], [1, '  File "crlf.py", line 3\n    x = 1\n         ^\nIndentationError: unindent does not match any outer indentation level\n']),
+    ('import os\r\nfor i in range(3):\r\nprint(i)\r\n', ['IndentationError', "expected an indented block after 'for' statement on line 2", '<crlf>', 3, 1, 3, 6, 'print(i)\n', 2, ['<crlf>', 3, 1, 'print(i)\n', 3, 6]], ['IndentationError', "expected an indented block after 'for' statement on line 2", '<crlf>', 3, 1, 3, 6, 'print(i)\n', 2, ['<crlf>', 3, 1, 'print(i)\n', 3, 6]], [1, '  File "crlf.py", line 3\n    print(i)\n    ^\nIndentationError: expected an indented block after \'for\' statement on line 2\n']),
+    ('x = (1 +\r\n', ['SyntaxError', "'(' was never closed", '<crlf>', 1, 5, 1, 0, 'x = (1 +\n', 2, ['<crlf>', 1, 5, 'x = (1 +\n', 1, 0]], ['SyntaxError', "'(' was never closed", '<crlf>', 1, 5, 1, 0, 'x = (1 +\n', 2, ['<crlf>', 1, 5, 'x = (1 +\n', 1, 0]], [1, '  File "crlf.py", line 1\n    x = (1 +\n        ^\nSyntaxError: \'(\' was never closed\n']),
+    ('x = 1\ry = 2 +\r\n', ['SyntaxError', 'invalid syntax', '<crlf>', 2, 8, 2, 9, 'y = 2 +\n', 2, ['<crlf>', 2, 8, 'y = 2 +\n', 2, 9]], ['SyntaxError', 'invalid syntax', '<crlf>', 2, 8, 2, 9, 'y = 2 +\n', 2, ['<crlf>', 2, 8, 'y = 2 +\n', 2, 9]], [1, '  File "crlf.py", line 2\n    y = 2 +\n           ^\nSyntaxError: invalid syntax\n']),
+    ('x = """a\r\nb\r\nc\r\n', ['SyntaxError', 'unterminated triple-quoted string literal (detected at line 3)', '<crlf>', 1, 5, 1, 5, 'x = """a', 2, ['<crlf>', 1, 5, 'x = """a', 1, 5]], ['SyntaxError', 'unterminated triple-quoted string literal (detected at line 3)', '<crlf>', 1, 5, 1, 5, 'x = """a', 2, ['<crlf>', 1, 5, 'x = """a', 1, 5]], [1, '  File "crlf.py", line 1\n    x = """a\n        ^\nSyntaxError: unterminated triple-quoted string literal (detected at line 3)\n']),
+    ('def f(a, a):\r\n    pass\r\n', ['SyntaxError', "duplicate argument 'a' in function definition", '<crlf>', 1, 10, 1, 11, None, 1, None], ['SyntaxError', "duplicate argument 'a' in function definition", '<crlf>', 1, 10, 1, 11, None, 1, None], [1, '  File "crlf.py", line 1\n    def f(a, a):\n             ^\nSyntaxError: duplicate argument \'a\' in function definition\n']),
+    ('x = 1\r\nprint(x))\r\n', ['SyntaxError', "unmatched ')'", '<crlf>', 2, 9, 2, 9, 'print(x))', 2, ['<crlf>', 2, 9, 'print(x))', 2, 9]], ['SyntaxError', "unmatched ')'", '<crlf>', 2, 9, 2, 9, 'print(x))', 2, ['<crlf>', 2, 9, 'print(x))', 2, 9]], [1, '  File "crlf.py", line 2\n    print(x))\n            ^\nSyntaxError: unmatched \')\'\n']),
+    ('\ufeffx = 1\r\nprint(x))\r\n', ['SyntaxError', "unmatched ')'", '<crlf>', 2, 9, 2, 9, 'print(x))', 2, ['<crlf>', 2, 9, 'print(x))', 2, 9]], ['SyntaxError', 'invalid non-printable character U+FEFF', '<crlf>', 1, 1, 1, 1, '\ufeffx = 1', 2, ['<crlf>', 1, 1, '\ufeffx = 1', 1, 1]], [1, '  File "crlf.py", line 2\n    print(x))\n            ^\nSyntaxError: unmatched \')\'\n']),
+    ('x = 1 + \\\r\n    2 +\r\n', ['SyntaxError', 'invalid syntax', '<crlf>', 2, 8, 2, 9, 'x = 1 + \\\n    2 +\n', 2, ['<crlf>', 2, 8, 'x = 1 + \\\n    2 +\n', 2, 9]], ['SyntaxError', 'invalid syntax', '<crlf>', 2, 8, 2, 9, 'x = 1 + \\\n    2 +\n', 2, ['<crlf>', 2, 8, 'x = 1 + \\\n    2 +\n', 2, 9]], [1, '  File "crlf.py", line 2\n    2 +\n       ^\nSyntaxError: invalid syntax\n']),
+    ("x = '''a\r\nb''' +\r\n", ['SyntaxError', 'invalid syntax', '<crlf>', 2, 7, 2, 8, "x = '''a\nb''' +\n", 2, ['<crlf>', 2, 7, "x = '''a\nb''' +\n", 2, 8]], ['SyntaxError', 'invalid syntax', '<crlf>', 2, 7, 2, 8, "x = '''a\nb''' +\n", 2, ['<crlf>', 2, 7, "x = '''a\nb''' +\n", 2, 8]], [1, '  File "crlf.py", line 2\n    b\'\'\' +\n          ^\nSyntaxError: invalid syntax\n']),
+    ('if x:\r\n    pass\r\n  else:\r\n    pass\r\n', ['IndentationError', 'unindent does not match any outer indentation level', '<crlf>', 3, 8, 3, -1, '  else:\n', 2, ['<crlf>', 3, 8, '  else:\n', 3, -1]], ['IndentationError', 'unindent does not match any outer indentation level', '<crlf>', 3, 8, 3, -1, '  else:\n', 2, ['<crlf>', 3, 8, '  else:\n', 3, -1]], [1, '  File "crlf.py", line 3\n    else:\n         ^\nIndentationError: unindent does not match any outer indentation level\n']),
+    ('x = 1\r\ny = 2\r\n', None, None, [0, '']),
+]
+
 import os, sys, ast, codeop, subprocess, tempfile, traceback, warnings, json
 
 NYTHON = sys.implementation.name == "nython"
@@ -941,6 +966,17 @@ def flagged(m, s, fl):
 
 for m, s, fl, want in FLAGGED:
     check("compile flags=%#x %r" % (fl, s), flagged(m, s, fl), want)
+
+# ── CRLF and CR line endings: the positions CPython gives them ───────────────
+def runb(args, data, name):
+    with open(os.path.join(T, name), "wb") as fh:
+        fh.write(data)
+    return run(args)
+
+for i, (src, want_b, want_t, want_p) in enumerate(CRLF):
+    check("crlf #%d bytes %r" % (i, src[:40]), outcome(lambda: compile(src.encode("utf-8"), "<crlf>", "exec", dont_inherit=True)), want_b)
+    check("crlf #%d text %r" % (i, src[:40]), outcome(lambda: compile(src, "<crlf>", "exec", dont_inherit=True)), want_t)
+    check("crlf #%d printed %r" % (i, src[:40]), runb(["crlf.py"], src.encode("utf-8"), "crlf.py"), want_p)
 
 # ── Nython-only (tools/vm_audit130_nython.ny) ─────────────────────────────
 # (the Nython-only checks of examples/vm_audit130.ny, written by hand;
@@ -1086,7 +1122,7 @@ if NYTHON:
     first = read(entry)
     check("cache: the entry names the front end's version, the mode and flags, the source's size and hash",
           [first.split("\n")[0], first.split("\n")[1].split(" ")[:5]],
-          ["nython-pyfront CPython-3.12.3+nython-1", ["key", "exec", "0", "1", "28"]])
+          ["nython-pyfront CPython-3.12.3+nython-1", ["key", "exec", "0", "1", str(os.path.getsize(os.path.join(C, "helper.py")))]])
     m0 = os.stat(entry).st_mtime_ns
     got = run_c(["prog.py"])
     check("cache: a second run reuses the entry (not rewritten)", [got[:2], os.stat(entry).st_mtime_ns == m0], [[0, "42\n"], True])
@@ -1118,8 +1154,8 @@ if NYTHON:
     pfx = os.path.join(T, "pfx")
     got = run_c(["-c", "import sys, helper\nprint(sys.pycache_prefix, helper.f(1))"], {"PYTHONPYCACHEPREFIX": pfx})
     cabs = os.path.realpath(C)
-    check("cache: PYTHONPYCACHEPREFIX puts the entry under the prefix, at the source's absolute directory",
-          [got[:2], os.path.exists(os.path.join(pfx, cabs.lstrip("/"), "helper.py.nython-pyfront")),
+    check("cache: PYTHONPYCACHEPREFIX puts the entry under the prefix, at the source's absolute directory (without its drive)",
+          [got[:2], os.path.exists(os.path.join(pfx, os.path.splitdrive(cabs)[1].lstrip("/\\"), "helper.py.nython-pyfront")),
            os.path.exists(os.path.join(C, "__pycache__"))], [[0, pfx + " 21\n"], True, False])
     R = os.path.join(T, "readonly")
     os.mkdir(R)
