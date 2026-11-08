@@ -11,6 +11,8 @@
 // singleton, an exception type or a tuple; they live in a per-parse pool
 // freed when the parse ends (reference counts are no-ops). Exceptions: one
 // "current exception" per thread, as CPython's PyErr_* (type + value).
+// CPython's types, macros and constants it restates are CPython 3.12.3's (Copyright (c) 2001-2024
+// Python Software Foundation): see thirdparty/cpython/LICENSE (the PSF License Agreement).
 #pragma once
 #if defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Weffc++"   // (C structs of the ported files)

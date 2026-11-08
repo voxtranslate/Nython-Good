@@ -691,6 +691,12 @@ accepts is accepted (Nython's own parser then reads it, as before).
   the files use (objects pooled per parse, the current exception per
   thread); `src/NyPyFront.cpp` holds it and the driver; the 40,000-line
   parser is `src/NyPyParser.cpp`, a unit of its own.
+- **Licence**: the CPython-derived code (src/pyfront/, src/NyPyFront.cpp,
+  src/NyPyParser.cpp, include/NyPyFront.hpp - and lib/'s modules ported
+  from CPython in earlier rounds) carries CPython's licence:
+  `thirdparty/cpython/LICENSE` is CPython 3.12.3's LICENSE verbatim (from
+  the release tarball), retained as the PSF License Agreement asks; each
+  file's header points to it.
 - **Verified identical to python3.12's compile()** (type, msg, every
   position field, text) on: every string constant and doctest example of
   CPython's syntax-related tests (8,123 sources; 24,369 with the three

@@ -10,6 +10,9 @@
 #include "NyUniData.hpp"   // PEP 3131 identifiers (round 84)
 #include "NyScope.hpp"     // lexer_python (round 86)
 #include "NyPySyntaxErr.hpp"   // CPython 3.12's front end (round 88)
+#include "NyRuntime.hpp"       // stdlib_dirs (round 88: the trusted library)
+#include <algorithm>
+#include <cstdlib>
 #include <cstdio>
 #include <sstream>
 // ^ explicit: libstdc++ supplies these transitively, MinGW does not.
@@ -692,6 +695,72 @@ static bool read_file_bytes(const std::string& path, std::string& out) {
     std::fclose(f);
     return true;
 }
+// round 88: which Python-language files CPython's front end checks
+// (NY_PYFRONT): 1 (the default) every file but the installation's own
+// library - tools/pyfront_libcheck.py, a sweep row, proves those pass it -
+// "all" those too, "0" none (for measuring what the pass costs)
+static int pyfront_mode() {
+    static const int mode = [] {
+        const char* v = std::getenv("NY_PYFRONT");
+        if (!v || !*v) return 1;
+        std::string s = v;
+        return s == "all" ? 2 : s == "0" ? 0 : 1;
+    }();
+    return mode;
+}
+static std::string canonical_path(const std::string& p) {
+#ifdef _WIN32
+    char buf[4096];
+    if (!_fullpath(buf, p.c_str(), sizeof buf)) return std::string();
+    std::string s = buf;
+    for (auto& c : s) c = c == '\\' ? '/' : (char)std::tolower((unsigned char)c);
+    return s;
+#else
+    char* r = ::realpath(p.c_str(), nullptr);
+    if (!r) return std::string();
+    std::string s = r;
+    std::free(r);
+    return s;
+#endif
+}
+// a file of the installation's standard library (nyrt::stdlib_dirs() without
+// NYTHONPATH's directories; never a site-packages directory)
+static bool installation_library_file(const std::string& file) {
+    static const std::vector<std::string> dirs = [] {
+        std::vector<std::string> user;
+        if (const char* np = std::getenv("NYTHONPATH")) {
+#ifdef _WIN32
+            const char sep = ';';
+#else
+            const char sep = ':';
+#endif
+            std::string all = np;
+            size_t a = 0;
+            while (a <= all.size()) {
+                size_t b = all.find(sep, a);
+                if (b == std::string::npos) b = all.size();
+                std::string c = canonical_path(all.substr(a, b - a));
+                if (!c.empty()) user.push_back(c + "/");
+                a = b + 1;
+            }
+        }
+        std::vector<std::string> out;
+        for (const std::string& d : nyrt::stdlib_dirs()) {
+            std::string c = canonical_path(d);
+            if (c.empty()) continue;
+            c += "/";
+            if (std::find(user.begin(), user.end(), c) == user.end() && std::find(out.begin(), out.end(), c) == out.end())
+                out.push_back(c);
+        }
+        return out;
+    }();
+    if (dirs.empty()) return false;
+    std::string f = canonical_path(file);
+    if (f.empty() || f.find("/site-packages/") != std::string::npos) return false;
+    for (const std::string& d : dirs)
+        if (f.compare(0, d.size(), d) == 0) return true;
+    return false;
+}
 // round 88: a PEP 263 coding declaration, in the first two lines, naming
 // another encoding than UTF-8
 static bool foreign_coding(const std::string& src) {
@@ -736,7 +805,10 @@ const std::vector<Token>& Lexer::tokenize() {   // round 82: the tokens in place
     // the tokenizer, the PEG parser with its error rules, the symbol table's
     // and the compiler's checks), with the mode and flags compile() / exec()
     // / eval() / ast.parse set; Nython's parser then reads what it accepted
-    if (python_names && !no_pycheck && !nypyfront::suppressed()) {
+    // (the installation's own library files are trusted: they are proven to
+    // pass - NY_PYFRONT, pyfront_mode)
+    if (python_names && !no_pycheck && !nypyfront::suppressed() && pyfront_mode() != 0 &&
+        !(pyfront_mode() == 1 && source.isFile() && installation_library_file(source.fileName()))) {
         // the text as CPython reads it: a file's own bytes (SourceCode trims
         // a file's leading spaces), else the text without SourceCode's NUL
         std::string src;

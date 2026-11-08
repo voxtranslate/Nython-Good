@@ -16,6 +16,7 @@
 // repeated keywords, starred targets, default 'except:' not last, late
 // __future__ imports, too many nested blocks, and the match statement's
 // pattern checks.
+// Derived from CPython 3.12.3's Python/compile.c: see thirdparty/cpython/LICENSE (PSF License Agreement).
 
 namespace {
 

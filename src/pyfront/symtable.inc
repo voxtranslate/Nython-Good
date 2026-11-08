@@ -3,6 +3,7 @@
 // the symbol table is built, and analysed, only for the SyntaxErrors it raises.
 // CPython is Copyright (c) 2001-2024 Python Software Foundation (PSF License).
 // Included by src/NyPyFront.cpp inside namespace nypyfront.
+// See thirdparty/cpython/LICENSE (the PSF License Agreement, retained as it asks).
 
 // Python/future.c's result (pycore_compile.h)
 typedef struct { int lineno, col_offset, end_lineno, end_col_offset; } _PyCompilerSrcLocation;

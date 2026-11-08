@@ -7,6 +7,7 @@
 // and text are what the checks need) except for the decimal-digit limit;
 // the file and string drivers are NyPyFront.cpp's; a Parser can read its
 // tokens from a list (the repair engine's edited streams, `p->replay`).
+// See thirdparty/cpython/LICENSE (the PSF License Agreement, retained as it asks).
 
 // Internal parser functions
 

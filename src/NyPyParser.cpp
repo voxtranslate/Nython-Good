@@ -4,6 +4,8 @@
 // Grammar/python.gram, rule for rule - made C++ by tools/gen_pyfront.py. It
 // is a unit of its own (40,000 lines): editing NyPyFront.cpp does not
 // recompile it. See include/NyPyFront.hpp.
+// CPython-derived (CPython 3.12.3's Parser/parser.c): see thirdparty/cpython/LICENSE
+// (the PSF License Agreement).
 #include "pyfront/shim.h"
 
 #if defined(__GNUC__)

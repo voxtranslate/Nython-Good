@@ -2,6 +2,7 @@
 // (no files, readline or interactive prompts), ported to C++ for Nython (round 88, part O).
 // CPython is Copyright (c) 2001-2024 Python Software Foundation (PSF License).
 // Included by src/NyPyFront.cpp inside namespace nypyfront.
+// See thirdparty/cpython/LICENSE (the PSF License Agreement, retained as it asks).
 
 
 /* Alternate tab spacing */

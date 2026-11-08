@@ -9,6 +9,8 @@
 // src/NyPyParser.cpp's (one large unit of its own). What CPython's symtable
 // and compiler reject is src/pyfront/checks.inc; the repair engine is
 // src/pyfront/repair.inc.
+// CPython-derived (the C API emulation, the ported files it includes):
+// see thirdparty/cpython/LICENSE (the PSF License Agreement).
 #include "NyPyFront.hpp"
 #include "NyExcTypes.hpp"
 #include "NyUniData.hpp"

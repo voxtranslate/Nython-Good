@@ -19,6 +19,10 @@
  * Diekmann & Tratt 2020 (CPCT+) - every minimal-cost sequence of token
  * insertions, deletions and shifts that lets parsing go on, and several
  * independent errors per run (repair()).
+ *
+ * The front end is derived from CPython 3.12.3's C sources (Copyright (c)
+ * 2001-2024 Python Software Foundation): see thirdparty/cpython/LICENSE
+ * (the PSF License Agreement, retained as it asks).
  *=============================================================================*/
 #include <cstdint>
 #include <string>

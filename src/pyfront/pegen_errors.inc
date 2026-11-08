@@ -6,6 +6,7 @@
 // Changes: the error's value is built by pyf_syntax_args (CPython's tuple);
 // the source line of a file-mode error is read from the file the filename
 // names, as _PyErr_ProgramDecodedTextObject does (pyf_program_text).
+// See thirdparty/cpython/LICENSE (the PSF License Agreement, retained as it asks).
 
 // TOKENIZER ERRORS
 

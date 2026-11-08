@@ -34,6 +34,8 @@
 //   text checked again - CPython's next error, with its own message - and
 //   positions are mapped back to the original. No cascades of errors the
 //   first one caused, as panic-mode recovery reports.
+// (Nython's own code; the CPython-derived files beside it carry CPython's
+// licence: see thirdparty/cpython/LICENSE.)
 
 const char* pyf_keyword_text(int type);
 int pyf_keyword_type(const char* text);

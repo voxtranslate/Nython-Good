@@ -1,6 +1,7 @@
 // src/pyfront/future.inc - CPython 3.12.3's Python/future.c, ported to C++ for Nython
 // (round 88, part O). CPython is Copyright (c) 2001-2024 Python Software
 // Foundation (PSF License). Included by src/NyPyFront.cpp inside namespace nypyfront.
+// See thirdparty/cpython/LICENSE (the PSF License Agreement, retained as it asks).
 
 #define UNDEFINED_FUTURE_FEATURE "future feature %.100s is not defined"
 #define FUTURE_NESTED_SCOPES "nested_scopes"

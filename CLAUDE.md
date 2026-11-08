@@ -2065,6 +2065,10 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   NyExcTypes.hpp `ny_syntax_encode`; hidden `\x01ny_source`/`\x01ny_mode`).
   **Program text goes in without SourceCode's trailing NUL** (it is one
   for CPython: "source code string cannot contain null bytes").
+- **Licence**: CPython-derived code (src/pyfront/, NyPyFront.*, NyPyParser.cpp,
+  lib/'s ported CPython modules) carries CPython's licence -
+  `thirdparty/cpython/LICENSE` (3.12.3's, verbatim); a new CPython-derived
+  file says so in its header.
 - **`src/pyfront/parser.inc` is generated** (`tools/gen_pyfront.py
   Python-3.12.x/`): never edit it; the hand-ported files keep CPython's
   structure so a later CPython can be diffed in.
