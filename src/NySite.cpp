@@ -334,4 +334,13 @@ bool installation_library_file(const std::string& file) {
         if (f.compare(0, d.size(), d) == 0) return true;
     return false;
 }
+// round 88: the program's main file (sys.argv[0]'s) - CPython writes no
+// cache for it, nor does the front end's cache of checked sources
+bool main_script_file(const std::string& file) {
+    const std::string& sp = script_path();
+    if (sp.empty() || sp == "-" || sp == "-c") return false;
+    if (file == sp) return true;
+    std::string a = pyfront_canonical_path(file), b = pyfront_canonical_path(sp);
+    return !a.empty() && a == b;
+}
 } // namespace nyrt

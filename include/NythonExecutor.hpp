@@ -14230,6 +14230,7 @@ public:
     Value runModuleFile(const std::string& filepath, const std::string& module_name, Value into = UNDEFINED_VALUE) {
         if (nyrt::audit_on()) auditEvent("import", {makeStringValue(module_name), NONE_VALUE}, global_ctx);   // round 84
         syncPycache();   // round 88
+        nypyfront::CacheScope pyfront_cache;   // (an import: its entry may be written)
         auto source = SourceCode(filepath);
         auto reporter = std::make_shared<Reporter>(source);
         auto lex = std::make_shared<Lexer>(source);
@@ -15179,6 +15180,7 @@ public:
         // Read and execute the file
         try {
             syncPycache();   // round 88
+            nypyfront::CacheScope pyfront_cache;   // (an import: its entry may be written)
             auto source = SourceCode(filepath);
             auto reporter = std::make_shared<Reporter>(source);
             auto lex = std::make_shared<Lexer>(source);
