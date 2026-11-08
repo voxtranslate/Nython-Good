@@ -141,17 +141,31 @@ void Parser::spanSet(const Node* n, int t0){
 // theirs there. What reads them: tracebacks (the interpreter's fault node),
 // the VM compiler's location table (VMCode::linetable), co_positions().
 uint32_t Parser::spanByteCol(uint32_t row, uint32_t ccol){
+    if(span_ascii_ == 1) return ccol;
     const std::string& src = scanner->source.codeRef();
     if(span_ascii_ < 0){
+        // one look at the source: where its lines start and which hold a
+        // non-ASCII byte (a column there is counted again; elsewhere the
+        // lexer's character column is the byte column)
         span_ascii_ = 1;
-        for(unsigned char c : src) if(c >= 0x80){ span_ascii_ = 0; break; }
+        span_line_starts_.assign(1, 0);
+        span_line_ascii_.clear();
+        uint8_t asc = 1;
+        const char* d = src.data();
+        size_t n = src.size();
+        for(size_t i = 0; i < n; i++){
+            unsigned char c = (unsigned char)d[i];
+            if(c == '\n'){ span_line_ascii_.push_back(asc); asc = 1; span_line_starts_.push_back((uint32_t)i + 1); }
+            else if(c >= 0x80){ asc = 0; span_ascii_ = 0; }
+        }
+        span_line_ascii_.push_back(asc);
+        if(span_ascii_){
+            std::vector<uint32_t>().swap(span_line_starts_);
+            std::vector<uint8_t>().swap(span_line_ascii_);
+            return ccol;
+        }
     }
-    if(span_ascii_) return ccol;
-    if(span_line_starts_.empty()){
-        span_line_starts_.push_back(0);
-        for(size_t i = 0; i < src.size(); i++) if(src[i] == '\n') span_line_starts_.push_back((uint32_t)i + 1);
-    }
-    if(row < 1 || row > span_line_starts_.size()) return ccol;
+    if(row < 1 || row > span_line_starts_.size() || span_line_ascii_[row - 1]) return ccol;
     size_t i = span_line_starts_[row - 1], b = i;
     uint32_t n = 0;
     while(i < src.size() && src[i] != '\n' && n < ccol){

@@ -12519,7 +12519,7 @@ public:
         uint64_t span = fault ? fault->packedSpan() : 0;
         if (!span && where->hasSpan()) span = where->packedSpan();
         int64_t line = (int64_t)tk.line();
-        if (fault && fault->hasSpan() && fault->tok().fileName() == file) line = (int64_t)fault->spLine();
+        if (fault && fault->hasSpan() && fault->tok().fileNameRef() == file) line = (int64_t)fault->spLine();
         Value vals;
         if (__builtin_expect(nyrt::tb_values(), 0) && fault) {   // round 88's values
             OperandCap& c = operandCap();
@@ -12605,9 +12605,16 @@ public:
         if (!p) return next;
         p->defineByName("tb_next", next);
         p->defineByName("tb_lineno", intValue(r.line));
-        if (r.span) p->defineByName("_ny_span", intValue((int64_t)r.span));   // round 88: its position (the prelude's _ny_tb_pos)
         if (r.vals.type != ValueType::NONE && r.vals.type != ValueType::UNDEFINED) p->defineByName("_ny_vals", r.vals);   // round 88's values
-        p->defineByName("_ny_loc", makeStringValue(r.file + '\x1f' + r.name + '\x1f' + r.mod));
+        // round 88: the position (the span of the node that raised) is
+        // _ny_loc's fourth field, "s<span>" - a fifth attribute would take
+        // the instance's fields out of their inline chunk (two allocations
+        // per entry); the prelude's _NyTraceback._ny_span reads it
+        std::string loc;
+        loc.reserve(r.file.size() + r.name.size() + r.mod.size() + 24);
+        loc += r.file; loc += '\x1f'; loc += r.name; loc += '\x1f'; loc += r.mod;
+        if (r.span) { loc += "\x1fs"; loc += std::to_string(r.span); }
+        p->defineByName("_ny_loc", makeStringValue(loc));
         if (isInstanceVal(r.frame)) p->defineByName("_ny_frame", r.frame);   // round 78: the frame itself
         return tb;
     }

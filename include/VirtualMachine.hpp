@@ -10724,7 +10724,6 @@ private:
         auto attrs=std::make_shared<VMMap>(); vmgc::track_map(attrs);
         (*attrs)["tb_next"]=next;
         (*attrs)["tb_lineno"]=VMVal::make_int(frame_line(f));
-        (*attrs)["_ny_lasti_v"]=VMVal::make_int(tb_lasti_of(f, ev, next.type==VMType::NONE));   // round 88: tb_lasti, the failing instruction
         if(__builtin_expect(nytrace::t_hooks & nytrace::VALUES,0)){   // round 88's values
             size_t d=call_stack_.size();
             if(d<operand_snaps_.size()&&operand_snaps_[d].n&&operand_snaps_[d].ip==f.ip-1){
@@ -10733,7 +10732,15 @@ private:
                 sn.n=0; sn.ip=-1; sn.a=VMVal::make_none(); sn.b=VMVal::make_none();
             }
         }
-        (*attrs)["_ny_loc"]=VMVal::make_str(f.code->file+'\x1f'+f.code->name+'\x1f'+frame_module(f));
+        // round 88: tb_lasti (the failing instruction) is _ny_loc's fourth
+        // field, "i<offset>" - a fifth attribute would take the instance's
+        // fields out of their inline chunk (two allocations per entry)
+        std::string loc;
+        const std::string mod=frame_module(f);
+        loc.reserve(f.code->file.size()+f.code->name.size()+mod.size()+24);
+        loc+=f.code->file; loc+='\x1f'; loc+=f.code->name; loc+='\x1f'; loc+=mod;
+        loc+="\x1fi"; loc+=std::to_string(tb_lasti_of(f, ev, next.type==VMType::NONE));
+        (*attrs)["_ny_loc"]=VMVal::make_str(loc);
         (*attrs)["_ny_frame"]=frame_object(call_stack_.size()-1, false);   // the frame itself (round 78)
         (*ev.map)["__traceback__"]=VMVal::make_instance("_NyTraceback", attrs);
     }

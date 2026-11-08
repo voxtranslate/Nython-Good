@@ -280,7 +280,7 @@ private:
     uint32_t spanByteCol(uint32_t row, uint32_t ccol);   // a 0-based character column in bytes
     uint8_t span_mode_ = 1;          // 1 record node spans (set in the constructor)
     int8_t  span_ascii_ = -1;        // the source is ASCII (-1: not looked at yet)
-    std::vector<uint32_t> span_line_starts_;
+    std::vector<uint32_t> span_line_starts_; std::vector<uint8_t> span_line_ascii_;
 #define NY_AST_SPANNED(fn) \
     node_ptr fn##_(); \
     inline node_ptr fn(){ \
