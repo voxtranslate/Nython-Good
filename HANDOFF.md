@@ -697,6 +697,23 @@ accepts is accepted (Nython's own parser then reads it, as before).
   `thirdparty/cpython/LICENSE` is CPython 3.12.3's LICENSE verbatim (from
   the release tarball), retained as the PSF License Agreement asks; each
   file's header points to it.
+- **The installation's library is trusted** (src/Lexer.cpp `pyfront_mode`,
+  `nyrt::installation_library_file` in src/NySite.cpp): a Python-language
+  file under `nyrt::stdlib_dirs()` without NYTHONPATH's directories, and
+  never in a site-packages directory, skips the front-end pass, because
+  `tools/pyfront_libcheck.py` - a sweep row, with `tools/py_drop_var.py
+  --check` - proves all 624 of them pass it (each through `nython
+  --explain-syntax --json`, which always runs the front end).
+  `NY_PYFRONT=all` checks them too, `NY_PYFRONT=0` turns the pass off (to
+  measure it). User files, site-packages, NYTHONPATH and compile()/exec()/
+  eval()/ast.parse of text keep the full check. Measured against the base
+  (round 87) in instructions (callgrind): `-c pass` +2.0% on both engines
+  (the prelude's new SyntaxError helpers), `import json, argparse,
+  asyncio` +1.2% / +1.4% (interpreter / VM), asyncio + decimal +
+  email.message + typing + dataclasses + inspect + argparse + json + re
+  +1.5% / +0.9%; with `NY_PYFRONT=all` that batch takes 0.50 s instead of
+  0.31 s. (Including NyRuntime.hpp in src/Lexer.cpp made GCC stop inlining
+  string compares in `Lexer::read_token`, +3.5% at startup: keep it out.)
 - **Verified identical to python3.12's compile()** (type, msg, every
   position field, text) on: every string constant and doctest example of
   CPython's syntax-related tests (8,123 sources; 24,369 with the three
@@ -828,10 +845,11 @@ units), ny_classcheck, api_diff (524 modules, 10,679 names),
 - `from __future__ import barry_as_FLUFL` inside the source (not as a
   flag) is checked by the front end but Nython's lexer reads `<>` only
   under the flag.
-- Cost: every Python-language file is parsed twice; importing asyncio,
-  decimal, email.message, typing, dataclasses, inspect, argparse, json and
-  re takes 0.50 s instead of 0.32 s (interpreter; VM 0.44 vs 0.26). A
-  cache of checked sources (CPython's __pycache__ equivalent) is the fix.
+- Cost for user files: a Python-language file the engines run is parsed
+  twice (CPython's front end, then Nython's parser) - about 60k
+  instructions a line, 6-8 ms per 1,000 lines (a 5,000-line program: 0.05
+  -> 0.08 s). A cache of checked sources (CPython's __pycache__) would
+  remove it.
 - Compile-stage errors raised for Nython-language source are not checked
   (a module-level `return` is a Nython feature).
 

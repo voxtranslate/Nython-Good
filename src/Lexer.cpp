@@ -10,7 +10,6 @@
 #include "NyUniData.hpp"   // PEP 3131 identifiers (round 84)
 #include "NyScope.hpp"     // lexer_python (round 86)
 #include "NyPySyntaxErr.hpp"   // CPython 3.12's front end (round 88)
-#include "NyRuntime.hpp"       // stdlib_dirs (round 88: the trusted library)
 #include <algorithm>
 #include <cstdlib>
 #include <cstdio>
@@ -20,6 +19,10 @@
 using namespace nython::utils;
 using nython::lexer::Location;
 using nython::exception::UnexpectedCharError;
+
+// round 88: a file of the installation's standard library (src/NySite.cpp;
+// NyRuntime.hpp is not included here - it changed how GCC inlines the lexer)
+namespace nyrt { bool installation_library_file(const std::string& file); }
 
 namespace nython::lexer {
 
@@ -708,59 +711,6 @@ static int pyfront_mode() {
     }();
     return mode;
 }
-static std::string canonical_path(const std::string& p) {
-#ifdef _WIN32
-    char buf[4096];
-    if (!_fullpath(buf, p.c_str(), sizeof buf)) return std::string();
-    std::string s = buf;
-    for (auto& c : s) c = c == '\\' ? '/' : (char)std::tolower((unsigned char)c);
-    return s;
-#else
-    char* r = ::realpath(p.c_str(), nullptr);
-    if (!r) return std::string();
-    std::string s = r;
-    std::free(r);
-    return s;
-#endif
-}
-// a file of the installation's standard library (nyrt::stdlib_dirs() without
-// NYTHONPATH's directories; never a site-packages directory)
-static bool installation_library_file(const std::string& file) {
-    static const std::vector<std::string> dirs = [] {
-        std::vector<std::string> user;
-        if (const char* np = std::getenv("NYTHONPATH")) {
-#ifdef _WIN32
-            const char sep = ';';
-#else
-            const char sep = ':';
-#endif
-            std::string all = np;
-            size_t a = 0;
-            while (a <= all.size()) {
-                size_t b = all.find(sep, a);
-                if (b == std::string::npos) b = all.size();
-                std::string c = canonical_path(all.substr(a, b - a));
-                if (!c.empty()) user.push_back(c + "/");
-                a = b + 1;
-            }
-        }
-        std::vector<std::string> out;
-        for (const std::string& d : nyrt::stdlib_dirs()) {
-            std::string c = canonical_path(d);
-            if (c.empty()) continue;
-            c += "/";
-            if (std::find(user.begin(), user.end(), c) == user.end() && std::find(out.begin(), out.end(), c) == out.end())
-                out.push_back(c);
-        }
-        return out;
-    }();
-    if (dirs.empty()) return false;
-    std::string f = canonical_path(file);
-    if (f.empty() || f.find("/site-packages/") != std::string::npos) return false;
-    for (const std::string& d : dirs)
-        if (f.compare(0, d.size(), d) == 0) return true;
-    return false;
-}
 // round 88: a PEP 263 coding declaration, in the first two lines, naming
 // another encoding than UTF-8
 static bool foreign_coding(const std::string& src) {
@@ -808,7 +758,7 @@ const std::vector<Token>& Lexer::tokenize() {   // round 82: the tokens in place
     // (the installation's own library files are trusted: they are proven to
     // pass - NY_PYFRONT, pyfront_mode)
     if (python_names && !no_pycheck && !nypyfront::suppressed() && pyfront_mode() != 0 &&
-        !(pyfront_mode() == 1 && source.isFile() && installation_library_file(source.fileName()))) {
+        !(pyfront_mode() == 1 && source.isFile() && nyrt::installation_library_file(source.fileName()))) {
         // the text as CPython reads it: a file's own bytes (SourceCode trims
         // a file's leading spaces), else the text without SourceCode's NUL
         std::string src;
@@ -866,6 +816,23 @@ const std::vector<Token>& Lexer::tokenize() {   // round 82: the tokens in place
     this->token.value = "End";
     make_token(TokenType::End, TokenKind::End, TokenClass::Eof);
     tokens.push_back(this->token);
+    // round 88: `<>` is `!=` in Python-language source compiled with `from
+    // __future__ import barry_as_FLUFL` (CPython's flag; its front end has
+    // checked the source): the `<` and `>` read side by side become one token
+    if (python_names && (nypyfront::current_flags() & nypyfront::CF_BARRY_AS_BDFL)) {
+        for (size_t i = 0; i + 1 < tokens.size(); i++) {
+            if (tokens[i].type() != TokenType::Less || tokens[i + 1].type() != TokenType::Great) continue;
+            if (tokens[i + 1].location().row != tokens[i].location().row ||
+                tokens[i + 1].location().column != tokens[i].location().column + 1)
+                continue;
+            Token ne(TokenIdent{TokenType::NotEqual, TokenKind::NotEqual, TokenClass::Relational}, "!=",
+                     tokens[i].location());
+            ne.end_row = tokens[i + 1].end_row;
+            ne.end_col = tokens[i + 1].end_col;
+            tokens[i] = ne;
+            tokens.erase(tokens.begin() + (long)i + 1);
+        }
+    }
     tokens = optimize(std::move(tokens));   // round 82: moved, not copied (twice)
     return tokens;
 }
@@ -1232,16 +1199,6 @@ void Lexer::read_token() {
         break;
         }
         case '<': {
-            // round 88: `<>` is `!=` in Python-language source compiled with
-            // `from __future__ import barry_as_FLUFL` (CPython's flag; its
-            // front end has already checked the source)
-            if (python_names && this->source.peek_char() == '>' &&
-                (nypyfront::current_flags() & nypyfront::CF_BARRY_AS_BDFL)) {
-                this->source.read_char();
-                this->token.value = "!=";
-                make_token(TokenType::NotEqual,TokenKind::NotEqual,TokenClass::Relational);
-                break;
-            }
             switch (this->source.peek_char()) {
                 case '=': {
                     this->token.value = "<=";

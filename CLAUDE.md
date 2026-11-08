@@ -2086,7 +2086,11 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   `_ny_syntax_repairs`. Ranking uses `src/pyfront/bigrams.inc`
   (`python3.12 tools/gen_pyfront_bigrams.py`); accuracy:
   `python3.12 tools/syntax_repair_eval.py --bin build/nython-cli`.
-- Cost: every Python-language file is parsed twice (CPython's front end,
-  then Nython's parser) - importing a dozen large library modules takes
-  ~0.18 s more (no bytecode cache yet).
+- **The installation's own library is trusted** (no front-end pass:
+  `nyrt::installation_library_file`, src/NySite.cpp) because
+  `python3 tools/pyfront_libcheck.py` (a sweep row) proves every
+  Python-language file of lib/ passes it: a new or edited lib module must
+  pass too. `NY_PYFRONT=all` checks lib/ as well, `NY_PYFRONT=0` nothing.
+  User files keep the check (~6-8 ms per 1,000 lines). Do not include
+  NyRuntime.hpp in src/Lexer.cpp (it costs `read_token` its inlining).
 

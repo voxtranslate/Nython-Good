@@ -24,6 +24,7 @@
 // of them sets run_site: the engines then import site before the program
 // (lib/site.ny's _ny_startup processes them).
 #include "NyRuntime.hpp"
+#include <algorithm>
 #include <string>
 #include <vector>
 #include <cstdio>
@@ -279,4 +280,58 @@ void site_init(const std::string& argv0) {
     }
 }
 
+// round 88 (part O): the canonical form of a path, for comparing directories
+static std::string pyfront_canonical_path(const std::string& p) {
+#ifdef _WIN32
+    char buf[4096];
+    if (!_fullpath(buf, p.c_str(), sizeof buf)) return std::string();
+    std::string s = buf;
+    for (auto& c : s) c = c == '\\' ? '/' : (char)std::tolower((unsigned char)c);
+    return s;
+#else
+    char* r = ::realpath(p.c_str(), nullptr);
+    if (!r) return std::string();
+    std::string s = r;
+    std::free(r);
+    return s;
+#endif
+}
+// a file of the installation's standard library (nyrt::stdlib_dirs() without
+// NYTHONPATH's directories; never a site-packages directory)
+bool installation_library_file(const std::string& file) {
+    static const std::vector<std::string> dirs = [] {
+        std::vector<std::string> user;
+        if (const char* np = std::getenv("NYTHONPATH")) {
+#ifdef _WIN32
+            const char sep = ';';
+#else
+            const char sep = ':';
+#endif
+            std::string all = np;
+            size_t a = 0;
+            while (a <= all.size()) {
+                size_t b = all.find(sep, a);
+                if (b == std::string::npos) b = all.size();
+                std::string c = pyfront_canonical_path(all.substr(a, b - a));
+                if (!c.empty()) user.push_back(c + "/");
+                a = b + 1;
+            }
+        }
+        std::vector<std::string> out;
+        for (const std::string& d : stdlib_dirs()) {
+            std::string c = pyfront_canonical_path(d);
+            if (c.empty()) continue;
+            c += "/";
+            if (std::find(user.begin(), user.end(), c) == user.end() && std::find(out.begin(), out.end(), c) == out.end())
+                out.push_back(c);
+        }
+        return out;
+    }();
+    if (dirs.empty()) return false;
+    std::string f = pyfront_canonical_path(file);
+    if (f.empty() || f.find("/site-packages/") != std::string::npos) return false;
+    for (const std::string& d : dirs)
+        if (f.compare(0, d.size(), d) == 0) return true;
+    return false;
+}
 } // namespace nyrt
