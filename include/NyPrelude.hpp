@@ -984,6 +984,20 @@ def _ny_view_and(v, other):
             out.add(x)
     return out
 
+def _ny_items_xor(a, b):
+    # CPython's dictitems_xor (round 88): a pair of b whose key a maps to an
+    # equal value cancels without being hashed whole (a value may be
+    # unhashable); b's other pairs, then what is left of a
+    var t = dict(a._ny_mapping)
+    var out = set()
+    for k, v2 in b:
+        if k in t and v2 in (t[k],):
+            del t[k]
+        else:
+            out.add((k, v2))
+    out.update(t.items())
+    return out
+
 def _ny_view_isdisjoint(v, other):
     for x in other:
         if _ny_view_contains(v, x):
@@ -1031,6 +1045,8 @@ class _NyDictSetView:
         s.difference_update(self)
         return s
     def __xor__(self, other):
+        if isinstance(self, dict_items) and isinstance(other, dict_items):
+            return _ny_items_xor(self, other)
         var s = set(self)
         s.symmetric_difference_update(other)
         return s
@@ -4288,7 +4304,8 @@ def _ny_bdelegate(name):
     # iterable for a Python-language caller
     def imethod(self, *args, **kw):
         for a in args:
-            _ny_py_iterable(a)
+            if isinstance(a, (int, float)):
+                _ny_py_iterable(a)
         return getattr(_ny_payload(self), name)(*args, **kw)
     var f = imethod if name in _NY_ITER_METHODS else method
     f.__name__ = name
@@ -4306,10 +4323,15 @@ def _ny_bmethods(cls, names):
 def _ny_bgeneric(cls, item):
     return _NyGenericAlias(cls, item)
 
+# (round 88) a list/set subclass made with no argument: nothing to check
+# or to extend with (the constructions a program makes most - no call)
+_ny_b_noarg = object()
+
 def _ny_py_iterable(x):
     # (round 88) a builtin subclass's constructor called from Python-language
     # source: what CPython's would refuse to iterate (an int - Nython code
-    # iterates one) is its TypeError there
+    # iterates one) is its TypeError there. Callers test isinstance(x,
+    # (int, float)) first, so other arguments cost no call of this.
     if (isinstance(x, int) or isinstance(x, float)) and not hasattr(type(x), "__iter__") and not hasattr(type(x), "__getitem__") and _ny_caller_py():
         raise TypeError("'" + type(x).__name__ + "' object is not iterable")
     return x
@@ -4778,7 +4800,7 @@ _ny_bmethods(_NyB_bytearray, "append capitalize center clear copy count decode e
 #@ tuple
 class _NyB_tuple:
     def __new__(cls, *args, **kw):
-        if len(args) == 1:
+        if len(args) == 1 and isinstance(args[0], (int, float)):
             _ny_py_iterable(args[0])   # round 88
         return _ny_payload_new(cls, tuple, tuple(*args, **kw))
     def __repr__(self):
@@ -4837,10 +4859,13 @@ class _NyB_list:
     __hash__ = None
     def __new__(cls, *args, **kw):
         return _ny_payload_new(cls, list, [])
-    def __init__(self, iterable=()):
+    def __init__(self, iterable=_ny_b_noarg):
         var p = _ny_payload(self)
         p.clear()
-        p.extend(_ny_py_iterable(iterable))   # round 88
+        if iterable is not _ny_b_noarg:
+            if isinstance(iterable, (int, float)):
+                _ny_py_iterable(iterable)   # round 88
+            p.extend(iterable)
     def __repr__(self):
         return repr(_ny_payload(self))
     def __len__(self):
@@ -4888,7 +4913,9 @@ class _NyB_list:
             return NotImplemented
         return _ny_payload(o) + _ny_payload(self)
     def __iadd__(self, o):
-        _ny_payload(self).extend(_ny_py_iterable(o))   # round 88
+        if isinstance(o, (int, float)):
+            _ny_py_iterable(o)   # round 88
+        _ny_payload(self).extend(o)
         return self
     def __mul__(self, n):
         return _ny_payload(self) * n
@@ -4917,7 +4944,9 @@ class _NyB_dict:
         if len(args) > 1:
             raise TypeError("dict expected at most 1 argument, got " + str(len(args)))
         if len(args) == 1:
-            p.update(_ny_py_iterable(args[0]))   # round 88
+            if isinstance(args[0], (int, float)):
+                _ny_py_iterable(args[0])   # round 88
+            p.update(args[0])
         if len(kw) > 0:
             p.update(kw)
     def __repr__(self):
@@ -4971,10 +5000,13 @@ class _NyB_set:
     __hash__ = None
     def __new__(cls, *args, **kw):
         return _ny_payload_new(cls, set, set())
-    def __init__(self, iterable=()):
+    def __init__(self, iterable=_ny_b_noarg):
         var p = _ny_payload(self)
         p.clear()
-        p.update(_ny_py_iterable(iterable))   # round 88
+        if iterable is not _ny_b_noarg:
+            if isinstance(iterable, (int, float)):
+                _ny_py_iterable(iterable)   # round 88
+            p.update(iterable)
     def __repr__(self):
         var p = _ny_payload(self)
         if len(p) == 0:
@@ -5035,7 +5067,7 @@ _ny_bmethods(_NyB_set, "add clear copy difference difference_update discard inte
 #@ frozenset
 class _NyB_frozenset:
     def __new__(cls, *args, **kw):
-        if len(args) == 1:
+        if len(args) == 1 and isinstance(args[0], (int, float)):
             _ny_py_iterable(args[0])   # round 88
         return _ny_payload_new(cls, frozenset, frozenset(*args, **kw))
     def __repr__(self):

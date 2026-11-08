@@ -12160,6 +12160,10 @@ private:
         bool canon=true;
         std::string t=vkey(k,&canon);
         if(canon){ m[std::move(t)]=std::move(v); return; }
+        dict_put_keyed(m,std::move(t),k,std::move(v));
+    }
+    // (out of line, so dict_put's str/int path stays as small as it was)
+    [[gnu::noinline]] static void dict_put_keyed(VMMap& m, std::string&& t, const VMVal& k, VMVal&& v) {
         m.put_keyed(std::move(t),std::move(v),&k);
     }
     // The entry k of src (its key object too) copied into dst.

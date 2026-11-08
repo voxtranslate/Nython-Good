@@ -20,7 +20,6 @@
 #include <type_traits>
 #include <iterator>
 #include <functional>
-#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -131,8 +130,13 @@ private:
     // one's key, a tuple or frozenset holding one. A map that never holds
     // such a key (every scope, instance, and dict of str/int keys) has none.
     // The entry goes with its slot (kill_slot), so the first key object
-    // stays while the entry lives, as in CPython's dict.
-    std::unique_ptr<okey_map> okeys_;
+    // stays while the entry lives, as in CPython's dict. Owned; made, copied
+    // and freed out of line (okeys_copy/okeys_free), so the copies, moves,
+    // clears and destruction of every map - inlined everywhere, a VM call
+    // frame's locals included - cost one pointer test more than before.
+    okey_map* okeys_ = nullptr;
+    [[gnu::noinline]] static okey_map* okeys_copy(const okey_map* o) { return new okey_map(*o); }
+    [[gnu::noinline]] static void okeys_free(okey_map* p) { delete p; }
 
     static constexpr uint64_t kEmpty = ~(uint64_t)0, kDeleted = ~(uint64_t)0 - 1;
     static bool is_ref(uint64_t c) { return c < kDeleted; }
@@ -248,19 +252,24 @@ private:
         return n;
     }
     void kill_slot(size_t n) {
+        if (okeys_) kill_slot_keyed(n);
+        else kill_slot_plain(n);
+    }
+    // A map with key objects: the entry's goes with it (round 88), released
+    // once the slot is consistent - releasing it can run destructors.
+    [[gnu::noinline]] void kill_slot_keyed(size_t n) {
+        V okey_gone{};
+        auto it = okeys_->find(slots_[n].kv.first);
+        if (it != okeys_->end()) { okey_gone = std::move(it->second); okeys_->erase(it); }
+        kill_slot_plain(n);
+    }
+    void kill_slot_plain(size_t n) {
         Slot& sl = slots_[n];
         if (!index_.empty()) {
             long c = find_cell(sl.kv.first, sl.hash);
             if (c >= 0) index_[(size_t)c] = kDeleted;
         }
         sl.live = false;
-        // its key object goes with it (round 88; released once the slot is
-        // consistent - releasing it can run destructors)
-        V okey_gone{};
-        if (okeys_) {
-            auto it = okeys_->find(sl.kv.first);
-            if (it != okeys_->end()) { okey_gone = std::move(it->second); okeys_->erase(it); }
-        }
         sl.kv.second = V();
         std::string().swap(sl.kv.first);
         live_--;
@@ -317,23 +326,31 @@ public:
     OrderedMap() = default;
     // (round 81: as the defaults, but a map's version is its own)
     OrderedMap(const OrderedMap& o) : slots_(o.slots_), index_(o.index_), live_(o.live_), used_(o.used_),
-        okeys_(o.okeys_ ? std::make_unique<okey_map>(*o.okeys_) : nullptr) {}
+        okeys_(o.okeys_ ? okeys_copy(o.okeys_) : nullptr) {}
     OrderedMap(OrderedMap&& o) noexcept : slots_(std::move(o.slots_)), index_(std::move(o.index_)), live_(o.live_), used_(o.used_),
-        okeys_(std::move(o.okeys_)) {
+        okeys_(o.okeys_) {
+        o.okeys_ = nullptr;
         o.live_ = 0; o.used_ = 0; o.ver_++;
     }
+    ~OrderedMap() { if (okeys_) okeys_free(okeys_); }
     OrderedMap& operator=(const OrderedMap& o) {
         if (this != &o) {
             slots_ = o.slots_; index_ = o.index_; live_ = o.live_; used_ = o.used_; ver_++;
-            okeys_ = o.okeys_ ? std::make_unique<okey_map>(*o.okeys_) : nullptr;
+            if (okeys_ || o.okeys_) {
+                okey_map* old = okeys_;
+                okeys_ = o.okeys_ ? okeys_copy(o.okeys_) : nullptr;
+                if (old) okeys_free(old);
+            }
         }
         return *this;
     }
     OrderedMap& operator=(OrderedMap&& o) noexcept {
         if (this != &o) {
+            okey_map* old = okeys_;
             slots_ = std::move(o.slots_); index_ = std::move(o.index_); live_ = o.live_; used_ = o.used_;
-            okeys_ = std::move(o.okeys_);
+            okeys_ = o.okeys_; o.okeys_ = nullptr;
             o.live_ = 0; o.used_ = 0; o.ver_++; ver_++;
+            if (old) okeys_free(old);
         }
         return *this;
     }
@@ -349,10 +366,10 @@ public:
     bool has_okeys() const { return okeys_ != nullptr && !okeys_->empty(); }
     // A dict iterator starts walking the map (keep_tail_ above).
     void keep_tail() { keep_tail_ = true; }
-    const okey_map* okeys() const { return okeys_.get(); }
+    const okey_map* okeys() const { return okeys_; }
     // Records the key object of an entry the caller knows is present.
     void set_okey(const std::string& k, const V& key) {
-        if (!okeys_) okeys_ = std::make_unique<okey_map>();
+        if (!okeys_) okeys_ = new okey_map();
         (*okeys_)[k] = key;
     }
     // d[key] = v as CPython's dict does it: the entry's value assigned, and
@@ -405,11 +422,11 @@ public:
     V& append_new(const std::string& k, V&& v) { return slots_[insert_new(std::string(k), std::move(v))].kv.second; }
     V& append_new(std::string&& k, V&& v) { return slots_[insert_new(std::move(k), std::move(v))].kv.second; }   // round 81: the key moved in
     void reserve(size_t n) { if (n > kSmall && index_.size() < n * 2) { if (index_.empty()) index_all(); rebuild_index(n * 2); } }
-    void clear() { auto ok = std::move(okeys_); slots_.clear(); index_.clear(); live_ = 0; used_ = 0; ver_++; }
+    void clear() { okey_map* ok = okeys_; okeys_ = nullptr; slots_.clear(); index_.clear(); live_ = 0; used_ = 0; ver_++; if (ok) okeys_free(ok); }
     // Empties the map as clear() does (entries destroyed in order) but
     // keeps its storage for the entries to come (round 80: a VM call
     // frame's locals, reused by the next call at that depth).
-    void clear_keep() { auto ok = std::move(okeys_); slots_.clear_keep(); index_.clear(); live_ = 0; used_ = 0; ver_++; }
+    void clear_keep() { okey_map* ok = okeys_; okeys_ = nullptr; slots_.clear_keep(); index_.clear(); live_ = 0; used_ = 0; ver_++; if (ok) okeys_free(ok); }
     // Whether the map's storage is small enough to keep for reuse once it
     // is emptied (round 81: Container's map pool) - its first chunk of slots
     // only, and a small index.
@@ -510,7 +527,7 @@ public:
     void swap(OrderedMap& o) noexcept {
         slots_.swap(o.slots_); index_.swap(o.index_);
         std::swap(live_, o.live_); std::swap(used_, o.used_);
-        okeys_.swap(o.okeys_);
+        std::swap(okeys_, o.okeys_);
         ver_++; o.ver_++;
     }
     bool operator==(const OrderedMap& o) const {

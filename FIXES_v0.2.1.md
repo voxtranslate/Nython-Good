@@ -5830,7 +5830,7 @@ both engines and under python3).
 
 ### Round 88, part N — dict keys are objects, stateful differential testing of mappings (`HANDOFF.md` §0z10)
 
-New test: `vm_audit129` (146 checks; both engines, all of them under python3.11/3.12/3.13). New tool mode: `tools/difftest.py --stateful` (state-machine differential testing of dicts, sets and views over a key universe of ==/hash equivalence classes, shrinking operations then keys).
+New test: `vm_audit129` (147 checks; both engines, all of them under python3.11/3.12/3.13). New tool mode: `tools/difftest.py --stateful` (state-machine differential testing of dicts, sets and views over a key universe of ==/hash equivalence classes, shrinking operations then keys).
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -5855,6 +5855,8 @@ New test: `vm_audit129` (146 checks; both engines, all of them under python3.11/
 | Interpreter: `max(a, b)` of objects called `__lt__` | the ordering helper asked `<` first | CPython's min_max: `item > best` (`__gt__`, reflected `__lt__`) |
 | `.py`: a list subclass's `+=` / `extend(2)`, a set subclass's `update(3)` iterated the int; `I(1) < frozenset()` named 'int' | the mirrors' Nython code | `_ny_py_iterable` in those methods; the int/float mirrors decline non-numbers |
 | collections: OrderedDict iterated a copy (no "OrderedDict mutated during iteration"), its views were dict_keys, it and defaultdict pickled with NEWOBJ; `reversed(Counter())` walked `c[0]`, `c[1]`...; `Counter | OrderedDict` used the other's values; `del c[missing]` raised | Nython's wrappers | CPython's odict iterator rules, odict_keys/values/items, `__reduce__`s, `__reversed__`, Counter's operators declining non-Counters, its `__delitem__` |
+| `{1: []}.items() ^ {1: []}.items()` raised "unhashable type: 'list'" (CPython: `set()`; both engines) | the views were made sets before the symmetric difference | CPython's dictitems_xor: a pair whose key the other dict maps to an equal value cancels without being hashed |
+| (cost) VM deltablue +2% instructions after the key objects: a map's copy/move/clear/destructor stopped being inlined (a call frame's locals are maps), and `L()` of a list subclass called `_ny_py_iterable` | `unique_ptr`'s inline delete path; a prelude call per construction | the key-object table made/copied/freed out of line (`okeys_copy`/`okeys_free`/`kill_slot_keyed`, and the keyed stores `dictSetKeyed`/`dict_put_keyed`); the mirrors test `isinstance(x, (int, float))` first, and `L()`/`S()` skip it (a sentinel default) |
 
 ## Round 87
 

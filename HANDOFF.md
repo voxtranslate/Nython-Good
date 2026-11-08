@@ -667,10 +667,11 @@ cbp (80 units) and the API baseline clean; under Wine (64-bit) vm_audit124
 
 ## 0z10. Round 88, part N — dict keys are objects, and stateful model-based differential testing of mappings (vm_audit129, `tools/difftest.py --stateful`)
 
-`examples/vm_audit129.ny` (146 checks; a `# nython: python` file) passes on
+`examples/vm_audit129.ny` (147 checks; a `# nython: python` file) passes on
 both engines and under python3.11, 3.12 and 3.13 with the same results. Sweep
 against e1a8f8d (`/tmp/t88/nython_base`, inside a checkout of its commit):
-@@SWEEP@@
+486 runs, 0 not ok; no regressions; vm_audit129 fixed on both engines. Tool
+checks: cbp (83 units), class check, API baseline (10679 names) clean.
 
 **The defect.** A dict stores each key as its canonical text (NyStr.hpp's
 `key_of_*`: `"\x01i1"` for 1, True and 1.0 alike), which is what makes `d[1]`
@@ -685,11 +686,16 @@ had no K_FROZENSET case).
 
 ### The design: a dict keeps the key object only where the text loses it
 
-- **`nypy::OrderedMap::okeys_`** (include/NyOrderedMap.hpp): a
-  `unique_ptr<unordered_map<text, V>>`, null for every map that never held
-  such a key - every scope, instance and dict of str/int keys pays one null
-  pointer test where a key comes out. `live_`/`used_` became 32-bit (the
-  index cells' slot numbers already were), so the map is still 88 bytes.
+- **`nypy::OrderedMap::okeys_`** (include/NyOrderedMap.hpp): an owned
+  `unordered_map<text, V>*`, null for every map that never held such a key -
+  every scope, instance and dict of str/int keys pays one null pointer test
+  where a key comes out. It is made, copied and freed out of line
+  (`okeys_copy`/`okeys_free`, and `kill_slot_keyed` for an erase), so a map's
+  copy, move, clear and destructor - inlined everywhere, a VM call frame's
+  locals included - stay as small as before (with a `unique_ptr` they grew
+  past the inliner's limit: +2% instructions on deltablue's calls).
+  `live_`/`used_` became 32-bit (the index cells' slot numbers already were),
+  so the map is still 88 bytes.
   The entry goes with its slot in `kill_slot` (released after the slot is
   consistent), and with `clear`/`clear_keep`; copies copy it, moves and `swap`
   move it. API: `okey(text)`, `set_okey`, `put_keyed(text, v, key*)` (CPython's
@@ -745,8 +751,10 @@ a bigger view is iterated over the smaller, else other's elements in the view
 
 - `class L(list): pass; L(2)` (and tuple/dict/set/frozenset subclasses) is
   CPython's "'int' object is not iterable" when the caller is Python-language
-  source: the mirrors call the prelude's `_ny_py_iterable`, which asks the new
-  native `_ny_caller_py()` - the rule of the nearest code outside the prelude
+  source: the mirrors call the prelude's `_ny_py_iterable` for an int or float
+  argument (an `isinstance` test first; nothing at all for `L()`, a sentinel
+  default - deltablue makes thousands), which asks the new native
+  `_ny_caller_py()` - the rule of the nearest code outside the prelude
   (interpreter `preludeCallerPython`: the frames above it are the prelude's,
   the statement running there is the first prelude frame's call site; VM: the
   first frame whose code is not `prelude_code`). Nython code still iterates
@@ -840,6 +848,11 @@ a bigger view is iterated over the smaller, else other's elements in the view
   methods).
 - `x is x` of a NaN was False (identity of an immediate float compared it with
   ==); it is True (two NaNs are one value here - floats have no identity).
+- `d1.items() ^ d2.items()` with an unhashable value raised "unhashable type"
+  where the pairs cancel (`{1: []}.items() ^ {1: []}.items()` is `set()`): the
+  prelude's `_ny_items_xor` is CPython's dictitems_xor (a copy of d1; each
+  pair of d2 whose key it maps to an equal value - identity first - deletes
+  that entry, the others are added; then what is left of the copy).
 - lib/collections (Nython's own wrappers, see "Not done"): OrderedDict
   iterates as CPython's odict iterator (`_NyODictIter`: "OrderedDict mutated
   during iteration" while a next key remains - none once the last key was
@@ -915,11 +928,45 @@ as the oracle.
   changes only to another member of the universe, so the minimal program is
   still a sequence of the model's operations.
 
-@@TESTER@@
+**Runs** (python3.11 as the oracle, 40 operations a program, both engines;
+each batch's findings fixed before the next): seeds 300-359 found 9 groups,
+400-479 10, 500-599 2, 600-749 1, 1000-1149 2 - `d1.items() ^ d2.items()`
+with an unhashable value (fixed: dictitems_xor, §10.38) and the odict views'
+message prefix (left, below) -, and the last batch, seeds 2000-2149 after the
+last fix, only that prefix. Every fixed group's minimal program is a
+vm_audit129 §10 check. Round 87's generic mode over seeds 1-120 for
+comparison: 145 disagreeing observations in 26 groups on the base, 4 in 3 now
+(`int.is_integer`, which python3.11 lacks, and two RecursionError texts).
 
 ### Performance
 
-@@PERF@@
+Measured on the final binary against the base (callgrind instruction counts,
+deterministic; `tools/bench/run.py -n 7` timings interleaved with the base on
+a machine other agents' builds kept loaded, so +-2% per benchmark is noise):
+
+| | interpreter | VM |
+|---|---|---|
+| `-c pass` (startup) | +0.43% instructions | +0.43% |
+| bm_dict_str (str keys: literals, get/set, sorted, json) | +0.20% (0.84M of the 4.3M is startup) | +0.21% (0.97M of 3.7M startup) |
+| bm_deltablue (call frames: maps copied, moved, freed) | +0.17% | +0.21% |
+| timings, geometric mean of 12 | 1.00x (dict_str 1.00x) | 0.99x (dict_str 0.98x; 1.00x/0.99x in two earlier runs) |
+
+The startup cost is the prelude's new code (the view helpers, `_ny_items_xor`,
+the mirrors' checks). What is left on dict_str besides it is code layout: the
+interpreter's `dictSet` calls the map's `operator[]` out of line now (~23
+instructions a store) and memcmp's per-call cost moved with the heap layout
+(the same number of calls; it went the other way on the VM in one build). Two
+real costs were found by these measurements and removed: a `unique_ptr` for
+`okeys_` stopped every map's copy/move/destructor being inlined (VM deltablue
++1.95% instructions -> +0.21%), and the list/set mirrors called
+`_ny_py_iterable` on every `L()` (now a sentinel default and an `isinstance`
+test first).
+
+Memory (`mem_rss_kb` around building a dict of 1M keys): str keys 508,440 KB ->
+508,440 (interpreter), 293,320 -> 293,328 (VM); int keys 176,124 -> 176,132 /
+293,320 -> 293,328; non-integral float keys the same - a dict that never held
+a key object has a null pointer where the table would be, in the 88 bytes the
+map already had.
 
 ### Not done
 

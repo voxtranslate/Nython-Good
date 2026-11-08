@@ -3861,6 +3861,10 @@ public:   // NythonExecutor is a struct: members default to public
         bool canon = true;
         std::string t = dictKey(k, &canon);
         if (canon) { (*c->container)[std::move(t)] = v; return; }
+        dictSetKeyed(c, std::move(t), k, v);
+    }
+    // (out of line, so dictSet's str/int path stays as small as it was)
+    [[gnu::noinline]] static void dictSetKeyed(Container* c, std::string&& t, const Value& k, const Value& v) {
         c->container->put_keyed(std::move(t), v, &k);
     }
     // Copies the entry k of src (its key object too) into dst.

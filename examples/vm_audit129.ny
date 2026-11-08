@@ -438,6 +438,10 @@ class LtOnly(str):
 check("10.35 max asks item > best (__gt__ - here str's), not __lt__", [max(LtOnly('a'), LtOnly('b')), type(max(LtOnly('a'), LtOnly('b'))).__name__], ['b', 'LtOnly'])
 check("10.36 an int subclass against a frozenset names the subclass", raises(lambda: I(1) < frozenset()), "TypeError: '<' not supported between instances of 'I' and 'frozenset'")
 check("10.37 an int subclass still orders against floats and Fractions", [I(1) < 1.5, I(2) > Fraction(3, 2), F(2.5) >= I(2)], [True, True, True])
+d = {1.0: 0, 2: []}
+check("10.38 items ^ items cancels equal pairs before hashing them (dictitems_xor)",
+      [sorted(d.items() ^ {2: [], 3: 'x'}.items()), d.items() ^ d.items(), raises(lambda: {1: []}.items() ^ {1: [0]}.items()), sorted({True: 1}.items() ^ {1: 1.0, 2: 2}.items())],
+      [[(1.0, 0), (3, 'x')], set(), "TypeError: unhashable type: 'list'", [(2, 2)]])
 
 pass_n = 0
 fail_n = 0
