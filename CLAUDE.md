@@ -2220,3 +2220,17 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   `OperandNote` guards that only unwinding runs; VM: the `nytrace::VALUES`
   bit of the per-instruction hook byte) - nothing is evaluated again. The
   IDE's live debugger runs programs with it (the Debug view shows them).
+
+## Round 88 (main session): the merge (see `HANDOFF.md` §0z13)
+
+- Python-language library files (`.py`, `# nython: python`) go through
+  CPython 3.12's front end (part O) and must not contain Nython's `var`:
+  after merging a branch that touches one, run `python3 tools/py_drop_var.py
+  --write`, then `--check` and `python3 tools/pyfront_libcheck.py` (both are
+  sweep rows).
+- The uncaught-exception printer, sys.excepthook's body and the traceback
+  marker lines live in the lazily loaded "positions" chunk
+  (src/NyPreludePositions.cpp), SyntaxError's lines and repairs in the
+  "syntax" chunk (src/NyPreludeSyntax.cpp): edit them there, keep only stubs
+  in NyPrelude.hpp, and list a new chunk's name beside theirs in both
+  engines' chunk-name exemptions.

@@ -4,6 +4,7 @@ Read this first. `CLAUDE.md` describes the project as it was designed;
 this file describes it **as it actually is**, including the traps.
 
 Last updated: round 86, part G — **§0z** (CPython's audit events (PEP 578) raised where CPython raises them, with its names and arguments, on both engines and in the library - a table generated from CPython's docs and probes (tools/audit_events.json), the prelude-caller rule for engine audit points, events from natives behind the VM's bridge; lib/nyaudit.ny audit policies, `--audit-policy` / `--audit-log`; vm_audit121)
+Round 88 (main session) — **§0z13** (the merge of parts N, O and P and its verification on Linux and under Wine: the uncaught-exception printer's SyntaxError lines carried into part P's positions chunk, Python-language library files kept free of `var` by re-running tools/py_drop_var.py after each merge; the Windows build of part O's front end)
 Round 88, part P — **§0z12** (fine-grained error locations (PEP 657) and code positions (PEP 626) on both engines: spans in the nodes at no size, CPython 3.12's co_linetable per VM code object, the interpreter's failing node noted by an unwinding-only guard; CPython's marker lines from the engines' printer, lib/traceback, unittest, logging, doctest; co_positions/co_lines/f_lasti/tb_lasti, dis and inspect positions, -X no_debug_ranges; absolute `__file__`; the footer at the program's frame; Nython's operand-annotated tracebacks (-X ny_tb_values); vm_audit131)
 Round 88, part O — **§0z11** (Python's syntax errors exactly as CPython 3.12 raises them: its front end ported to C++ - tokenizer, the PEG parser pegen generates with its invalid_* rules, symtable.c, compile.c's checks - checked first for Python-language source on both engines, CPython's class, message, positions and printed form, Nython-language errors common to both languages with CPython's message; codeop as CPython's; a least-cost repair engine after Diekmann & Tratt 2020 (CPCT+) over the PEG parser, ranked by a token-kind bigram model and CPython's own diagnosis, several errors without cascades: SyntaxError.ny_repairs, nython --explain-syntax, nylsp quick fixes, the IDE's Problems view; vm_audit130)
 Round 88, part N — **§0z10** (dict keys are objects on both engines: a dict keeps the key object first stored for an entry where its canonical text loses it - True, 2.0, -0.0, builtin subclasses' instances, objects another stands for, tuples/frozensets holding one - at no cost to str/int keys; CPython's choice of object in set and dict-view intersections; s |= t & co. and d |= x in place; "dictionary keys changed during iteration"; builtin subclasses in Python-language source (L(2), 1 + S(), abs/ord/comparison messages, "s" % [1], max/list of an int subclass with __getitem__); `tools/difftest.py --stateful` - state-machine differential testing of mappings over ==/hash equivalence classes, after Claessen & Hughes 2000 and Hughes 2016; vm_audit129)
@@ -666,6 +667,54 @@ Verified merged (G, H, I, the main session's fixes and J): sweep 478 runs,
 0 not ok; `tools/ide_e2e.py` 463 passed; memory probe, lint, class check,
 cbp (80 units) and the API baseline clean; under Wine (64-bit) vm_audit124
 219, vm_audit119 85 and vm_audit125 14 pass on both engines.
+
+## 0z13. Round 88 (main session) — the merge of parts N, O and P, verified on Linux and under Wine
+
+The three parts were written in parallel from e1a8f8d (N: dict keys are
+objects, §0z10; O: CPython's syntax errors and the least-cost repair engine,
+§0z11; P: fine-grained error locations and code positions, §0z12) and merged
+N, then P, then O, each part's follow-up commits merged on top. Conflicts:
+
+- the docs (both sides kept; HANDOFF newest first: §0z12, §0z11, §0z10);
+- **the uncaught-exception printer**: part P moved `_ny_exc_line` /
+  `_ny_format_exc` (and later `_ny_format_uncaught` and sys.excepthook's body)
+  out of the startup prelude into its lazily loaded "positions" chunk
+  (src/NyPreludePositions.cpp), while part O edited the startup copies for
+  SyntaxError (the File/text/caret block from the "syntax" chunk, the message
+  alone after it). O's two edits were carried into P's chunk; the startup
+  prelude keeps only the stubs of both chunks;
+- **Python-language library files**: part O removed Nython's `var` from them
+  (CPython's grammar rejects it, and they now go through CPython's front end),
+  parts N and P edited some of the same files. Each such file was taken from
+  N/P and `python3 tools/py_drop_var.py --write` rerun (390, then 112
+  declarations); `--check` and `tools/pyfront_libcheck.py` (624 files) are
+  clean and both are sweep rows. **After merging any branch that touches a
+  Python-language lib file, run both.**
+- src/main.cpp, include/NyRuntime.hpp, nython.cbp: both sides kept (-X
+  options and environment variables of P and O; the units
+  NyPreludePositions.cpp and NyPreludeSyntax.cpp).
+
+The Windows cross build of the merged tree found one failure, in part O's
+generated parser (`PegAny == NULL`: Win64 MinGW's NULL is a `long long`
+constant); part O fixed it with the pointer truncation, BOM and CRLF items
+§0z11 lists.
+
+Verification of the merged head: vm_audit129 170, vm_audit130 1417,
+vm_audit131 451 on both engines; sweep `--base` (e1a8f8d built in a checkout
+of it, /tmp/t88/basewt) 492 runs, 0 not ok, 0 regressions, 12 fixed (the three new suites, vm_audit108's stricter positions check, vm_audit72 and vm_audit101 on both engines); tools/ide_e2e.py 466 passed;
+ide_memprobe --check (0.00 KB per frame, key and event), ide_lint, ny_classcheck,
+api_diff --check (524 modules, 10,679 names), cbp check (88 units),
+py_drop_var --check and pyfront_libcheck clean. **Wine (64-bit, both
+engines)**: vm_audit129 170, vm_audit130 1417, vm_audit131 451, vm_audit72 56,
+vm_audit83 158, vm_audit99 125, vm_audit119 85, vm_audit127 157 (its
+POSIX-only checks skipped).
+
+A base binary run on this tree's tests loads this tree's lib/ (the tests run
+from the tree): vm_audit72/101/108 show as "fixed" because the base lacks the
+natives and prelude helpers the new lib/collections and lib/traceback call.
+
+Not done here: the 32-bit Windows build (no i686 MinGW in this container;
+part O ran a `-m32` syntax check of the front end) and AArch64.
 
 ## 0z12. Round 88, part P — fine-grained error locations (PEP 657), code positions (PEP 626), absolute `__file__`, operand-annotated tracebacks (vm_audit131)
 

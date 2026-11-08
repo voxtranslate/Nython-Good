@@ -5828,6 +5828,13 @@ both engines and under python3).
 
 ## Round 88
 
+### Round 88 (main session) — the merge (`HANDOFF.md` §0z13)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| (merge) an uncaught SyntaxError lost CPython's File/text/caret block after merging parts O and P | part P moved the uncaught-exception printer into its "positions" chunk while part O edited the startup copy | part O's two edits (the block from the "syntax" chunk, the message alone after it) carried into src/NyPreludePositions.cpp |
+| (merge) Python-language library files edited by parts N and P held Nython's `var`, which CPython's grammar (part O) rejects | the branches were written in parallel | tools/py_drop_var.py --write rerun after each merge (502 declarations) |
+
 ### Round 88, part N — dict keys are objects, stateful differential testing of mappings (`HANDOFF.md` §0z10)
 
 New test: `vm_audit129` (170 checks; both engines, all of them under python3.11/3.12/3.13). New tool mode: `tools/difftest.py --stateful` (state-machine differential testing of dicts, sets and views over a key universe of ==/hash equivalence classes, shrinking operations then keys).
