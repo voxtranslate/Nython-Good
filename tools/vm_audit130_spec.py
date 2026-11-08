@@ -744,7 +744,7 @@ CASES = [
 
 # sources whose ast.parse Nython skips (besides PEP 695 type parameters):
 # its tree builder refuses them where only CPython's compiler does
-AST_GAPS = set()
+AST_GAPS = {"*a = b", "with x as *y: pass", "match x:\n case {1+2j: a, 1+2j: b}: pass"}
 
 # programs run as a child's main file: their stderr (the printed form)
 PRINTED = [

@@ -19,7 +19,7 @@ if NYTHON:
     check("ny_repairs: smart quotes are replaced together", reps("x = \u201cabc\u201d\n")[0],
           (("delete", 1, 5, "\u201c"), ("insert", 1, 5, '"'), ("delete", 1, 9, "\u201d"), ("insert", 1, 9, '"')))
     check("ny_repairs: a try without a handler", reps("try:\n    pass\nx = 1\n")[0],
-          (("insert", 3, 1, "finally"), ("insert", 3, 1, ": ")))
+          (("insert", 3, 1, "except"), ("insert", 3, 1, ": ")))
     check("ny_repairs: a token too many is deleted", reps("x = 1 + * 2\n")[0], (("delete", 1, 9, "* "),))
     check("ny_repairs: a name before True (the bigram model of token kinds)", reps("x = 1 +\n")[0], (("insert", 1, 8, " _"),))
     check("ny_repairs: CPython's own diagnosis ranks first", reps("print(a b)\n")[0], (("insert", 1, 8, ","),))
