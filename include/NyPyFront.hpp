@@ -140,6 +140,13 @@ void set_cache_policy(bool write, const std::string& prefix);
 bool cache_valid(const std::string& path, const std::string& source, Mode mode, int cf_flags, bool compile_checks);
 void cache_store(const std::string& path, const std::string& source, Mode mode, int cf_flags, bool compile_checks);
 std::string cache_path(const std::string& path);   // where the entry is ("" when there is no place)
+// While one lives on this thread a file that passes is recorded: the
+// engines' import of a module file (CPython's import system writes .pyc
+// files; running a main file, and the tools that read files, do not)
+struct CacheScope {
+    CacheScope();
+    ~CacheScope();
+};
 
 // The errors and their repairs as JSON: [{"type", "msg", "filename",
 // "lineno", "offset", "end_lineno", "end_offset", "repairs": [{"cost",

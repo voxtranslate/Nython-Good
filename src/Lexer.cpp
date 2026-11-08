@@ -22,7 +22,7 @@ using nython::exception::UnexpectedCharError;
 
 // round 88: a file of the installation's standard library (src/NySite.cpp;
 // NyRuntime.hpp is not included here - it changed how GCC inlines the lexer)
-namespace nyrt { bool installation_library_file(const std::string& file); }
+namespace nyrt { bool installation_library_file(const std::string& file); bool main_script_file(const std::string& file); }
 
 namespace nython::lexer {
 
@@ -783,10 +783,12 @@ const std::vector<Token>& Lexer::tokenize() {   // round 82: the tokens in place
         bool checks = nypyfront::current_compile_checks();
         // (a file that passed before, unchanged: its __pycache__ entry says so -
         // NyPyFront.hpp's cache of checked sources; text is never cached)
-        if (!skip && !(from_file && nypyfront::cache_valid(source.fileName(), src, mode, flags, checks))) {
+        // (not for the program's main file: CPython writes no .pyc for it)
+        bool cacheable = from_file && !nyrt::main_script_file(source.fileName());
+        if (!skip && !(cacheable && nypyfront::cache_valid(source.fileName(), src, mode, flags, checks))) {
             if (!nypyfront::check(src, source.fileName(), mode, flags, &err, checks))
                 throw ny_py_syntax_error(err, src, mode, true);
-            if (from_file) nypyfront::cache_store(source.fileName(), src, mode, flags, checks);
+            if (cacheable) nypyfront::cache_store(source.fileName(), src, mode, flags, checks);
         }
     }
     try {

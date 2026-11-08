@@ -1025,6 +1025,9 @@ std::string format(const Error& e) {
 // of it: raise kCacheRevision whenever what the front end accepts changes).
 static const int kCacheRevision = 1;
 static std::mutex g_cache_mu;
+static thread_local int t_cache_scope = 0;
+CacheScope::CacheScope() { t_cache_scope++; }
+CacheScope::~CacheScope() { t_cache_scope--; }
 static bool g_cache_write = true;
 static std::string g_cache_prefix;
 
@@ -1083,6 +1086,9 @@ std::string cache_path(const std::string& path) {
         if (getcwd(cwd, sizeof cwd)) abs = std::string(cwd) + "/" + dir;
     }
 #endif
+    // ("./" segments of a relative name dropped)
+    for (size_t at; (at = abs.find("/./")) != std::string::npos;) abs.erase(at, 2);
+    if (abs.size() >= 2 && abs.compare(abs.size() - 2, 2, "/.") == 0) abs.erase(abs.size() - 1);
     while (!abs.empty() && is_sep(abs[0])) abs.erase(0, 1);
     std::string p = prefix;
     if (!p.empty() && !is_sep(p.back())) p += '/';
@@ -1118,6 +1124,7 @@ static bool make_dirs(const std::string& dir) {
     return ::stat(dir.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
 }
 void cache_store(const std::string& path, const std::string& source, Mode mode, int cf_flags, bool compile_checks) {
+    if (t_cache_scope <= 0) return;
     {
         std::lock_guard<std::mutex> lock(g_cache_mu);
         if (!g_cache_write) return;

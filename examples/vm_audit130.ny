@@ -1058,6 +1058,91 @@ if NYTHON:
     check("nylsp: syntax repairs as quick fixes, the first-ranked preferred", lsp_actions("x = 1\nif x == 1\n    print(x)\ny = [1, 2 3]\n"),
           [["Insert ':'", True, edit(1, 9, 9, ":")], ["Insert ','", True, edit(3, 9, 9, ",")], ["Delete '3'", False, edit(3, 10, 11, "")]])
 
+    # ── the cache of checked sources: __pycache__/<name>.nython-pyfront, after
+    # CPython's .pyc (PEP 3147), checked by size and hash (PEP 552) ──
+    C = os.path.join(T, "cachet")
+    os.mkdir(C)
+    def run_c(args, env=None, cwd=C):
+        e = dict(os.environ)
+        for k in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"):
+            e.pop(k, None)
+        if env:
+            e.update(env)
+        r = subprocess.run([sys.executable] + VMFLAG + args, capture_output=True, text=True, cwd=cwd, timeout=120, env=e)
+        return [r.returncode, r.stdout, r.stderr]
+    def write(path, text):
+        with open(path, "w") as fh:
+            fh.write(text)
+    def read(path):
+        with open(path) as fh:
+            return fh.read()
+    write(os.path.join(C, "prog.py"), "import helper\nprint(helper.f(2))\n")
+    write(os.path.join(C, "helper.py"), "def f(x):\n    return x * 21\n")
+    entry = os.path.join(C, "__pycache__", "helper.py.nython-pyfront")
+    got = run_c(["prog.py"])
+    check("cache: a module that passed is recorded beside it (not the main file: CPython writes no .pyc for it)",
+          [got[:2], os.path.exists(os.path.join(C, "__pycache__", "prog.py.nython-pyfront")), os.path.exists(entry)],
+          [[0, "42\n"], False, True])
+    first = read(entry)
+    check("cache: the entry names the front end's version, the mode and flags, the source's size and hash",
+          [first.split("\n")[0], first.split("\n")[1].split(" ")[:5]],
+          ["nython-pyfront CPython-3.12.3+nython-1", ["key", "exec", "0", "1", "28"]])
+    m0 = os.stat(entry).st_mtime_ns
+    got = run_c(["prog.py"])
+    check("cache: a second run reuses the entry (not rewritten)", [got[:2], os.stat(entry).st_mtime_ns == m0], [[0, "42\n"], True])
+    write(os.path.join(C, "helper.py"), "def f(x)\n    return x * 21\n")
+    got1 = run_c(["prog.py"])
+    got2 = run_c(["prog.py"])
+    check("cache: an edit that breaks the syntax is reported every run, never recorded",
+          [got1[0], "expected ':'" in got1[2], got2[0], "expected ':'" in got2[2], read(entry) == first], [1, True, 1, True, True])
+    write(os.path.join(C, "helper.py"), "def f(x):\n    return x * 2)\n")
+    got = run_c(["prog.py"])
+    check("cache: an edit that keeps the size is caught by the hash", [got[0], "unmatched ')'" in got[2]], [1, True])
+    write(os.path.join(C, "helper.py"), "def f(x):\n    return x * 21\n")
+    write(entry, "nython-pyfront CPython-3.12.3+nython-0\ngarbage\n")
+    got = run_c(["prog.py"])
+    check("cache: an entry of another version or corrupt is ignored and rewritten", [got[:2], read(entry) == first], [[0, "42\n"], True])
+    import shutil as _shutil
+    _shutil.rmtree(os.path.join(C, "__pycache__"))
+    got = run_c(["-B", "prog.py"])
+    check("cache: -B writes nothing", [got[:2], os.path.exists(os.path.join(C, "__pycache__"))], [[0, "42\n"], False])
+    got = run_c(["prog.py"], {"PYTHONDONTWRITEBYTECODE": "1"})
+    check("cache: PYTHONDONTWRITEBYTECODE writes nothing", [got[:2], os.path.exists(os.path.join(C, "__pycache__"))], [[0, "42\n"], False])
+    write(os.path.join(C, "prog2.py"), "import helper\nimport sys\nsys.dont_write_bytecode = True\nimport helper2\nprint(sys.flags.dont_write_bytecode)\n")
+    write(os.path.join(C, "helper2.py"), "x = 1\n")
+    got = run_c(["prog2.py"])
+    check("cache: sys.dont_write_bytecode = True stops the entries of what is imported after",
+          [got[:2], os.path.exists(entry), os.path.exists(os.path.join(C, "__pycache__", "helper2.py.nython-pyfront"))],
+          [[0, "0\n"], True, False])
+    _shutil.rmtree(os.path.join(C, "__pycache__"))
+    pfx = os.path.join(T, "pfx")
+    got = run_c(["-c", "import sys, helper\nprint(sys.pycache_prefix, helper.f(1))"], {"PYTHONPYCACHEPREFIX": pfx})
+    cabs = os.path.realpath(C)
+    check("cache: PYTHONPYCACHEPREFIX puts the entry under the prefix, at the source's absolute directory",
+          [got[:2], os.path.exists(os.path.join(pfx, cabs.lstrip("/"), "helper.py.nython-pyfront")),
+           os.path.exists(os.path.join(C, "__pycache__"))], [[0, pfx + " 21\n"], True, False])
+    R = os.path.join(T, "readonly")
+    os.mkdir(R)
+    write(os.path.join(R, "prog.py"), "import mod\nprint('ran', mod.x)\n")
+    write(os.path.join(R, "mod.py"), "x = 1\n")
+    write(os.path.join(R, "__pycache__"), "not a directory\n")
+    got = run_c(["prog.py"], cwd=R)
+    check("cache: a place it cannot write is skipped silently", got, [0, "ran 1\n", ""])
+    try:
+        exec(compile("y = 2\n", os.path.join(C, "texty.py"), "exec"), {})
+    except SyntaxError:
+        pass
+    T2 = os.path.join(T, "tools_dir")
+    os.mkdir(T2)
+    write(os.path.join(T2, "m.py"), "x = 1\n")
+    run_c(["--check", "m.py"], cwd=T2)
+    run_c(["--explain-syntax", "m.py"], cwd=T2)
+    run_c(["-c", "print(1)"], cwd=T2)
+    run_c(["m.py"], cwd=T2)
+    check("cache: the main file, -c, --check and --explain-syntax write nothing (only an import does)",
+          os.listdir(T2), ["m.py"])
+    check("cache: text given to compile() is never recorded", os.path.exists(os.path.join(C, "__pycache__", "texty.py.nython-pyfront")), False)
+
 import shutil
 shutil.rmtree(T, ignore_errors=True)
 if skipped:

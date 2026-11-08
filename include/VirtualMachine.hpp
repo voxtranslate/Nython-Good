@@ -15161,6 +15161,7 @@ private:
     VMVal load_module_file(const std::string& filepath, const std::string& name, const VMVal* into=nullptr) {
         if(nyrt::audit_on()) audit_event("import",{VMVal::make_str(name),VMVal::make_none()});   // round 84
         sync_pycache();   // round 88
+        nypyfront::CacheScope pyfront_cache;   // (an import: its entry may be written)
         auto source=nython::reader::SourceCode(filepath);
         auto reporter=std::make_shared<nython::exception::Reporter>(source);
         auto lx=std::make_shared<nython::lexer::Lexer>(source);
@@ -15510,6 +15511,7 @@ private:
         }
         try {
             sync_pycache();   // round 88
+            nypyfront::CacheScope pyfront_cache;   // (an import: its entry may be written)
             auto source=nython::reader::SourceCode(filepath);
             auto reporter=std::make_shared<nython::exception::Reporter>(source);
             auto lx=std::make_shared<nython::lexer::Lexer>(source);
