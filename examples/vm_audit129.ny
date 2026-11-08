@@ -386,6 +386,27 @@ c = collections.Counter('aab')
 c_alias = c
 c |= collections.Counter('bbb')
 check("10.22 Counter |= in place (a multiset union)", [c_alias is c, sorted(c.items())], [True, [('a', 2), ('b', 3)]])
+class DS2(dict): pass
+class SS(set): pass
+def in_fn(a, b):
+    a |= b
+    return a
+d = {}
+r = in_fn(d, DS2({S('b'): 1}))
+check("10.23 d |= <dict subclass> in a function: d's own __ior__ first", [r is d, show(d)], [True, ["{'b': 1}", ['S']]])
+s = {1}
+r = in_fn(s, SS({True, 2}))
+check("10.24 s |= <set subclass>: in place", [r is s, sorted(s)], [True, [1, 2]])
+check("10.25 pickle of a dict with an object key (the VM wrote None)", list(pickle.loads(pickle.dumps({H(3): 0})).keys())[0].n, 3)
+c = collections.Counter('ab')
+c |= {'a': 5, 'z': 0}
+check("10.26 Counter |= a plain dict", sorted(c.items()), [('a', 5), ('b', 1)])
+check("10.27 reversed(Counter(...))", list(reversed(collections.Counter([2.0, 2.0, 'x']))), ['x', 2.0])
+def grow_counter():
+    c = collections.Counter('a')
+    for k in c:
+        c['new'] = 1
+check("10.28 a Counter changed in a loop", raises(grow_counter), "RuntimeError: dictionary changed size during iteration")
 
 pass_n = 0
 fail_n = 0
