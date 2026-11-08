@@ -19,6 +19,7 @@
 #include <functional>
 #include "platform_compat.hpp"   // ny_fs (directories on every platform)
 #include "NyPyTrace.hpp"         // sys.settrace / sys.setprofile (round 79)
+#include "NyLineTable.hpp"        // code positions, CPython's location table (round 88)
 #include <thread>
 #include <unordered_set>
 #include <optional>
@@ -836,7 +837,52 @@ struct VMCode {
     int  emit(Op op, int arg=0, int line=0) {
         instructions.emplace_back(op,arg,line);
         line_start.push_back(0);
+        if(pos_src) pos_tmp.push_back(*pos_src);   // round 88
         return (int)instructions.size()-1;
+    }
+    // round 88: positions (PEP 626/657). While the compiler fills this code,
+    // each instruction gets the span of the node it is compiled for
+    // (*pos_src, the compiler's current position) in pos_tmp; when the code
+    // is done (finish_positions) they become `linetable` - CPython 3.12's
+    // co_linetable (NyLineTable.hpp), lines from lt_first - and pos_tmp
+    // goes. The prelude's code records none (its frames are never shown):
+    // pos_src stays null.
+    const nylt::Pos*         pos_src = nullptr;
+    std::vector<nylt::Pos>   pos_tmp;
+    // a method call's instruction -> the one loading its name, which is
+    // located at the attribute (`o.m` of `o.m(x)`): a method that is not
+    // there fails there, as CPython's LOAD_ATTR (tb_here)
+    std::vector<std::pair<int,int>> meth_name_at;
+    std::string              linetable;
+    int                      lt_first = 0;
+    bool                     has_linetable = false;
+    void finish_positions(int first) {
+        pos_src=nullptr;
+        if(pos_tmp.empty()&&instructions.empty()) return;
+        // an instruction emitted before positions were followed: its line
+        if(pos_tmp.size()<instructions.size()){
+            std::vector<nylt::Pos> full(instructions.size()-pos_tmp.size());
+            for(size_t k=0;k<full.size();k++){ int ln=instructions[k].line; full[k].line=full[k].eline=ln>0?ln:-1; }
+            full.insert(full.end(),pos_tmp.begin(),pos_tmp.end());
+            pos_tmp.swap(full);
+        }
+        pos_tmp.resize(instructions.size());
+        for(size_t k=0;k<pos_tmp.size();k++)
+            if(pos_tmp[k].line<0&&instructions[k].line>0){ pos_tmp[k].line=pos_tmp[k].eline=instructions[k].line; pos_tmp[k].col=pos_tmp[k].ecol=-1; }
+        lt_first=first;
+        linetable=nylt::encode(pos_tmp,first);
+        has_linetable=true;
+        std::vector<nylt::Pos>().swap(pos_tmp);
+    }
+    // the location table and the line its first entry counts from: the
+    // compiled one, else (the prelude, -X no_debug_ranges) one made from the
+    // instructions' lines - (line, line, None, None) each
+    std::string location_table(int& first) const {
+        if(has_linetable){ first=lt_first; return linetable; }
+        std::vector<nylt::Pos> ps(instructions.size());
+        for(size_t k=0;k<ps.size();k++){ int ln=instructions[k].line; ps[k].line=ps[k].eline=ln>0?ln:-1; }
+        first=first_line>0?first_line:1;
+        return nylt::encode(ps,first);
     }
     // sys.settrace's line events (round 79): the instructions that begin a
     // line as CPython counts them - a statement's first instruction, an
@@ -1132,6 +1178,7 @@ class Compiler {
     void push_code(const std::string& name, bool is_class=false) {
         auto c=std::make_shared<VMCode>(); c->name=name; c->is_class=is_class;
         c->py=code_&&code_->py;   // round 86: a class body / comprehension has its enclosing code's rule
+        if(pos_on_) c->pos_src=&cur_pos_;   // round 88
         code_stack_.push_back(code_); code_=c;
         body_saves_.push_back({std::move(loops_),std::move(fin_stack_),persist_depth_,std::move(exc_vars_)});
         body_saves_.back().fbl=std::move(fin_body_loops_);   // round 82
@@ -1148,6 +1195,12 @@ class Compiler {
             body_saves_.pop_back();
         }
         auto c=code_; code_=code_stack_.back(); code_stack_.pop_back();
+        // round 88: its co_linetable, lines from co_firstlineno (a class body's
+        // or a comprehension's: its first line)
+        if(c->pos_src){
+            if(c->first_line<=0) for(auto& ins:c->instructions) if(ins.line>0){ c->first_line=ins.line; break; }
+            c->finish_positions(c->first_line);
+        }
         // If this code is a method inside a class, tag its owner_class
         if(code_->is_class && c->owner_class.empty())
             c->owner_class = code_->name;
@@ -1163,6 +1216,37 @@ class Compiler {
     }
 
     void emit(Op op,int arg=0,int ln=0)    { C().emit(op,arg,ln); }
+    // round 88: the span of the node being compiled (Node::sp_col ...), which
+    // every instruction emitted for it gets (VMCode::pos_src): a BINARY_*
+    // the operation's, a CALL_* the call's, a LOAD_ATTR the attribute
+    // expression's, as CPython's compiler locates them. A node without a span
+    // (one the parser made) has its parent's. Off for the prelude and under
+    // -X no_debug_ranges (a code's table is then made from its lines, when
+    // asked: VirtualMachine::code_linetable).
+    nylt::Pos cur_pos_;
+    bool pos_on_ = false;
+    struct PosScope {
+        Compiler& c; nylt::Pos saved; bool on;
+        PosScope(Compiler& cc, const nython::node::Node* n) : c(cc), saved(), on(cc.pos_on_ && n && n->hasSpan()) {
+            if(!on) return;
+            saved=c.cur_pos_;
+            int32_t l=(int32_t)n->spLine();
+            c.cur_pos_.line=l; c.cur_pos_.eline=l+(int32_t)n->sp_el;
+            c.cur_pos_.col=n->sp_col; c.cur_pos_.ecol=n->sp_ecol;
+        }
+        ~PosScope(){ if(on) c.cur_pos_=saved; }
+        PosScope(const PosScope&) = delete;
+        PosScope& operator=(const PosScope&) = delete;
+    };
+    // the prelude's tree (its source is named "stdin")
+    static bool prelude_tree(const nython::node::node_ptr& root) {
+        if(!root) return true;
+        if(root->type()==nython::node::NodeType::SCRIPT||root->type()==nython::node::NodeType::STATEMENTS||root->type()==nython::node::NodeType::BLOCK){
+            for(auto& st:root->statements()) if(st && st->tok().line()>0) return st->tok().fileName()=="stdin";
+            return root->tok().fileName()=="stdin";
+        }
+        return root->tok().fileName()=="stdin";
+    }
     void emit_lc(VMVal v,int ln=0)         { emit(Op::LOAD_CONST,  C().add_const(std::move(v)),ln); }
     void emit_ln(const std::string& n,int l=0){ emit(Op::LOAD_NAME,  C().add_name(rn(n)),l); }
     void emit_sn(const std::string& n,int l=0){ emit(Op::STORE_NAME, C().add_name(rn(n)),l); }
@@ -1294,8 +1378,12 @@ public:
     std::shared_ptr<VMCode> compile(nython::node::node_ptr root) {
         if(!root) return code_;
         code_->py=root->py_src;   // round 86: a Python-language module's top level
+        // round 88: positions for everything but the prelude
+        pos_on_=!nyrt::no_debug_ranges() && !prelude_tree(root);
+        if(pos_on_ && code_->instructions.empty()) code_->pos_src=&cur_pos_;
         visit(root);
         emit(Op::HALT);
+        if(code_->pos_src) code_->finish_positions(code_->first_line>0?code_->first_line:1);
         return code_;
     }
 
@@ -1343,6 +1431,7 @@ private:
     void visit(np nd) {
         if(!nd) return;
         int l=ln(nd);
+        PosScope pos_scope_(*this, nd.get());   // round 88
         switch(nd->type()) {
         // Literals
         case NT::INTEGER: emit_lc(int_literal(nd->token().value),l); break;
@@ -2159,7 +2248,7 @@ private:
             emit_ln("AssertionError",l);
             if(an->message){ visit(an->message); emit(Op::CALL_FUNCTION,1,l); }
             else emit(Op::CALL_FUNCTION,0,l);
-            emit(Op::RAISE_ERROR,0,l);
+            { PosScope pos_test_(*this, an->condition.get()); emit(Op::RAISE_ERROR,0,l); }   // round 88: located at the test (CPython's)
             C().patch(jt,C().here()); break;
         }
         case NT::TRY: {
@@ -2730,7 +2819,8 @@ private:
         }
         if(cn->callee->type()==NT::ATTRIBUTE){
             auto a=std::static_pointer_cast<nython::node::AttributeNode>(cn->callee);
-            visit(a->object); emit_lc(VMVal::make_str(a->attr),l);
+            visit(a->object);
+            { PosScope pos_attr_(*this, a.get()); emit_lc(VMVal::make_str(a->attr),l); }   // round 88: located at `o.m`
             int name_at=C().here()-1;
             for(auto& arg:pos_args) visit(arg);
             if(has_kw){
@@ -2746,6 +2836,7 @@ private:
                 C().instructions[(size_t)name_at].op=Op::LOAD_METHNAME;
                 emit(Op::CALL_METHOD,argc,l);
             }
+            C().meth_name_at.push_back({C().here()-1,name_at});   // round 88
         } else {
             visit(cn->callee);
             for(auto& arg:pos_args) visit(arg);
@@ -2852,6 +2943,7 @@ private:
 
     // ─── store target ───────────────────────────────────────────────────
     void store(np tgt, int l) {
+        PosScope pos_scope_(*this, tgt.get());   // round 88: a store is located at its target (CPython's)
         if(tgt->type()==NT::VARIABLE) {
             if(tgt->token().value=="self" && C().is_method && !C().bind_first) { emit(Op::STORE_SELF,0,l); return; }   // round 77
             if(std::static_pointer_cast<nython::node::VariableNode>(tgt)->global_ref)
@@ -3304,6 +3396,7 @@ class VirtualMachine : public Runnable {
     static bool vm_trace_init() {
         bool on = getenv("NY_VM_TRACE") != nullptr;
         if(on) nytrace::t_hooks |= nytrace::VMDEBUG;
+        if(nyrt::tb_values()) nytrace::t_hooks |= nytrace::VALUES;   // round 88: -X ny_tb_values (the main thread's)
         return on;
     }
     bool export_to_globals_ = false;   // true while executing an import
@@ -3588,8 +3681,7 @@ public:
     // Directory of the script being run, with a trailing separator, so imports
     // resolve relative to the file rather than to the working directory.
     void set_script_dir(const std::string& f) {
-        size_t cut = f.find_last_of("/\\");
-        script_dir_ = (cut==std::string::npos) ? std::string() : f.substr(0,cut+1);
+        script_dir_ = nyrt::real_dir_of(f);   // round 88: its real directory (sys.path[0]'s)
     }
     std::string script_dir_;
     const std::string& get_cwd() const { return cwd_; }
@@ -4815,6 +4907,14 @@ public:
             o+="],\"else\":"+std::to_string(e.else_handler)+",\"finally\":"+std::to_string(e.finally_start)+'}';
         }
         o+=']';
+        {   // round 88: co_linetable (hex) and the line it counts from
+            int lf=0; std::string lt=c.location_table(lf);
+            key("linetable"); o+='"';
+            static const char* hx="0123456789abcdef";
+            for(unsigned char ch:lt){ o+=hx[ch>>4]; o+=hx[ch&15]; }
+            o+='"';
+            key("lt_first"); o+=std::to_string(lf);
+        }
         key("subs"); o+='[';
         for(size_t i=0;i<c.sub_codes.size();i++){ if(i) o+=','; o+=c.sub_codes[i]?code_json(*c.sub_codes[i],adaptive):std::string("null"); }
         o+="]}";
@@ -5328,7 +5428,9 @@ private:
             if(!gs.code){ out=VMVal::make_none(); return true; }
             VMVal f; f.type=VMType::FUNCTION; f.code=gs.code;
             if(gs.is_genexpr){
-                std::vector<VMVal> a{VMVal::make_str(gs.code->file),VMVal::make_str(gs.name)};
+                note_code_id(gs.code);   // round 88: its positions (_ny_code_lt)
+                std::vector<VMVal> a{VMVal::make_str(gs.code->file),VMVal::make_str(gs.name),
+                                     VMVal::make_int((int64_t)(uintptr_t)gs.code.get()),VMVal::make_int(gs.code->first_line)};
                 out=vm_call(load_var("_NyCodeInfo"),a,std::nullopt,nullptr);
             } else {
                 // (round 86: _ny_code_of(_ny_fn_info(f)) - what f.__code__ gives,
@@ -7259,7 +7361,11 @@ private:
         else if(c.has_yield()) flags|=1;
         // [7]: the code's identity (round 81: one code object per function,
         // so f.__code__ is frame.f_code - the prelude's _ny_code_of)
-        return VMVal::make_list({S(c.name),S(c.qualname.empty()?c.name:c.qualname),S(mod),VMVal::make_list(std::move(ps)),
+        note_code_id(f.code);   // round 88: _ny_code_lt finds it
+        // round 88: a class body's code is named as its class is shown
+        // ("C", not the key "C#5" of a second class statement)
+        const std::string nm=c.is_class?nyrt::bare_class_name(nyrt::shown_class_name(c.name)):c.name;
+        return VMVal::make_list({S(nm),S(c.qualname.empty()?nm:c.qualname),S(mod),VMVal::make_list(std::move(ps)),
                                  VMVal::make_int(flags),S(c.file),VMVal::make_int(c.first_line),VMVal::make_int((int64_t)(uintptr_t)&c)});
     }
     // _ny_fn_globals(f) (round 77): f.__globals__, the names of the module f
@@ -8649,6 +8755,7 @@ private:
             // one test of a thread-local byte per instruction when neither is on
             if(__builtin_expect(nytrace::t_hooks,0)){
                 if(nytrace::t_hooks & nytrace::VMDEBUG) fprintf(stderr,"[vm] op=%d arg=%d depth=%d\n",(int)(vm_trace_raw() ? ins.op : base_op(ins.op)),ins.arg,(int)stack_.size());
+                if(nytrace::t_hooks & nytrace::VALUES) vm_snap_operands(fr, ins);   // round 88: -X ny_tb_values
                 if(nytrace::t_hooks & nytrace::TRACE){
                     vm_line_hook(fr, ins.line);
                     // round 81: the trace function set f_lineno - go there
@@ -10542,6 +10649,56 @@ private:
     // shown (its source is named "stdin"), as CPython shows no frame for a
     // builtin written in C.
     bool tb_reraise_=false;
+    // round 88 (-X ny_tb_values): the operands of the operator, subscript
+    // or attribute instruction each frame depth is about to run (taken from
+    // the operand stack as it starts - nothing is evaluated again), given to
+    // the traceback entry of the frame it fails in (tb_here: _ny_vals)
+    struct OperandSnap { int ip = -1; int n = 0; VMVal a, b; };
+    std::vector<OperandSnap> operand_snaps_;
+    void vm_snap_operands(const CallFrame& fr, const Instruction& ins) {
+        int n=0;
+        switch(base_op(ins.op)){
+        case Op::BINARY_ADD: case Op::BINARY_SUB: case Op::BINARY_MUL: case Op::BINARY_DIV: case Op::BINARY_MOD:
+        case Op::BINARY_POW: case Op::BINARY_FLOOR_DIV: case Op::BINARY_AND: case Op::BINARY_OR: case Op::BINARY_XOR:
+        case Op::BINARY_LSHIFT: case Op::BINARY_RSHIFT: case Op::BINARY_MATMUL: case Op::IADD: case Op::ISUB: case Op::IMUL:
+        case Op::COMPARE_EQ: case Op::COMPARE_NE: case Op::COMPARE_LT: case Op::COMPARE_LE: case Op::COMPARE_GT:
+        case Op::COMPARE_GE: case Op::COMPARE_IN: case Op::COMPARE_NOT_IN: case Op::LOAD_SUBSCR:
+            n=2; break;
+        case Op::LOAD_ATTR: case Op::UNARY_NEG: case Op::UNARY_POS: case Op::UNARY_BITNOT:
+            n=1; break;
+        default: return;
+        }
+        if(stack_.size()<(size_t)n) return;
+        size_t d=call_stack_.size();
+        if(operand_snaps_.size()<=d) operand_snaps_.resize(d+1);
+        OperandSnap& sn=operand_snaps_[d];
+        sn.ip=fr.ip-1; sn.n=n;
+        if(n==2){ sn.a=stack_[stack_.size()-2]; sn.b=stack_.back(); }
+        else { sn.a=stack_.back(); sn.b=VMVal::make_none(); }
+    }
+    // round 88: an entry's tb_lasti - 2 * the failing instruction's index; a
+    // method call whose method is not there (an AttributeError naming it,
+    // raised in this frame: the innermost entry) at the instruction loading
+    // the method's name, located at `o.m` as CPython's LOAD_ATTR
+    int64_t tb_lasti_of(const CallFrame& f, const VMVal& ev, bool innermost) {
+        if(f.ip<=0) return -1;
+        int at=f.ip-1;
+        if(innermost&&f.code&&!f.code->meth_name_at.empty()&&at<(int)f.code->instructions.size()){
+            Op b=base_op(f.code->instructions[(size_t)at].op);
+            if((b==Op::CALL_METHOD||b==Op::CALL_KW)&&ev.type==VMType::INSTANCE&&ev.map&&class_derives(ev.class_name,"AttributeError")){
+                for(auto& mn:f.code->meth_name_at){
+                    if(mn.first!=at) continue;
+                    const VMCode& c=*f.code;
+                    const Instruction& ni=c.instructions[(size_t)mn.second];
+                    std::string meth=ni.arg>=0&&ni.arg<(int)c.constants.size()&&c.constants[(size_t)ni.arg].type==VMType::STRING?c.constants[(size_t)ni.arg].s:std::string();
+                    auto nit=ev.map->find("name");
+                    if(!meth.empty()&&nit!=ev.map->end()&&nit->second.type==VMType::STRING&&nit->second.s==meth) return (int64_t)mn.second*2;
+                    break;
+                }
+            }
+        }
+        return (int64_t)at*2;
+    }
     std::string frame_module(const CallFrame& f) {
         if(f.code&&f.code->module_env){
             auto it=f.code->module_env->find("__name__");
@@ -10567,6 +10724,15 @@ private:
         auto attrs=std::make_shared<VMMap>(); vmgc::track_map(attrs);
         (*attrs)["tb_next"]=next;
         (*attrs)["tb_lineno"]=VMVal::make_int(frame_line(f));
+        (*attrs)["_ny_lasti_v"]=VMVal::make_int(tb_lasti_of(f, ev, next.type==VMType::NONE));   // round 88: tb_lasti, the failing instruction
+        if(__builtin_expect(nytrace::t_hooks & nytrace::VALUES,0)){   // round 88's values
+            size_t d=call_stack_.size();
+            if(d<operand_snaps_.size()&&operand_snaps_[d].n&&operand_snaps_[d].ip==f.ip-1){
+                OperandSnap& sn=operand_snaps_[d];
+                (*attrs)["_ny_vals"]=sn.n==2?VMVal::make_tuple({sn.a,sn.b}):VMVal::make_tuple({sn.a});
+                sn.n=0; sn.ip=-1; sn.a=VMVal::make_none(); sn.b=VMVal::make_none();
+            }
+        }
         (*attrs)["_ny_loc"]=VMVal::make_str(f.code->file+'\x1f'+f.code->name+'\x1f'+frame_module(f));
         (*attrs)["_ny_frame"]=frame_object(call_stack_.size()-1, false);   // the frame itself (round 78)
         (*ev.map)["__traceback__"]=VMVal::make_instance("_NyTraceback", attrs);
@@ -10658,6 +10824,27 @@ private:
     // level is "<module>".
     // made once per code object (round 78)
     std::unordered_map<const VMCode*, std::pair<std::weak_ptr<VMCode>, VMVal>> frame_info_memo_;
+    // round 88: the code objects whose identity _ny_fn_info / a frame's
+    // f_code gave out (info[7]), for _ny_code_lt
+    std::unordered_map<const VMCode*, std::weak_ptr<VMCode>> code_ids_;
+    void note_code_id(const std::shared_ptr<VMCode>& c) { if(c) code_ids_[c.get()]=c; }
+    // _ny_code_lt(identity) / _ny_code_lt(None, source, filename): a code
+    // object's co_linetable and the line it counts from, [bytes, line] -
+    // the code as it runs, or source compiled (a compile() result); None for
+    // a code that is gone
+    VMVal vm_code_lt(std::vector<VMVal>& a) {
+        std::shared_ptr<VMCode> code;
+        if(!a.empty()&&a[0].type==VMType::INT){
+            auto it=code_ids_.find((const VMCode*)(uintptr_t)a[0].i);
+            if(it!=code_ids_.end()) code=it->second.lock();
+        } else if(a.size()>=2&&a[1].type==VMType::STRING){
+            std::string fname=a.size()>2&&a[2].type==VMType::STRING?a[2].s:std::string("<string>");
+            try { auto ast=parse_snippet(a[1].s,fname); Compiler comp; code=comp.compile(ast); } catch(...) { code=nullptr; }
+        }
+        if(!code) return VMVal::make_none();
+        int lf=0; std::string lt=code->location_table(lf);
+        return VMVal::make_list({VMVal::make_bytes(lt),VMVal::make_int(lf)});
+    }
     VMVal frame_info_of(const std::shared_ptr<VMCode>& code, const std::string& module) {
         if(code && code->name!="<module>" && !code->module_top){
             auto it=frame_info_memo_.find(code.get());
@@ -10667,6 +10854,12 @@ private:
             if(info.type!=VMType::NONE){ frame_info_memo_[code.get()]={code, info}; return info; }
         }
         auto S=[](const std::string& x){ return VMVal::make_str(x); };
+        // round 88: [7] the module code's identity too (co_positions())
+        if(code){
+            note_code_id(code);
+            return VMVal::make_list({S("<module>"),S("<module>"),S(module),VMVal::make_list({}),VMVal::make_int(0),
+                                     S(code->file),VMVal::make_int(1),VMVal::make_int((int64_t)(uintptr_t)code.get())});
+        }
         return VMVal::make_list({S("<module>"),S("<module>"),S(module),VMVal::make_list({}),VMVal::make_int(0),
                                  S(code?code->file:std::string("<unknown>")),VMVal::make_int(1)});
     }
@@ -10683,6 +10876,9 @@ private:
         if(call_stack_[idx].fobj) return VMVal::make_instance("_NyFrame", call_stack_[idx].fobj);
         auto attrs=std::make_shared<VMMap>(); vmgc::track_map(attrs);
         (*attrs)["_ny_info"]=frame_info_of(call_stack_[idx].code, frame_module(call_stack_[idx]));
+        // round 88: the frame keeps its code (f_code.co_positions() of a
+        // traceback's frame after the code's run ended - exec'd code's)
+        if(call_stack_[idx].code){ VMVal cv; cv.type=VMType::FUNCTION; cv.code=call_stack_[idx].code; (*attrs)["_ny_code_ref"]=cv; }
         frame_store(*attrs, call_stack_[idx], with_locals);
         call_stack_[idx].fobj=attrs;
         return VMVal::make_instance("_NyFrame", attrs);
@@ -10832,7 +11028,7 @@ private:
             if(hook_set(it->second.profile)) b|=nytrace::PROFILE;
             if(!b) pyhooks_.erase(it);
         }
-        nytrace::t_hooks=(uint8_t)((nytrace::t_in_hook?0:b)|(vm_trace_?nytrace::VMDEBUG:0));
+        nytrace::t_hooks=(uint8_t)((nytrace::t_in_hook?0:b)|(vm_trace_?nytrace::VMDEBUG:0)|(nyrt::tb_values()?nytrace::VALUES:0));
     }
     // _ny_settrace(fn) / _ny_setprofile(fn)
     VMVal vm_set_hook(std::vector<VMVal>& a, bool trace) {
@@ -10851,7 +11047,7 @@ private:
     VMVal vm_hook_call(const VMVal& fn, const VMVal& frame, const char* ev, const VMVal& arg, uint8_t which) {
         bool saved=nytrace::t_in_hook;
         nytrace::t_in_hook=true;
-        nytrace::t_hooks=vm_trace_?nytrace::VMDEBUG:0;
+        nytrace::t_hooks=(uint8_t)((vm_trace_?nytrace::VMDEBUG:0)|(nyrt::tb_values()?nytrace::VALUES:0));
         VMVal r;
         try {
             std::vector<VMVal> a{frame, VMVal::make_str(ev), arg};
@@ -14626,14 +14822,15 @@ private:
         if(dotted=="builtins") dirs=nyrt::library_dirs();
         // round 82: then name.py / name/__init__.py, when no directory has
         // a .ny one (nyrt::module_exts)
+        // (round 88: the path absolute - a module's __file__ and co_filename, as CPython's)
         for(auto& ext:nyrt::module_exts())
             for(auto& d:dirs){
-                if(::stat((d+rel+ext).c_str(),&st)==0 && !S_ISDIR(st.st_mode)) return d+rel+ext;
-                if(::stat((d+rel+"/__init__"+ext).c_str(),&st)==0) return d+rel+"/__init__"+ext;
+                if(::stat((d+rel+ext).c_str(),&st)==0 && !S_ISDIR(st.st_mode)) return nyrt::abs_file_path(d+rel+ext);
+                if(::stat((d+rel+"/__init__"+ext).c_str(),&st)==0) return nyrt::abs_file_path(d+rel+"/__init__"+ext);
             }
         if(is_dir) for(auto& d:dirs){
             std::string p=d.empty()?rel:d+rel;
-            if(::stat(p.c_str(),&st)==0 && S_ISDIR(st.st_mode) && holds_modules(p)){ *is_dir=true; return p; }
+            if(::stat(p.c_str(),&st)==0 && S_ISDIR(st.st_mode) && holds_modules(p)){ *is_dir=true; return nyrt::abs_file_path(p); }
         }
         return std::string();
     }
@@ -15638,6 +15835,7 @@ private:
         globals_["exec"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{ return vm_eval_exec(true,a); });
         globals_["compile"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{ return vm_compile(a); });
         globals_["_ny_vm_code"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{ return vm_code_info(a); });   // round 83: lib/dis.ny
+        globals_["_ny_code_lt"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{ return vm_code_lt(a); });   // round 88: co_linetable
         // round 81: globals() is the module's live namespace (a view), and
         // so is locals() at a module's top level, as in CPython
         globals_["globals"]=VMVal::make_native([this](std::vector<VMVal>&)->VMVal{ return vm_globals_view(); });

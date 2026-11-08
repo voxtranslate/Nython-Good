@@ -1143,9 +1143,34 @@ class _NyCode:
         self.mode = mode
         self.co_name = "<module>"
         self._ny_pyrule = pyrule
+        self.co_firstlineno = 1
+        self._ny_lt = None
 
     def __repr__(self):
         return "<code object <module>, file \"" + self.co_filename + "\", line 1>"
+
+    # round 88: positions (PEP 626/657) of the source as the VM compiles it
+    def _ny_table(self):
+        var t = self._ny_lt
+        if t is None:
+            if isinstance(self.source, str):
+                t = _ny_code_lt(None, self.source, self.co_filename)
+            if t is None:
+                t = [b"", 1]
+            self._ny_lt = t
+        return t
+
+    @property
+    def co_linetable(self):
+        return self._ny_table()[0]
+
+    def co_positions(self):
+        var t = self._ny_table()
+        return iter([tuple(p) for p in _ny_lt_decode(t[0], t[1], 0)])
+
+    def co_lines(self):
+        var t = self._ny_table()
+        return iter([tuple(p) for p in _ny_lt_decode(t[0], t[1], 1)])
 
 class _NyFuncCode:
     # f.__code__ (round 77): CPython's code-object attributes, made from
@@ -1191,8 +1216,32 @@ class _NyFuncCode:
         self.co_flags = flags
         self.co_freevars = ()
         self.co_cellvars = ()
+        self._ny_ident = info[7] if len(info) > 7 else None   # round 88
+        self._ny_lt = None
     def __repr__(self):
         return "<code object " + self.co_name + ", file \"" + self.co_filename + "\", line " + str(self.co_firstlineno) + ">"
+    # round 88: positions (PEP 626/657) - the engines' location table for
+    # the code (_ny_code_lt: the VM's code as it runs; on the interpreter
+    # the code as the VM compiles it, the instructions dis shows), in
+    # CPython 3.12's co_linetable format; one entry per instruction
+    def _ny_table(self):
+        var t = self._ny_lt
+        if t is None:
+            if self._ny_ident is not None:
+                t = _ny_code_lt(self._ny_ident)
+            if t is None:
+                t = [b"", self.co_firstlineno]
+            self._ny_lt = t
+        return t
+    @property
+    def co_linetable(self):
+        return self._ny_table()[0]
+    def co_positions(self):
+        var t = self._ny_table()
+        return iter([tuple(p) for p in _ny_lt_decode(t[0], t[1], 0)])
+    def co_lines(self):
+        var t = self._ny_table()
+        return iter([tuple(p) for p in _ny_lt_decode(t[0], t[1], 1)])
 
 # (round 86) code.replace and types.FunctionType(code, globals, ...): the
 # "audit" chunk's (src/NyPreludeAudit.cpp), loaded on first use
@@ -2287,12 +2336,37 @@ def _ny_hexid(o):
     return "0x" + format(id(o), "x")
 
 class _NyCodeInfo:
-    # a frame's f_code
-    def __init__(self, filename, name):
+    # a frame's f_code; a generator expression's gi_code (round 88: with
+    # its positions - `ident` the engine's code, as _NyFuncCode's)
+    def __init__(self, filename, name, ident=None, firstlineno=0):
         self.co_filename = filename
         self.co_name = name
         self.co_qualname = name
-        self.co_firstlineno = 0
+        self.co_firstlineno = firstlineno
+        self._ny_ident = ident
+        self._ny_lt = None
+
+    def _ny_table(self):
+        var t = self._ny_lt
+        if t is None:
+            if self._ny_ident is not None:
+                t = _ny_code_lt(self._ny_ident)
+            if t is None:
+                t = [b"", self.co_firstlineno]
+            self._ny_lt = t
+        return t
+
+    @property
+    def co_linetable(self):
+        return self._ny_table()[0]
+
+    def co_positions(self):
+        var t = self._ny_table()
+        return iter([tuple(p) for p in _ny_lt_decode(t[0], t[1], 0)])
+
+    def co_lines(self):
+        var t = self._ny_table()
+        return iter([tuple(p) for p in _ny_lt_decode(t[0], t[1], 1)])
 
     def __repr__(self):
         return "<code object " + self.co_name + " at " + _ny_hexid(self) + ", file \"" + self.co_filename + "\", line " + str(self.co_firstlineno) + ">"
@@ -2355,7 +2429,20 @@ class _NyFrame:
     @property
     def f_lasti(self):
         _ny_frame_sync(self)
-        return self._ny_lasti
+        var v = self._ny_lasti
+        if v <= -3:
+            # round 88: the interpreter's (it runs no instructions): the first
+            # of its line's in the code as the VM compiles it (co_lines)
+            var ln = -v - 2
+            v = -1
+            try:
+                for r in _ny_code_of(self._ny_info).co_lines():
+                    if r[2] == ln:
+                        v = r[0]
+                        break
+            except BaseException:
+                v = -1
+        return v
 
     @property
     def f_locals(self):
@@ -2552,15 +2639,40 @@ def breakpoint(*args, **kws):
 class _NyTraceback:
     # Made by the engines without calling this (fields set directly);
     # types.TracebackType(tb_next, tb_frame, tb_lasti, tb_lineno) calls it.
-    tb_lasti = -1
+    # round 88: tb_lasti is the failing instruction (2 * its index in
+    # co_positions()): the VM sets it (_ny_lasti_v); the interpreter keeps
+    # the span of the node that raised (_ny_span, packed: line << 32 |
+    # (end line - line) << 24 | col << 12 | end col) and tb_lasti is the
+    # instruction located there when first read. _ny_vals: the operands the
+    # failing operation held (NY_TB_VALUES, -X ny_tb_values).
+    _ny_lasti_v = None
+    _ny_span = 0
+    _ny_vals = None
     _ny_frame = None
 
     def __init__(self, tb_next=None, tb_frame=None, tb_lasti=-1, tb_lineno=0):
         self.tb_next = tb_next
-        self.tb_lasti = tb_lasti
+        self._ny_lasti_v = tb_lasti
         self.tb_lineno = tb_lineno
         self._ny_frame = tb_frame
         self._ny_loc = "<unknown>\x1f<module>\x1f__main__"
+
+    @property
+    def tb_lasti(self):
+        var v = self._ny_lasti_v
+        if v is None:
+            v = -1
+            if self._ny_span and self._ny_frame is not None:
+                try:
+                    v = _ny_span_lasti(_ny_code_of(self._ny_frame._ny_info), self._ny_span)
+                except BaseException:
+                    v = -1
+            self._ny_lasti_v = v
+        return v
+
+    @tb_lasti.setter
+    def tb_lasti(self, v):
+        self._ny_lasti_v = v
 
     @property
     def tb_frame(self):
@@ -2637,6 +2749,320 @@ def _ny_current_exceptions():
     var e = _ny_exc_current()
     return {} if e is None else {thread_os_id(): e}
 
+# ── positions in tracebacks (round 88, PEP 657) ───────────────────────────
+# A traceback entry's position: (line, end_line, col, end_col) - CPython's
+# columns, UTF-8 bytes from 0 - or None.
+def _ny_span_tuple(sp):
+    var line = sp >> 32
+    return (line, line + ((sp >> 24) & 255), (sp >> 12) & 4095, sp & 4095)
+
+def _ny_span_lasti(code, sp):
+    # the interpreter's tb_lasti: the last instruction located at the span
+    # (the operation itself - its operands' come before it), else the first
+    # of its line
+    var p = _ny_span_tuple(sp)
+    var ps = list(code.co_positions())
+    var i = len(ps) - 1
+    while i >= 0:
+        if ps[i] == p:
+            return 2 * i
+        i -= 1
+    i = 0
+    while i < len(ps):
+        if ps[i][0] == p[0]:
+            return 2 * i
+        i += 1
+    return -1
+
+def _ny_tb_pos(tb):
+    var sp = tb._ny_span
+    if sp:
+        return _ny_span_tuple(sp)
+    var li = tb._ny_lasti_v
+    var fr = tb._ny_frame
+    if li is None or li < 0 or fr is None:
+        return None
+    try:
+        var t = _ny_code_of(fr._ny_info)._ny_table()
+        var ps = _ny_lt_decode(t[0], t[1], 0)
+        var k = li // 2
+        if k < len(ps) and ps[k][0] is not None:
+            return tuple(ps[k])
+    except BaseException:
+        pass
+    return None
+
+def _ny_b2c(s, off):
+    # a UTF-8 byte offset into s as a character offset (traceback.py's
+    # _byte_offset_to_character_offset)
+    if s.isascii():
+        return off
+    return len(s.encode("utf-8")[:off].decode("utf-8", errors="replace"))
+
+def _ny_dw(s, n):
+    # the columns s[:n] takes on a terminal (traceback.py's _display_width)
+    if s.isascii():
+        return n
+    return _ny_display_width(s, n)
+
+def _ny_tb_anchors(segment):
+    # the C printer's anchors (Python/traceback.c extract_anchors_from_expr,
+    # over the segment's UTF-8 bytes; traceback.py's differ for non-ASCII
+    # text) from the real parser's tree (_ny_ast): [left_end, right_start]
+    # in characters, for a binary operation's operator or a subscript's
+    # brackets, else None
+    var tree = None
+    try:
+        tree = _ny_ast(segment, "exec")
+    except BaseException:
+        return None
+    if not isinstance(tree, dict) or "_error" in tree:
+        return None
+    var body = tree.get("body")
+    if body is None or len(body) != 1 or body[0].get("_t") != "Expr":
+        return None
+    var e = body[0].get("value")
+    if e is None:
+        return None
+    var t = e.get("_t")
+    var b = segment.encode("utf-8")
+    var ws = (32, 9, 12)
+    if t == "BinOp":
+        var i = e["left"]["end_col_offset"]
+        var rc = e["right"]["col_offset"]
+        var la = 0
+        var ra = 0
+        while i < rc:
+            var ch = b[i]
+            if ch in ws:
+                i += 1
+                continue
+            la = i
+            ra = i + 1
+            # a two-character operator (//, **, <<, ...)
+            if i + 1 < rc and b[i + 1] not in ws:
+                ra += 1
+            # past a ')' closing the left operand
+            if i + 1 < rc and ch == 41:
+                i += 1
+                continue
+            break
+        return [_ny_b2c(segment, la), _ny_b2c(segment, ra)]
+    if t == "Subscript":
+        var la = e["value"]["end_col_offset"]
+        var ra = e["slice"]["end_col_offset"] + 1
+        var n = len(b)
+        while la < n and (b[la] in ws or b[la] != 91):
+            la += 1
+        while ra < n and (b[ra] in ws or b[ra] != 93):
+            ra += 1
+        if ra < n:
+            ra += 1
+        return [_ny_b2c(segment, la), _ny_b2c(segment, ra)]
+    return None
+
+def _ny_tb_marks(line, pos):
+    # the marker line under a traceback's source line, as CPython's own
+    # printer draws it (Python/traceback.c, tb_displayline): `line` the
+    # source line without its newline, `pos` the entry's position; "" when
+    # none is drawn (no columns, or the expression is the whole line)
+    if pos is None or pos[2] is None or pos[3] is None:
+        return ""
+    var ws = 0
+    while ws < len(line) and line[ws] in " \t\f":
+        ws += 1
+    var start = _ny_b2c(line, pos[2])
+    var end = _ny_b2c(line, pos[3])
+    var anchors = None
+    if pos[0] == pos[1]:
+        anchors = _ny_tb_anchors(line[start:end])
+    else:
+        # a multi-line expression: to the line's last non-blank character
+        end = len(line.rstrip())
+    if end <= start:
+        return ""
+    if end - start == len(line) - ws and anchors is None:
+        return ""
+    var dstart = _ny_dw(line, start)
+    var dend = _ny_dw(line, end)
+    var out = "    " + " " * (dstart - ws)
+    if anchors is not None:
+        var seg = line[start:end]
+        var dl = _ny_dw(seg, anchors[0])
+        var dr = _ny_dw(seg, anchors[1])
+        out += "~" * dl + "^" * (dr - dl) + "~" * (dend - dstart - dr)
+    else:
+        out += "^" * (dend - dstart)
+    return out + "\n"
+
+# -X options (round 88): sys._xoptions, as CPython makes it
+def _ny_xoptions_dict():
+    var d = {}
+    for o in _ny_sys_info("xoptions"):
+        var eq = o.find("=")
+        if eq >= 0:
+            d[o[:eq]] = o[eq + 1:]
+        else:
+            d[o] = True
+    return d
+
+def _ny_tb_values_on():
+    return _ny_sys_info("tb_values")
+
+# ── the operands' values under the marker line (round 88's addition) ──────
+# -X ny_tb_values / NY_TB_VALUES=1 (and lib/traceback's show_values): what
+# the failing operation's operands held - the engines capture them as the
+# exception leaves it (a traceback entry's _ny_vals), nothing is evaluated
+# again - each under its operand's first column, after a line of "|"
+# (Ko & Myers' Whyline asks "why did"; the answer starts at the values). A
+# variable's value names it and the line that last assigned it in its
+# function - the nearest assignment above the failing line (text_defuse's
+# writes, the static half of round 79's slicer), or "parameter of f".
+# Labels that would run into the next one are stacked, the rightmost first.
+_ny_tb_repr_obj = [None]
+
+def _ny_tb_short(v):
+    # a bounded rendering: reprlib's, with room for an instance's repr
+    var r = _ny_tb_repr_obj[0]
+    if r is None:
+        import reprlib
+        r = reprlib.Repr()
+        r.maxstring = 60
+        r.maxother = 60
+        _ny_tb_repr_obj[0] = r
+    try:
+        return r.repr(v)
+    except BaseException:
+        return "<repr() failed>"
+
+def _ny_tb_operands(segment):
+    # [(character offset in the segment, the name or None)] of the operands
+    # of the operation the segment is, as the engines capture them
+    var tree = None
+    try:
+        tree = _ny_ast(segment, "exec")
+    except BaseException:
+        return None
+    if not isinstance(tree, dict) or "_error" in tree:
+        return None
+    var body = tree.get("body")
+    if body is None or len(body) != 1 or body[0].get("_t") != "Expr":
+        return None
+    var e = body[0].get("value")
+    if e is None:
+        return None
+    var t = e.get("_t")
+    var kids = None
+    if t == "BinOp":
+        kids = [e["left"], e["right"]]
+    elif t == "Compare" and len(e.get("comparators", [])) == 1:
+        kids = [e["left"], e["comparators"][0]]
+    elif t == "Subscript":
+        kids = [e["value"], e["slice"]]
+    elif t == "Attribute":
+        kids = [e["value"]]
+    elif t == "UnaryOp":
+        kids = [e["operand"]]
+    else:
+        return None
+    var out = []
+    for k in kids:
+        out.append((_ny_b2c(segment, k["col_offset"]), k.get("id") if k.get("_t") == "Name" else None))
+    return out
+
+def _ny_tb_assigned(name, line, code, filename):
+    # where `name` was last assigned before `line` in the code's function
+    if code is None or filename is None:
+        return ""
+    var src = None
+    try:
+        var f = open(filename, encoding="utf-8", errors="replace")
+        src = f.read()
+        f.close()
+    except BaseException:
+        return ""
+    var du = None
+    try:
+        du = text_defuse(src)
+    except BaseException:
+        return ""
+    var fn = getattr(code, "co_name", "<module>")
+    var top = fn == "<module>"
+    var lo = 1 if top else getattr(code, "co_firstlineno", 0) + 1
+    var k = line - 1
+    while k >= lo and k - 1 < len(du):
+        var e = du[k - 1]
+        if e is not None:
+            var ef = e.get("func", "")
+            if (ef == "" if top else ef == fn) and name in e.get("writes", []):
+                return "line " + str(k)
+        k -= 1
+    if not top and name in getattr(code, "co_varnames", ()):
+        return "parameter of " + fn
+    return ""
+
+def _ny_tb_bars(cols, n):
+    var s = ""
+    var i = 0
+    while i < n:
+        s += " " * (cols[i] - len(s)) + "|"
+        i += 1
+    return s
+
+def _ny_tb_values_text(line, pos, vals, base=None, code=None, filename=None):
+    # the lines under the marker line for the operands' values `vals` of the
+    # expression at `pos` in `line` (the source line without its newline);
+    # `base`: the output column of the expression's first character
+    if vals is None or pos is None or pos[2] is None or pos[3] is None or pos[0] != pos[1]:
+        return ""
+    var ws = 0
+    while ws < len(line) and line[ws] in " \t\f":
+        ws += 1
+    var start = _ny_b2c(line, pos[2])
+    var end = _ny_b2c(line, pos[3])
+    if base is None:
+        base = 4 + _ny_dw(line, start) - ws
+    var seg = line[start:end]
+    var ops = _ny_tb_operands(seg)
+    if ops is None or len(ops) != len(vals):
+        return ""
+    var cols = []
+    var labels = []
+    var i = 0
+    while i < len(ops):
+        var lab = _ny_tb_short(vals[i])
+        if ops[i][1] is not None:
+            lab = ops[i][1] + " = " + lab
+            var w = _ny_tb_assigned(ops[i][1], pos[0], code, filename)
+            if w:
+                lab += "  (" + w + ")"
+        cols.append(base + _ny_dw(seg, ops[i][0]))
+        labels.append(lab)
+        i += 1
+    var out = _ny_tb_bars(cols, len(cols)) + "\n"
+    var fits = True
+    i = 0
+    while i + 1 < len(cols):
+        if cols[i] + _ny_dw(labels[i], len(labels[i])) >= cols[i + 1]:
+            fits = False
+        i += 1
+    if fits:
+        var ln = ""
+        var at = 0
+        i = 0
+        while i < len(cols):
+            ln += " " * (cols[i] - at) + labels[i]
+            at = cols[i] + _ny_dw(labels[i], len(labels[i]))
+            i += 1
+        return out + ln + "\n"
+    i = len(cols) - 1
+    while i >= 0:
+        var ln = _ny_tb_bars(cols, i)
+        ln += " " * (cols[i] - len(ln)) + labels[i]
+        out += ln + "\n"
+        i -= 1
+    return out
+
 # What the engines print for an uncaught exception before their own line
 # ("[Nython] Uncaught exception - Type: message"): Python's traceback - the
 # chained exceptions first - without that last line.
@@ -2649,7 +3075,12 @@ def _ny_tb_lines(tb, cache):
     while tb is not None:
         var fr = tb.tb_frame
         var fn = fr.f_code.co_filename
-        var key = (fn, tb.tb_lineno, fr.f_code.co_name)
+        # round 88: the line of the failing expression (CPython's tb_lineno)
+        var pos = _ny_tb_pos(tb)
+        var lineno = tb.tb_lineno
+        if pos is not None and pos[0] is not None:
+            lineno = pos[0]
+        var key = (fn, lineno, fr.f_code.co_name)
         if key != last:
             if count > 3:
                 out += "  [Previous line repeated " + str(count - 3) + " more time" + ("s" if count - 3 > 1 else "") + "]\n"
@@ -2657,21 +3088,35 @@ def _ny_tb_lines(tb, cache):
             count = 0
         count += 1
         if count <= 3:
-            out += "  File \"" + fn + "\", line " + str(tb.tb_lineno) + ", in " + fr.f_code.co_name + "\n"
+            out += "  File \"" + fn + "\", line " + str(lineno) + ", in " + fr.f_code.co_name + "\n"
             if fn not in cache:
                 var lines = []
                 try:
-                    var f = open(fn)
+                    var f = open(fn, encoding="utf-8", errors="replace")
                     lines = f.readlines()
                     f.close()
                 except BaseException:
                     lines = []
                 cache[fn] = lines
             var src = cache[fn]
-            if tb.tb_lineno >= 1 and tb.tb_lineno <= len(src):
-                var line = src[tb.tb_lineno - 1].strip()
-                if line != "":
+            if lineno >= 1 and lineno <= len(src):
+                # CPython's: the line without its indentation and newline,
+                # then the marker line (round 88; no ranges: -X no_debug_ranges)
+                var raw = src[lineno - 1]
+                if raw.endswith("\n"):
+                    raw = raw[:-1]
+                var line = raw.lstrip(" \t\f")
+                if line.strip() != "":
                     out += "    " + line + "\n"
+                    try:
+                        out += _ny_tb_marks(raw, pos)
+                    except BaseException:
+                        pass
+                    if tb._ny_vals is not None and _ny_tb_values_on():
+                        try:
+                            out += _ny_tb_values_text(raw, pos, tb._ny_vals, None, fr.f_code, fn)
+                        except BaseException:
+                            pass
         tb = tb.tb_next
     if count > 3:
         out += "  [Previous line repeated " + str(count - 3) + " more time" + ("s" if count - 3 > 1 else "") + "]\n"
@@ -4006,6 +4451,7 @@ def _ny_sys_extend(sysmod):
     sysmod.__displayhook__ = _ny_displayhook
     sysmod.builtin_module_names = ("builtins", "math", "os", "sys")
     sysmod.orig_argv = _ny_sys_info("orig_argv")
+    sysmod._xoptions = _ny_xoptions_dict()       # round 88
     sysmod.modules = _ny_modules()
     sysmod.getrecursionlimit = _ny_getrecursionlimit
     sysmod.setrecursionlimit = _ny_setrecursionlimit

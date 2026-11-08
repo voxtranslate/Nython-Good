@@ -23,6 +23,9 @@
 
 #include <cstdlib>
 #include <cstdio>
+#ifndef _WIN32
+#include <unistd.h>   // round 88: getcwd (abs_file_path)
+#endif
 #include "NyBuiltinFns.hpp"   // round 84: the functions CPython implements in C
 #include "NyBigInt.hpp"       // round 85: nypy::int_max_str_digits
 
@@ -124,6 +127,23 @@ inline std::vector<std::string> stdlib_dirs() {
     }
     return out;
 }
+// round 88: whether a file is in the installation's own library (<exe
+// dir>/lib, <exe dir>/../lib) - the uncaught report's footer names the
+// program's innermost frame, past the library's
+inline bool in_installation_lib(const std::string& file) {
+    std::string exe = base_executable().empty() ? executable_path() : base_executable();
+    size_t cut = exe.find_last_of("/\\");
+    if (cut == std::string::npos || file.empty()) return false;
+    std::string dir = exe.substr(0, cut + 1);
+    std::string p = dir.substr(0, dir.size() - 1);
+    size_t c2 = p.find_last_of("/\\");
+    std::string cands[2] = {dir + "lib", c2 == std::string::npos ? std::string() : p.substr(0, c2 + 1) + "lib"};
+    for (auto& c : cands) {
+        if (c.empty() || file.size() <= c.size() + 1) continue;
+        if (file.compare(0, c.size(), c) == 0 && (file[c.size()] == '/' || file[c.size()] == '\\')) return true;
+    }
+    return false;
+}
 inline std::vector<std::string> library_dirs() {
     std::vector<std::string> out = stdlib_dirs();
     for (auto& d : site_state().site_dirs) {
@@ -215,6 +235,47 @@ struct CliFlags {
         safe_path = 0, int_max_str_digits = -1;   // (round 85: -1 when neither -X nor the environment set it)
 };
 inline CliFlags& cli_flags() { static CliFlags f; return f; }
+// round 88: -X no_debug_ranges / PYTHONNODEBUGRANGES (PEP 657): no column
+// positions are recorded (code objects give None columns, tracebacks no
+// marker lines); -X ny_tb_values / NY_TB_VALUES=1: a traceback's marker line
+// is followed by the operands' values the failing operation held (Nython's).
+// sys._xoptions holds every -X option as given (xoptions()).
+inline bool& no_debug_ranges() { static bool b = false; return b; }
+// round 88: a file's path as CPython names a module's (__file__, co_filename,
+// tracebacks): absolute - a relative one joined to the working directory, a
+// leading "./" dropped (FileFinder joins its directory to the name); on
+// Windows the C runtime's _fullpath (normalised, with "\\"). `as_given`:
+// the main script's, as _Py_abspath makes it - joined, not normalised.
+// the directory a script really is in (symbolic links resolved, as
+// CPython's sys.path[0]), with a trailing separator; "" for none
+inline std::string real_dir_of(const std::string& file) {
+    std::string p = file;
+#ifndef _WIN32
+    if (!p.empty()) if (char* rp = ::realpath(p.c_str(), nullptr)) { p = rp; std::free(rp); }
+#endif
+    size_t cut = p.find_last_of("/\\");
+    return cut == std::string::npos ? std::string() : p.substr(0, cut + 1);
+}
+inline std::string abs_file_path(const std::string& p, bool as_given = false) {
+    if (p.empty()) return p;
+#ifdef _WIN32
+    (void)as_given;
+    char buf[4096];
+    if (_fullpath(buf, p.c_str(), sizeof buf)) return std::string(buf);
+    return p;
+#else
+    if (p[0] == '/') return p;
+    std::string q = p;
+    if (!as_given) while (q.size() > 2 && q[0] == '.' && q[1] == '/') q = q.substr(2);
+    char cwd[4096];
+    if (!::getcwd(cwd, sizeof cwd)) return p;
+    std::string c = cwd;
+    if (c.empty() || c.back() != '/') c += '/';
+    return c + q;
+#endif
+}
+inline bool& tb_values() { static bool b = false; return b; }
+inline std::vector<std::string>& xoptions() { static std::vector<std::string> v; return v; }
 // (round 85) sys.get/set_int_max_str_digits: the most decimal digits an int
 // <-> str conversion takes (CPython 3.11's gh-95778 limit; 0: none). The
 // engines check it where a program converts (NyBigInt.hpp int_digits_*).

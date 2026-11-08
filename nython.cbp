@@ -165,6 +165,7 @@
         <Unit filename="src/builtins/tls.cpp" />
         <Unit filename="src/builtins/ffi.cpp" />
         <Unit filename="src/builtins/nybuffer.cpp" />
+        <Unit filename="src/builtins/nypositions.cpp" />
         <Unit filename="src/NyPreludeBuffer.cpp" />
         <Unit filename="src/NyPreludePosix.cpp" />
         <Unit filename="src/NyPreludeAudit.cpp" />

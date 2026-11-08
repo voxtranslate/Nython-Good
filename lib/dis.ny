@@ -26,8 +26,10 @@
 # (LOAD_NAME / CALL_METHOD / FOR_ITER ... with Nython's numbers - see
 # lib/opcode.ny). An instruction's offset is its index in the code (CPython
 # counts bytes, two per instruction): jump arguments are such indices and
-# are shown "to N". Each instruction knows its line, not its columns
-# (positions has lineno/end_lineno, col_offset/end_col_offset are None).
+# are shown "to N". Each instruction has its source span (round 88, PEP
+# 657: positions - lineno, end_lineno, col_offset, end_col_offset - of the
+# expression it was compiled for, from the code's co_linetable in CPython
+# 3.12's format; None columns under -X no_debug_ranges).
 # On the interpreter a function's code is compiled for the purpose with the
 # VM's compiler (it is what `nython --vm` runs); adaptive=True then shows
 # that compiled form, as nothing has run it. On the VM it is the function's
@@ -310,8 +312,23 @@ class _NyVMCode:
             out.append((start, i, cur))
         return iter(out)
 
+    @property
+    def co_linetable(self):
+        # round 88: CPython 3.12's location table (lines from lt_first)
+        return bytes.fromhex(self._ny_info.get("linetable", ""))
+
+    def _ny_positions(self):
+        var ps = getattr(self, "_ny_pos_cache", None)
+        if ps is None:
+            ps = [tuple(p) for p in _ny_lt_decode(self.co_linetable, self._ny_info.get("lt_first", self.co_firstlineno), 0)]
+            if len(ps) != len(self._ny_code):
+                ps = [(ins[3] or None, ins[3] or None, None, None) for ins in self._ny_code]
+            self._ny_pos_cache = ps
+        return ps
+
     def co_positions(self):
-        return iter([(ins[3] or None, ins[3] or None, None, None) for ins in self._ny_code])
+        # round 88: each instruction's span (PEP 657)
+        return iter(self._ny_positions())
 
     def replace(self, **changes):
         c = _NyVMCode(self._ny_info)
@@ -665,6 +682,7 @@ def _get_instructions_code(co, adaptive=False, line_offset=0):
     out = []
     lastline = None
     var offset = 0
+    var spans = co._ny_positions()   # round 88
     for ins in co._ny_code:
         g = ins[5]
         if adaptive:
@@ -686,7 +704,7 @@ def _get_instructions_code(co, adaptive=False, line_offset=0):
             arg = None
             argval = None
             argrepr = ""
-        positions = Positions(ln or None, ln or None, None, None)
+        positions = Positions(*spans[offset]) if offset < len(spans) else Positions(ln or None, ln or None, None, None)
         out.append(Instruction(oname, op, arg, argval, argrepr, offset, starts_line,
                                offset in labels, positions))
         offset += 1

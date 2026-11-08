@@ -32,6 +32,7 @@ class SourceCode extends IReader {
 		inline std::string fileName() const  { return location.filename; }
 		inline bool eof() const  { return current>=int(code.size()); }
 		inline std::string sourceCode()  { return code; }
+		inline const std::string& codeRef() const { return code; }   // round 88: no copy (Parser::spanByteCol)
 		inline void sourceCode(const std::string& src)  { this->code = src; }
 		inline void reset(int pos = 0) { current = pos; current_char = '\0'; reset_frame(); location.reset(); }
 

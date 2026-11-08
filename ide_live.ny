@@ -47,6 +47,8 @@ class IDELive(IDETools):
         self.live_restart = false
         self.live_exc_raised = false
         self.live_exc_uncaught = true
+        self.live_exc_src = ""      # round 88: _live_exc_lines' cache
+        self.live_exc_cache = []
         self.live_status = ""
         self.live_logs_n = 0
         self.live_sel = -1
@@ -298,9 +300,43 @@ class IDELive(IDETools):
         var cwd = self.ws.root
         if cwd == "":
             cwd = os_path_dirname(path)
-        self._start_job(self._interpreter() + " --debug-port " + str(port) + " ", path, cwd)
+        # round 88: -X ny_tb_values - an exception's traceback carries the
+        # failing operation's operand values (the Debug view shows them)
+        self._start_job(self._interpreter() + " -X ny_tb_values --debug-port " + str(port) + " ", path, cwd)
         self.live_gen = -1
         self._live_sync()
+
+    # round 88: the innermost entry's lines of the exception's traceback (the
+    # exceptionInfo reply's stackTrace): its source line, the marker line
+    # under the failing expression and the operands' values; the
+    # indentation the traceback gives them taken off. Made again only when
+    # the reply changes (the painter allocates nothing per frame).
+    def _live_exc_lines(self):
+        var info = self.live.exc_info
+        var st = ""
+        if info != none:
+            var det = info.get("details")
+            if det != none:
+                st = det.get("stackTrace", "")
+        if st == self.live_exc_src:
+            return self.live_exc_cache
+        self.live_exc_src = st
+        var out = []
+        var lines = string_split(st, "\n")
+        var i = len(lines) - 1
+        var last_file = -1
+        while i >= 0:
+            if string_startswith(lines[i], "  File \""):
+                last_file = i
+                break
+            i = i - 1
+        if last_file >= 0:
+            var j = last_file + 1
+            while j < len(lines) and string_startswith(lines[j], "    "):
+                out.append(string_slice(lines[j], 4, len(lines[j])))
+                j = j + 1
+        self.live_exc_cache = out
+        return out
 
     def _live_stop(self):
         self.live_restart = false
@@ -569,6 +605,18 @@ class IDELive(IDETools):
             r.text(L.exc_text, x + self.dp(36), y + self.dp(4), self.f_small, th.text)
             r.text(L.description, x + self.dp(36), y + self.dp(20), self.f_small, th.text_faint)
             y = y + self.dp(46)
+            # round 88: the failing line with its marker line and the
+            # operands' values (PEP 657 + -X ny_tb_values), as the
+            # traceback has them
+            var al = self._live_exc_lines()
+            if len(al) > 1:
+                var lh = self.dp(16)
+                r.fill_xywh(x + self.dp(8), y, w - self.dp(16), len(al) * lh + self.dp(8), self._a(th.err, 18))
+                var k = 0
+                while k < len(al):
+                    r.text(al[k], x + self.dp(14), y + self.dp(4) + k * lh, self.f_mono_small, th.text if k == 0 else th.err)
+                    k = k + 1
+                y = y + len(al) * lh + self.dp(14)
         if len(self.dbg_why) > 0:
             if self._section(r, x, y, w, "WHY", "dbg.why", -1):
                 self._small_button(r, x + w - self.dp(30), y + self.dp(1), self.dp(20), self.dp(20), "close", "@dbg.whyclose", "", "Clear the Answer", false)
@@ -1005,6 +1053,7 @@ class IDELive(IDETools):
         st["live_status"] = self.live_status
         st["live_exc"] = [self.live_exc_raised, self.live_exc_uncaught]
         st["live_exc_text"] = L.exc_text
+        st["live_exc_lines"] = self._live_exc_lines()   # round 88
         st["dbgcon"] = self.dbgcon_lines[-40:]
         st["prof_n"] = len(self.prof.funcs)
         st["prof_sort"] = [self.prof.sort_key, self.prof.sort_desc]

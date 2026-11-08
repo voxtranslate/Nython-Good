@@ -662,7 +662,15 @@ Value wrap(NythonExecutor& E, Gen* g) {
 }
 
 // ── Generator expressions ───────────────────────────────────────────────────
+bool genexpr_next_(NythonExecutor& E, Gen* g, Value& out);
+// round 88: a generator expression runs in a frame of its own, "<genexpr>"
+// (its traceback entry, as CPython's)
 bool genexpr_next(NythonExecutor& E, Gen* g, Value& out) {
+    NythonExecutor::FrameGuard frame(g->comp, g->cc ? g->cc : E.global_ctx);
+    try { return genexpr_next_(E, g, out); }
+    catch (std::string& s) { if (s != "break" && s != "continue") E.tbUnwind(s); throw; }
+}
+bool genexpr_next_(NythonExecutor& E, Gen* g, Value& out) {
     auto* cn = g->comp;
     while (!g->cur.empty()) {
         size_t k = g->cur.size() - 1;
@@ -1716,6 +1724,11 @@ bool attr(NythonExecutor& E, const Value& obj, const std::string& name, Value& o
         } else {
             Node* code = (Node*)g->comp;
             std::vector<Value> a{E.makeStringValue(code ? code->token().fileName() : std::string()), E.makeStringValue(g->name)};
+            if (code) {   // round 88: its positions (the VM's compiler's code for it, _ny_code_lt)
+                E.noteCodeNode(code);
+                a.push_back(intValue((int64_t)(uintptr_t)code));
+                a.push_back(intValue((int64_t)code->tok().line()));
+            }
             out = E.callFunctionValue(E.global_ctx->getByName("_NyCodeInfo"), a, E.global_ctx);
         }
         return true;

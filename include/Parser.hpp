@@ -269,11 +269,26 @@ private:
     // last one read - when ast_mode_ is set; otherwise it is the plain call.
     int lastTok() const;
     void spanSet(const Node* n, int t0);
+    // round 88: outside ast mode the same functions record each node's own
+    // span in the node (Node::sp_col ..., PEP 657 positions for tracebacks
+    // and code objects) - the innermost wins, as spanSet's - unless the
+    // source is the prelude ("stdin": its frames are never shown) or
+    // -X no_debug_ranges is on (span_mode_ 0: the plain call, one test as
+    // before).
+    void nodeSpan(Node* n, int t0);
+    void nodeSpanRange(Node* n, int t0, int t1);
+    uint32_t spanByteCol(uint32_t row, uint32_t ccol);   // a 0-based character column in bytes
+    uint8_t span_mode_ = 1;          // 1 record node spans (set in the constructor)
+    int8_t  span_ascii_ = -1;        // the source is ASCII (-1: not looked at yet)
+    std::vector<uint32_t> span_line_starts_;
 #define NY_AST_SPANNED(fn) \
     node_ptr fn##_(); \
     inline node_ptr fn(){ \
-        if(__builtin_expect(!ast_mode_, 1)) return fn##_(); \
-        int t0__ = scanner->current; node_ptr n__ = fn##_(); spanSet(n__.get(), t0__); return n__; \
+        if(__builtin_expect(!ast_mode_ && !span_mode_, 0)) return fn##_(); \
+        int t0__ = scanner->current; node_ptr n__ = fn##_(); \
+        if(__builtin_expect(ast_mode_, 0)) spanSet(n__.get(), t0__); \
+        else if(n__ && !n__->hasSpan()) nodeSpan(n__.get(), t0__); \
+        return n__; \
     }
     NY_AST_SPANNED(statement)
     NY_AST_SPANNED(assignment)

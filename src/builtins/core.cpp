@@ -637,6 +637,7 @@ Value dispatch_core(NythonExecutor& E,
         if (name == "_ny_fn_info") return E.fnInfo(args.empty() ? NONE_VALUE : args[0]);
         if (name == "_ny_mark_builtin") return E.markBuiltinFn(args.empty() ? NONE_VALUE : args[0]);   // round 84
         if (name == "_ny_vm_code") return E.vmCodeInfo(args);   // round 83: lib/dis.ny
+        if (name == "_ny_code_lt") return E.codeLineTable(args);   // round 88: co_linetable
         if (name == "_ny_fn_globals") return E.fnGlobals(args.empty() ? NONE_VALUE : args[0]);
         // the lexer's keyword spellings (lib/keyword.ny's nykwlist; the VM
         // reaches this through the builtin bridge)
@@ -803,7 +804,11 @@ Value dispatch_core(NythonExecutor& E,
                 // CPython's sys.path: the script's directory ("" for -c and
                 // the prompt), NYTHONPATH, the standard library
                 std::vector<std::string> p;
-                const std::string& sp = nyrt::script_path();
+                std::string sp = nyrt::script_path();
+#ifndef _WIN32
+                // round 88: the script's real directory, as CPython's sys.path[0]
+                if (!sp.empty()) if (char* rp = ::realpath(sp.c_str(), nullptr)) { sp = rp; free(rp); }
+#endif
                 size_t cut = sp.find_last_of("/\\");
                 p.push_back(cut == std::string::npos ? std::string() : sp.substr(0, cut));
                 for (auto d : nyrt::library_dirs()) {
@@ -813,6 +818,14 @@ Value dispatch_core(NythonExecutor& E,
                 return E.nyos_list_of(p);
             }
             if (k == "orig_argv") return E.nyos_list_of(nyrt::orig_argv());
+            // round 88: sys._xoptions (-X options as given); NY_TB_VALUES /
+            // -X ny_tb_values (the operands under a traceback's marker line)
+            if (k == "xoptions") return E.nyos_list_of(nyrt::xoptions());
+            if (k == "tb_values") {
+                if (args.size() > 1) { nyrt::tb_values() = E.isTruthy(args[1]); return NONE_VALUE; }
+                return Value(nyrt::tb_values());
+            }
+            if (k == "no_debug_ranges") return Value(nyrt::no_debug_ranges());
             if (k == "switch_interval") {
                 // sys.getswitchinterval / setswitchinterval: the GIL's
                 // hand-over interval (NyConc.cpp)

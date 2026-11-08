@@ -580,8 +580,9 @@ if nython:
     check("get_instructions", [(i.opname, i.arg, i.argrepr, i.offset, i.starts_line) for i in dis.get_instructions(g108)],
           [("LOAD_NAME", 0, "a", 0, G + 1), ("LOAD_CONST", 0, "1", 1, None), ("BINARY_ADD", None, "", 2, None),
            ("RETURN_VALUE", None, "", 3, None), ("LOAD_CONST", 1, "None", 4, G), ("RETURN_VALUE", None, "", 5, None)])
-    check("Instruction details", (lambda i: [i.opcode == opcode.opmap["LOAD_NAME"], i.argval, i.is_jump_target, i.positions.lineno, i.positions.col_offset])(
-          list(dis.get_instructions(g108))[0]), [True, "a", False, G + 1, None])
+    # (round 88: an instruction's positions have columns - `a` of `return a + 1`)
+    check("Instruction details", (lambda i: [i.opcode == opcode.opmap["LOAD_NAME"], i.argval, i.is_jump_target, i.positions.lineno, i.positions.col_offset, i.positions.end_col_offset])(
+          list(dis.get_instructions(g108))[0]), [True, "a", False, G + 1, 15, 16])
     L = loop108.__code__.co_firstlineno
     loop_ins = list(dis.get_instructions(loop108))
     check("jumps and their targets", [(i.opname, i.argrepr) for i in loop_ins if i.opname.startswith("JUMP") or i.opname.startswith("FOR")]
