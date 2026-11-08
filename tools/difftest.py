@@ -772,6 +772,10 @@ class StateGen:
         elif k < 0.9:
             key = K()
             mode = self.r.randint(0, 2)
+            # (a key deleted and another added while a dict iterates: CPython's
+            # answer depends on its table's layout - an OrderedDict's does not)
+            if mode == 2 and type(self.ns.get(d)).__name__ != "OrderedDict":
+                mode = self.r.randint(0, 1)
             if mode == 2:
                 x = self.ns.get(d)
                 kobj = self.objs[int(key[1:])]

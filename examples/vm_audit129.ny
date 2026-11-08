@@ -716,6 +716,12 @@ check("11.22 Counter[str] & co., default_factory, a bad factory, dict methods, u
        'TypeError: first argument must be callable or None', {'a': 1}, [5, ['a', 'b'], [('a', 1)], [[1]], ('b', 1)],
        {'a': 4, 'z': 2, 'q': 1}, ['bool', 'float']])
 
+import itertools
+check("11.23 elements() of a count that is no int, repeat(x, None): CPython's TypeError (it repeated forever)",
+      [raises(lambda: list(Counter({'a': None}).elements())), raises(lambda: list(itertools.repeat(1, None))),
+       raises(lambda: itertools.repeat(1, times=None)), list(itertools.repeat(2, 2)), list(itertools.islice(itertools.repeat(3), 2))],
+      ["TypeError: 'NoneType' object cannot be interpreted as an integer"] * 3 + [[2, 2], [3, 3]])
+
 pass_n = 0
 fail_n = 0
 for r in results:

@@ -667,7 +667,7 @@ cbp (80 units) and the API baseline clean; under Wine (64-bit) vm_audit124
 
 ## 0z10. Round 88, part N — dict keys are objects, and stateful model-based differential testing of mappings (vm_audit129, `tools/difftest.py --stateful`)
 
-`examples/vm_audit129.ny` (169 checks; a `# nython: python` file) passes on
+`examples/vm_audit129.ny` (170 checks; a `# nython: python` file) passes on
 both engines and under python3.11, 3.12 and 3.13 with the same results. Sweep
 against e1a8f8d (`/tmp/t88/nython_base`, inside a checkout of its commit):
 486 runs, 0 not ok; no regressions; vm_audit129 fixed on both engines (after
@@ -1050,7 +1050,14 @@ builtin-subclass machinery (the instance's dict is its payload,
   applies their own operations (`move_to_end`, `popitem(last=)`, odict views,
   `most_common`, `elements`, `subtract`, `total`, the Counter operators and
   comparisons, `__missing__` through `d[k]` only, `|` both ways, `copy`):
-  @@CTESTER@@
+  seeds 3000-3099 and 4000-4149 found no new defect of the classes but
+  one of lib/itertools - `Counter({'a': None}).elements()` /
+  `itertools.repeat(x, None)` repeated forever where CPython raises TypeError
+  (fixed, §11.23) - besides the known pickle memo of equal strs and
+  iterations that delete one key and add another, whose CPython answer is
+  its table layout's (the generator now does that only to an OrderedDict,
+  whose answer is defined); seeds 5000-5119 after the fixes: only the
+  odict views' message prefix (below).
 
 ### Not done
 
