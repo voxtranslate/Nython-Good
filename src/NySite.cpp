@@ -287,6 +287,7 @@ static std::string pyfront_canonical_path(const std::string& p) {
     if (!_fullpath(buf, p.c_str(), sizeof buf)) return std::string();
     std::string s = buf;
     for (auto& c : s) c = c == '\\' ? '/' : (char)std::tolower((unsigned char)c);
+    while (s.size() > 3 && s.back() == '/') s.pop_back();   // (as realpath: "c:/lib/" is "c:/lib")
     return s;
 #else
     char* r = ::realpath(p.c_str(), nullptr);

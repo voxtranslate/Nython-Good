@@ -5865,7 +5865,7 @@ New test: `vm_audit129` (170 checks; both engines, all of them under python3.11/
 
 ### Round 88, part O — Python's syntax errors as CPython 3.12 raises them, and a least-cost repair engine (`HANDOFF.md` §0z11)
 
-New test: `vm_audit130` (1344 checks; both engines, all of them under python3.12). New tools: `tools/gen_pyfront.py` (CPython's generated parser made C++), `tools/gen_pyfront_bigrams.py`, `tools/syntax_repair_eval.py`, `tools/vm_audit130_spec.py`, `tools/py_drop_var.py`.
+New test: `vm_audit130` (1417 checks on both engines and under Wine; 1404 under python3.12). New tools: `tools/gen_pyfront.py` (CPython's generated parser made C++), `tools/gen_pyfront_bigrams.py`, `tools/syntax_repair_eval.py`, `tools/vm_audit130_spec.py`, `tools/py_drop_var.py`.
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -5876,6 +5876,9 @@ New test: `vm_audit130` (1344 checks; both engines, all of them under python3.12
 | 129 Python-language library files used Nython's `var x = ...` (6,879 declarations), which CPython rejects | written before the files were Python-language | `tools/py_drop_var.py --write`: the plain assignment (the binding rule makes it the same) |
 | Nython-language errors that are errors in Python too had Nython's wording | - | CPython's message, class and positions where CPython's first pass got at least as far as Nython's parser (`nypyfront::common_error`) |
 | (new) | - | the least-cost repair engine (Diekmann & Tratt 2020's CPCT+ over a PEG parser, bigram-ranked): `SyntaxError.ny_repairs`, `nython --explain-syntax`, nylsp quick fixes, the IDE's Problems view for .py files; 59.6% of one-token mutants of CPython's Lib restored by the first-ranked repair, 69.8% by one of those reported |
+| Windows (MinGW-w64): src/NyPyParser.cpp did not compile - "ambiguous overload for 'operator=='" (`PegAny` and `long long`) | `NULL` is a `long long` constant there (long is 32 bits); `PegAny` had `int`/`long` overloads | one template for every integer type (an exact match); `PyLong_FromVoidPtr` keeps 64 bits; `-Warray-bounds` off for the asdl struct hack; `tools/cross_windows.sh` rebuilds the front end when src/pyfront changes |
+| Windows: an entry under `PYTHONPYCACHEPREFIX` was `PREFIX/C_/...` | the drive's colon replaced | the drive dropped, as CPython's cache_from_source |
+| `compile(b"\xef\xbb\xbfx = 1\n...")` (bytes with a UTF-8 BOM): "invalid non-printable character U+FEFF" (both engines) | the bytes were read as text | the BOM is the encoding's mark, as CPython's tokenizer reads bytes (a str keeps it) |
 
 ### Round 88, part P — fine-grained error locations (PEP 657), code positions (PEP 626), absolute `__file__`, operand values in tracebacks (`HANDOFF.md` §0z12)
 

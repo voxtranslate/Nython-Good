@@ -16484,7 +16484,8 @@ public:
                 return g("source");
             }
         }
-        if (auto* bo = bytesOf(v)) return bo->s;
+        if (auto* bo = bytesOf(v))   // (round 88: bytes' UTF-8 BOM is their encoding's mark, as CPython's tokenizer reads it)
+            return bo->s.compare(0, 3, "\xEF\xBB\xBF") == 0 ? bo->s.substr(3) : bo->s;
         if (isStringValue(v)) return getStringValue(v);
         // (round 83: compile()'s own message names AST objects, as CPython's)
         pyRaise("TypeError", std::string(who) + "() arg 1 must be a string, bytes or " + (std::string(who) == "compile" ? "AST" : "code") + " object");

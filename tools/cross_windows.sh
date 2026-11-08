@@ -91,10 +91,12 @@ build() {
     [ -n "$OPT" ] && flags="$(echo "$flags" | sed 's/ -O[0-3s]\b//g') $OPT"
     export CXX OUT flags
     : > "$OUT/warnings.log"
-    # Recompile a unit when it, or any header, is newer than its object.
+    # Recompile a unit when it, or any header, is newer than its object
+    # (the front end's units: or a file of src/pyfront).
     python3 tools/cbp.py units | xargs -P "$JOBS" -I{} sh -c '
         o="$OUT/obj/$(echo {} | tr / _ | sed "s/\.cpp$/.o/")"
-        if [ ! -f "$o" ] || [ -n "$(find {} include -newer "$o" -name "*.[ch]pp" -print -quit)" ]; then
+        d=include; case {} in src/NyPy*.cpp) d="include src/pyfront";; esac   # (the front end includes src/pyfront/*)
+        if [ ! -f "$o" ] || [ -n "$(find {} $d -newer "$o" \( -name "*.[ch]pp" -o -name "*.inc" -o -name "*.h" \) -print -quit)" ]; then
             $CXX $flags -c {} -o "$o" 2> "$o.log" || { cat "$o.log"; echo "COMPILE FAIL {}"; exit 1; }
         fi'
     cat "$OUT"/obj/*.o.log >> "$OUT/warnings.log" 2>/dev/null || true

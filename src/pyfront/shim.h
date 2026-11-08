@@ -16,6 +16,9 @@
 #pragma once
 #if defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Weffc++"   // (C structs of the ported files)
+// (asdl sequences are C's struct hack - `T typed_elements[1]` with the
+// elements past it - which GCC's -O2 bounds analysis takes for a 1-array)
+#pragma GCC diagnostic ignored "-Warray-bounds"
 #endif
 #include <cstddef>
 #include <cstdint>
@@ -26,6 +29,7 @@
 #include <cctype>
 #include <climits>
 #include <string>
+#include <type_traits>
 #include <vector>
 #include <deque>
 
@@ -39,8 +43,10 @@ struct PegAny {
     void* p = nullptr;
     PegAny() = default;
     PegAny(std::nullptr_t) {}
-    PegAny(long) {}   // `= NULL` where NULL is an integer constant
-    PegAny(int) {}
+    // `= NULL` where NULL is an integer constant: of whichever type the C
+    // library gives it (glibc's __null is long, MinGW-w64's 0LL on Win64 -
+    // long is 32 bits there), so one exact match for every integer type
+    template <class I, typename std::enable_if<std::is_integral<I>::value, int>::type = 0> PegAny(I) {}
     template <class T> PegAny(T* q) : p((void*)q) {}
     template <class T> operator T*() const { return (T*)p; }
     explicit operator bool() const { return p != nullptr; }
@@ -50,8 +56,10 @@ inline bool operator==(const PegAny& a, std::nullptr_t) { return a.p == nullptr;
 inline bool operator!=(const PegAny& a, std::nullptr_t) { return a.p != nullptr; }
 template <class T> inline bool operator==(const PegAny& a, T* b) { return a.p == (void*)b; }
 template <class T> inline bool operator!=(const PegAny& a, T* b) { return a.p != (void*)b; }
-inline bool operator==(const PegAny& a, long b) { return b == 0 && a.p == nullptr; }
-inline bool operator!=(const PegAny& a, long b) { return !(b == 0 && a.p == nullptr); }
+template <class I, typename std::enable_if<std::is_integral<I>::value, int>::type = 0>
+inline bool operator==(const PegAny& a, I b) { return b == 0 && a.p == nullptr; }
+template <class I, typename std::enable_if<std::is_integral<I>::value, int>::type = 0>
+inline bool operator!=(const PegAny& a, I b) { return !(b == 0 && a.p == nullptr); }
 
 // ── objects ───────────────────────────────────────────────────────────────
 enum ObKind : uint8_t { OB_STR, OB_BYTES, OB_INT, OB_FLOAT, OB_COMPLEX, OB_TRUE, OB_FALSE, OB_NONE,
@@ -162,7 +170,9 @@ PyObject* PyObject_Str(PyObject* o);
 
 // ints, dicts, sets, lists, tuples (what symtable.c uses; insertion ordered)
 PyObject* PyLong_FromLong(long v);
-inline PyObject* PyLong_FromVoidPtr(void* p) { return PyLong_FromLong((long)(intptr_t)p); }
+PyObject* PyLong_FromLongLong(long long v);
+// (the whole pointer: long is 32 bits on Windows, as symtable's block keys need)
+inline PyObject* PyLong_FromVoidPtr(void* p) { return PyLong_FromLongLong((long long)(intptr_t)p); }
 inline long PyLong_AS_LONG(PyObject* o) { return (long)o->ival; }
 inline long PyLong_AsLong(PyObject* o) { return (long)o->ival; }
 inline int PyLong_Check(PyObject* o) { return o && o->kind == OB_INT; }

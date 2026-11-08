@@ -2050,7 +2050,7 @@ struct AstExporter {
         return it == m.end() ? nullptr : it->second;
     }
     static const char* augop(std::string o) {
-        if (o == "??=") return "NyCoalesce";
+        if (o == "?\?=") return "NyCoalesce";   // ("?\?=": a trigraph otherwise)
         if (!o.empty() && o.back() == '=') o.pop_back();
         if (o == "&&") return "BitAnd";
         if (o == "||") return "BitOr";
