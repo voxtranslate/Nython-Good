@@ -4,6 +4,7 @@ Read this first. `CLAUDE.md` describes the project as it was designed;
 this file describes it **as it actually is**, including the traps.
 
 Last updated: round 86, part G — **§0z** (CPython's audit events (PEP 578) raised where CPython raises them, with its names and arguments, on both engines and in the library - a table generated from CPython's docs and probes (tools/audit_events.json), the prelude-caller rule for engine audit points, events from natives behind the VM's bridge; lib/nyaudit.ny audit policies, `--audit-policy` / `--audit-log`; vm_audit121)
+Round 88, part N — **§0z10** (dict keys are objects on both engines: a dict keeps the key object first stored for an entry where its canonical text loses it - True, 2.0, -0.0, builtin subclasses' instances, objects another stands for, tuples/frozensets holding one - at no cost to str/int keys; CPython's choice of object in set and dict-view intersections; s |= t & co. and d |= x in place; "dictionary keys changed during iteration"; builtin subclasses in Python-language source (L(2), 1 + S(), abs/ord/comparison messages, "s" % [1], max/list of an int subclass with __getitem__); `tools/difftest.py --stateful` - state-machine differential testing of mappings over ==/hash equivalence classes, after Claessen & Hughes 2000 and Hughes 2016; vm_audit129)
 Round 87 (main session) — **§0z9** (the merge of parts K, L and M and its verification on Linux and under Wine; errno's socket names take the Windows Sockets codes on Windows, as CPython's, so a socket error's errno equals errno.EADDRINUSE & co there and asyncore imports; vm_audit127 run under Wine)
 Round 87, part M — **§0z8** (Windows' own modules - msvcrt, winreg, winsound, _winapi over src/builtins/nywin.cpp; virtual environments: `nython -m venv`, pyvenv.cfg found at startup (src/NySite.cpp), site-packages on the search path, site for .pth files; ensurepip; nypip, an installer (`nython -m pip`): wheels, PEP 517 sdists, --find-links, PEP 503/691 indexes over HTTPS, requirement files, PEP 440/508 by a vendored packaging, importlib.metadata; a PubGrub resolver that explains unsatisfiable requirements in pub's words; `nython.lock` for several platforms and `sync`; VM tuple ordering, bound-method members, `-m pkg`'s __package__; vm_audit128)
 Round 87, part L — **§0z7** (the standard-library modules still missing: doctest complete with byte-identical reports and Nython's +HYPOTHESIS property checking (generated inputs, Hypothesis-style shrinking), sre_parse/sre_compile/sre_constants over re._parser (re a package), pipes, imp, xdrlib, nntplib, asyncore/asynchat/smtpd, pyexpat, pydoc_data, crypt with its own SHA-crypt/MD5-crypt, spwd, nis, ossaudiodev, lib2to3, turtledemo, __future__; compile(..., "single") showing values and modules' __doc__ on both engines; vm_audit127)
@@ -663,6 +664,247 @@ Verified merged (G, H, I, the main session's fixes and J): sweep 478 runs,
 0 not ok; `tools/ide_e2e.py` 463 passed; memory probe, lint, class check,
 cbp (80 units) and the API baseline clean; under Wine (64-bit) vm_audit124
 219, vm_audit119 85 and vm_audit125 14 pass on both engines.
+
+## 0z10. Round 88, part N — dict keys are objects, and stateful model-based differential testing of mappings (vm_audit129, `tools/difftest.py --stateful`)
+
+`examples/vm_audit129.ny` (@@CHECKS@@ checks; a `# nython: python` file) passes on
+both engines and under python3.11, 3.12 and 3.13 with the same results. Sweep
+against e1a8f8d (`/tmp/t88/nython_base`, inside a checkout of its commit):
+@@SWEEP@@
+
+**The defect.** A dict stores each key as its canonical text (NyStr.hpp's
+`key_of_*`: `"\x01i1"` for 1, True and 1.0 alike), which is what makes `d[1]`
+find a key True and `d[2]` find 2.0. Every place a key came back out rebuilt it
+from the text: `{True: 'a', 2.0: 'b'}` printed `{1: 'a', 2: 'b'}`,
+`dict.fromkeys([1.0, 2])` gave `{1: None, 2: None}`, `{(True, 1): 2}` gave
+`{(1, 1): 2}`, an int/str/float/tuple/bytes/frozenset subclass's instance came
+back as the plain value, `json.dumps({True: 1})` wrote `{"1": 1}`, pickle wrote
+an int where CPython writes `True`, `sorted({True: 1, 0.5: 2})` gave
+`[0.5, 1]` - and on the VM a frozenset key came back as None (`vm_key_value`
+had no K_FROZENSET case).
+
+### The design: a dict keeps the key object only where the text loses it
+
+- **`nypy::OrderedMap::okeys_`** (include/NyOrderedMap.hpp): a
+  `unique_ptr<unordered_map<text, V>>`, null for every map that never held
+  such a key - every scope, instance and dict of str/int keys pays one null
+  pointer test where a key comes out. `live_`/`used_` became 32-bit (the
+  index cells' slot numbers already were), so the map is still 88 bytes.
+  The entry goes with its slot in `kill_slot` (released after the slot is
+  consistent), and with `clear`/`clear_keep`; copies copy it, moves and `swap`
+  move it. API: `okey(text)`, `set_okey`, `put_keyed(text, v, key*)` (CPython's
+  insertdict: an existing entry keeps its key object and takes the value, a new
+  one keeps `key` unless it is null), `put_from(src, text, v)` (an entry copied
+  with src's key object), `each_okey` (the collectors).
+- **Which keys are kept**: the encoders say when the text does not give the
+  key back - `NythonExecutor::dictKey(k, bool* canon)` / `setKey` /
+  `hashedKey`, the VM's `vkey(k, bool* canon)` / `set_key` / `hashed_key`: a
+  bool, a float equal to an int (2.0, -0.0, float(2**64)), undefined, a builtin
+  subclass's instance (the payload's key), an object with `__eq__`/`__hash__`
+  that another object stands for (round 78's representative, or a number:
+  Fraction(1) is 1's key), a tuple or frozenset holding any of these. A plain
+  str, int, non-integral float, None, bytes, and an object keyed by itself
+  cost nothing.
+- **Into a dict**: `dictSet` / `dict_put` (both engines: literals, `d[k] = v`,
+  comprehensions, `dict(pairs)`, `dict(zip(...))`, `fromkeys`, `update`,
+  `setdefault`, BUILD_MAP, `__prepare__` namespaces), `dictCopyEntry` /
+  `dict_copy_entry` where texts are copied from dict to dict (`copy`,
+  `dict(d)`, `update(d)`, `{**d}` through `_ny_dict_merge`, `|`).
+- **Out of a dict**: `keyOut(map, text)` / `vm_key_out(map, text)` at every
+  site that decoded a key: iteration (the for loop's own walk, NyGen's
+  cursors, the VM's in-place loop iterator and its dict iterators), `keys()`
+  / `items()` views and the legacy lists, `popitem`, repr/str (both
+  `VMVal::repr` and `vm_repr`), `iterItems`/`iter_items` (so `list`, `sorted`,
+  `min`/`max`, unpacking, `zip`, `set(d)` ...), pickle's native fast path, the
+  legacy `json_encode`.
+- **json**: the native encoder (pyjson.cpp) declines a dict with key objects,
+  so lib/json's encoder writes it as CPython's does (`true`, `2.0`, `null`,
+  `-0.0`, an int subclass by `int.__repr__`).
+- **The VM's builtin bridge** (src/main.cpp `BridgeConv`) carries a dict's key
+  objects across both ways and back in `copy_back` (pickle's and json's
+  natives run on the interpreter).
+- **The collectors**: `Container::gc_traverse` visits the key objects (they
+  are counted references), the VM's `traverse` visits them; `gc_clear` swaps
+  the whole map out. An object kept only as a key is freed with the dict, a
+  cycle through a key object is collected, an object that was not stored (an
+  equal entry was there) is not kept (vm_audit129 §8, vm_audit55/64 green).
+
+### Sets and dict views
+
+Sets kept their objects already; what differed was *which* of two equal ones
+an operation keeps. Both engines' intersection is now CPython's
+`set_intersection`: the elements of the smaller set (the right one when they
+are as big) found in the other, and an iterable's own elements
+(`{1} & {True}` is `{True}`, `{1, 2} & {True}` `{True}`, `{1.0}.intersection([1])`
+`{1}`). The prelude's `_ny_view_and` follows `_PyDictView_Intersect`: a set at
+least as big as the view takes the view's keys (`other.intersection(view)`),
+a bigger view is iterated over the smaller, else other's elements in the view
+(`{True: 1}.keys() & {1}` is `{True}`, `{1: 2}.keys() & {True}` `{1}`).
+
+### Builtin subclasses in Python-language source (HANDOFF §0z6 "Not done")
+
+- `class L(list): pass; L(2)` (and tuple/dict/set/frozenset subclasses) is
+  CPython's "'int' object is not iterable" when the caller is Python-language
+  source: the mirrors call the prelude's `_ny_py_iterable`, which asks the new
+  native `_ny_caller_py()` - the rule of the nearest code outside the prelude
+  (interpreter `preludeCallerPython`: the frames above it are the prelude's,
+  the statement running there is the first prelude frame's call site; VM: the
+  first frame whose code is not `prelude_code`). Nython code still iterates
+  the int.
+- `1 + S("1")` is "unsupported operand type(s) for +: 'int' and 'S'" and
+  `S("1") + 1` "can only concatenate str (not "int") to str" in
+  Python-language source (the str mirror's `__radd__` returns NotImplemented
+  there, its `__add__` raises); `1 + L()` names 'L' everywhere (list's and
+  tuple's `__radd__` return NotImplemented for another kind, as CPython's have
+  no such method).
+- The str/list/tuple mirrors' `< <= > >=` return NotImplemented for another
+  kind, so the comparison error names the subclass
+  ("'<' not supported between instances of 'L' and 'int'").
+- `abs(S('s'))` / `ord(L())` name the subclass: the builtin-argument unwrap
+  (`unwrapBuiltinArgs` / `unwrap_native_args`) raises CPython's message when
+  the payload's type does not take the call.
+- `"s" % [1]` / `"s" % range(2)` are "s": CPython's PyMapping_Check - any value
+  with `__getitem__` that is no tuple or str is the mapping (lists, ranges,
+  bytes, instances), its own `__getitem__` serving `%(k)s` (`"%(a)s" % [1]` is
+  the list's TypeError). Both engines' `percentFormat` / `percent_format`.
+- `max(C1(1), C1(2))` of an int subclass with `__getitem__` compares the ints
+  (both engines read min/max's first argument as an iterable even with several
+  arguments - `max(G(), 3)` named 'list'), and `list(C1(1))` iterates by
+  `__getitem__` (CPython's sequence protocol: int has no `__iter__`): an
+  instance whose class has no `__iter__` and a `__getitem__` of its own reaches
+  the iterating builtins as itself (`iterByGetitem` / `iter_by_getitem`,
+  `nyrt::iter_consumer`).
+- Left: `super(int, 1).x`'s message and `'a'(*None)`'s callee text (messages
+  about calls, not values or keys).
+
+### Found by the stateful tester, fixed (both engines unless said)
+
+- **`s |= t`, `s &= t`, `s -= t`, `s ^= t` of two sets and `d |= x` made a new
+  set/dict and rebound the name**: an alias, or the caller's object passed to
+  a function doing `a |= b`, did not change. They change in place now (the
+  interpreter's evalAugAssignment, the VM's `binop_inplace`), the objects kept
+  as the binary operation keeps them; `d |= pairs` takes any update argument
+  (CPython's dict_ior); a frozenset's `|=` still makes a new one.
+- **"dictionary keys changed during iteration"** (CPython's
+  dictiter_iternextkey: an entry found after as many as the dict held when the
+  walk began - a key deleted and another added, the size unchanged): the
+  interpreter's loop walk and NyGen's cursors, the VM's dict iterators and its
+  in-place loop iterator (the count yielded in the high half of `i`).
+  Reversed iterators do not check, as CPython's. `OrderedMap::kill_slot`
+  popped trailing tombstones, so `for x in d: d.pop(x); d[x] = 0` re-added the
+  entry *behind* the cursor and the loop simply ended: a map a dict iterator
+  has walked keeps its tombstones from then on (`keep_tail()`, a flag in the
+  padding after `ver_`), so an entry added later comes after every slot an
+  iterator has passed - CPython's append-only entries array.
+- **pickle of any object that is not an int/float/bytes/str/dict - a float
+  subclass's instance - raised NameError `_NyInstanceDict`** (round 87): the
+  pickler named the prelude's live-`__dict__` classes, a chunk loaded on first
+  need; it tests their names now (lib/pickle.ny).
+- **Interpreter: `globals()` / `vars(__main__)` hid a program's top-level name
+  that a Nython builtin also has** - `class E` (E is Nython's constant e), so
+  pickle could not find `__main__.E`: `reflectGlobals` hides a builtin's name
+  only while it holds the builtin's value (`sameAsBase`, module_base_ctx_).
+- VM: `{}[I(0)]` said `KeyError: <I instance>`, `{}[H()]` `<H instance>`:
+  `VMVal::repr` of a builtin subclass's instance is its value's (a set
+  subclass's `FS({1})`), and the exception text (`vm_exc_message`, a free
+  function) reaches the class's `__repr__` through `vm_arg_repr` - a hook the
+  VM registers when it starts (`vm_inst_repr_vm`/`vm_inst_repr_fn`, checked
+  against `vm_live`, cleared by its destructor).
+- `d.update(m)` of a mapping that is no dict (an object with `keys()`: a
+  collections wrapper) read it as pairs: keys(), then `m[k]` (CPython's
+  dict_update_arg), both engines.
+- A set or frozenset subclass's instance was copied and pickled without its
+  elements (`FS()`): the mirrors' `__reduce__` is CPython's set_reduce
+  (`(type, (list(self),), state)`), and lib/pickle.ny uses it for them (the
+  builtin type's `__dict__` in the MRO walk does not show the mirror's
+  methods).
+- `x is x` of a NaN was False (identity of an immediate float compared it with
+  ==); it is True (two NaNs are one value here - floats have no identity).
+- lib/collections: `Counter(mapping)` into an empty Counter copies the items as
+  they are (CPython's fast path; it added counts, `0 + 'w'`), `most_common` and
+  the repr sort by the count alone and fall back to the items when counts do
+  not order, `Counter.__reduce__` (pickles byte for byte), `fromkeys` for the
+  wrappers (`OrderedDict.fromkeys` was missing; Counter's raises as CPython's),
+  `|` / reflected `|` / `|=` for OrderedDict, defaultdict and UserDict (PEP
+  584: a copy updated, `|=` in place) and Counter's in-place `|= &= += -=`.
+
+### tools/difftest.py --stateful: state-machine differential testing of mappings (the innovation)
+
+`python3 tools/difftest.py --stateful [--ops 40] [--count N] [--seed S] [--nan]`
+extends round 87's differential tester (McKeeman 1998) with a *stateful*
+generator after Claessen & Hughes 2000 ("QuickCheck: a lightweight tool for
+random testing of Haskell programs") and Hughes 2016 ("Experiences with
+QuickCheck: testing the hard stuff and staying sane"): a program is a random
+sequence of operations on three live dicts and two sets - `d[k] = v`, `del`,
+`setdefault`, `pop`/`popitem`, `update` from a dict / pairs, `|=` / `|` /
+`{**a, **b}`, reassignments by `fromkeys`, copies, `dict(...)`, comprehensions,
+`zip`, a dict subclass, OrderedDict/Counter/defaultdict, deepcopy and a pickle
+round trip, comparisons, the views' `& | - ^` with views/sets/lists,
+`isdisjoint`, conversions, iteration while the container changes (a key added,
+removed, or removed and another added), json.dumps, pickle.dumps at every
+protocol; on sets `add`/`discard`/`remove`, the in-place operators and
+`*_update` methods, the binary operators both ways round, `union`/
+`intersection`/... with lists, reassignments, comparisons - each followed by an
+observation of the state it touched (every entry's repr, its key's type and
+its value, the size; a result or an exception). CPython runs the same program
+as the oracle.
+
+- **The model is CPython itself**: the generator executes each operation it
+  writes in a CPython module of its own (`_ny_model_<seed>`, registered in
+  `sys.modules` so pickle finds its classes), so it knows what every
+  container holds when it picks the next keys - QuickCheck's state-machine
+  model without a second implementation to keep right - and drops an
+  operation that would make the program itself fail.
+- **New here: a key universe built from equivalence classes** under `==` /
+  `hash` (union-find over CPython's answers, an object always its own class -
+  a NaN is found only by identity): 1, True, 1.0, I(1), F(1.0), E(1) (an object
+  with its own `__eq__`/`__hash__`), Fraction(1, 1), complex(1, 0); 0, False,
+  0.0, -0.0, I(0); 2, 2.0, I(2), E(2); 'a'/S('a'), 'b'/S('b'); (1, 2), (True, 2),
+  (1.0, 2.0), T((1, 2)), (I(1), 2); b'a'/B(b'a'); frozenset({1}), frozenset({True}),
+  FS({1}); None; identity-hashed objects; 2**64, float(2**64), I(2**64); NaN
+  objects with `--nan`. The generator **steers toward a class already
+  present** in the container an operation touches (65% of keys), choosing a
+  member *other than the one stored* where the class has one - the operations
+  where CPython's rules about which object stays (the first key inserted, the
+  smaller set's element in an intersection, the left operand's in a union, the
+  view's in `keys() & set`) decide the observation; otherwise a member of a
+  class with several members (half the rest), else any key.
+- **First failure only**: once the state differs every later observation of it
+  differs too, so each program reports its first disagreeing observation per
+  engine (`first_only`) - a QuickCheck property failing at its first
+  postcondition.
+- **Shrinking in two dimensions** (`StateReducer`): the program is cut after
+  the failing observation, then ddmin (Zeller and Hildebrandt 2002) runs over
+  the *operations* only - the harness and the observation helpers are never
+  reduced, so a reduction cannot wander to an unrelated difference in them
+  (the generic reducer did: it rewrote `_r`'s sorting) - then each key variable
+  is replaced by a simpler member of the universe (it is listed simplest
+  first), then the operations again. Expressions are not rewritten: a key
+  changes only to another member of the universe, so the minimal program is
+  still a sequence of the model's operations.
+
+@@TESTER@@
+
+### Performance
+
+@@PERF@@
+
+### Not done
+
+- **NaN keys**: a float is a value without an identity on both engines, so two
+  `float('nan')` are one key (CPython: two entries, each found only by itself);
+  `x = float('nan'); {x: 1}[x]` works, `len({x: 1, x: 2})` is 1 as in CPython,
+  and `x is x` is now True. `x in [x]` / `[x] == [x]` stay False (CPython True:
+  its containers compare by identity first).
+- lib/collections' OrderedDict, defaultdict and Counter wrap a dict instead of
+  deriving from it (`isinstance(Counter(), dict)` is False, CPython True);
+  ChainMap's `keys()`/`items()` are lists (CPython's KeysView/ItemsView);
+  OrderedDict and defaultdict do not pickle as CPython's bytes. Their key
+  objects are right (they come from the wrapped dict).
+- `f(**{S('a'): 1})`: the function's kwargs have the plain str key (CPython
+  keeps the S object); `obj.__dict__[S('x')] = 1` stores the field as a str.
+- A tuple key is rebuilt from its text when it holds no key object of its own
+  (`list({t: 1})[0] is t` is False): equal, not the same object.
 
 ## 0z9. Round 87 (main session) — the merge of parts K, L and M, errno on Windows, vm_audit127 under Wine
 

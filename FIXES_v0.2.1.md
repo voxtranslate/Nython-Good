@@ -5826,6 +5826,30 @@ both engines and under python3).
 | ctypes: `strtod(b"3.25xyz", byref(end))` left `end` pointing at freed memory | a `bytes` argument was copied into a temporary C string freed after the call (CPython passes the bytes object's own buffer, which lives as long as the object) | C strings made from bytes are kept in a 512-entry cache keyed by their contents (`_cstr_cached`) |
 | ctypes: a `BigEndianStructure` subclass was laid out little-endian | its byte order was read from the class's own attributes only | read through the MRO |
 
+## Round 88
+
+### Round 88, part N — dict keys are objects, stateful differential testing of mappings (`HANDOFF.md` §0z10)
+
+New test: `vm_audit129` (131 checks; both engines, all of them under python3.11/3.12/3.13). New tool mode: `tools/difftest.py --stateful` (state-machine differential testing of dicts, sets and views over a key universe of ==/hash equivalence classes, shrinking operations then keys).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `{True: 'a', 2.0: 'b'}` printed `{1: 'a', 2: 'b'}`; `dict.fromkeys([1.0, 2])`, `{(True, 1): 2}`, an int/str/float/tuple/bytes/frozenset subclass's instance as a key came back rebuilt; `json.dumps({True: 1})` gave `{"1": 1}`; pickle wrote ints for bools (both engines) | keys are stored as their canonical text and every read-out rebuilt them from it | the map keeps the first key object of an entry where the text loses it (`OrderedMap::okeys_`, null otherwise: str/int keys cost nothing); `dictSet`/`dict_put`, `keyOut`/`vm_key_out` at every read-out site; the collectors and the VM bridge see them; json's fast path declines such a dict |
+| VM: a frozenset key read back as None | `vm_key_value` had no frozenset case | decoded |
+| `{1} & {True}` gave `{1}` (CPython `{True}`); `{1: 2}.keys() & {True}` gave `{True}` (CPython `{1}`) (both engines) | the left set's / other's elements always | CPython's set_intersection (the smaller set's, the right one's when as big) and `_PyDictView_Intersect` |
+| `s |= t`, `s &= t`, `s -= t`, `s ^= t`, `d |= e` made a new object and rebound the name: an alias or a caller's set/dict did not change (both engines) | the binary operation's result was stored | in place (CPython's set_ior & co., dict_ior; `d |= pairs` too) |
+| `for x in d: d.pop(x); d[k] = 0` ran on (CPython: "dictionary keys changed during iteration") | only the size was checked | the entries still expected are counted (four iterators); an iterated map keeps its tombstones so an added entry comes after the cursor |
+| pickle of a float subclass's instance (any object past the str/dict tests) raised NameError `_NyInstanceDict` | the pickler named a lazily loaded prelude class | compared by name |
+| Interpreter: a program's `class E` was missing from `globals()` / `vars(__main__)`, so pickle could not find it | names of Nython builtins (E is e) were hidden whatever they held | hidden only while they hold the builtin's value |
+| VM: `{}[I(0)]` said `KeyError: <I instance>`; `{}[H()]` `<H instance>` | the plain repr of an instance in exception texts | a builtin subclass's value / the class's `__repr__` |
+| `class L(list)`: `L(2)` gave `[0, 1]` in a `.py` file (tuple/dict/set/frozenset subclasses too) | the mirrors are Nython code, which iterates an int | `_ny_caller_py()`: CPython's TypeError for a Python-language caller |
+| `.py`: `1 + S("1")` and `S("1") + 1` gave "11"; `1 + L()`, `L() < 1`, `S('a') < 1`, `abs(S('s'))`, `ord(L())` named the payload's type | the mirrors computed on the payloads; builtins were handed the payload | CPython's NotImplemented / TypeErrors naming the subclass |
+| `"s" % [1]`, `"s" % range(2)`: "not all arguments converted" (CPython: "s") | only a dict was a mapping | CPython's PyMapping_Check (any `__getitem__`, no tuple or str) |
+| `max(C1(1), C1(2))` of an int subclass with `__getitem__`: a TypeError naming 'list'; `list(C1(1))` iterated the int | min/max read their first argument as an iterable even with several; the payload was iterated | several arguments are compared; such an instance is iterated by `__getitem__` |
+| `x is x` False for a NaN (both engines) | identity of an immediate float compared with == | two NaNs are one value |
+| collections: `Counter({1: 'w'})` raised; `Counter` repr/most_common with non-number counts; Counter pickled with NEWOBJ; `OrderedDict.fromkeys` missing; OrderedDict/defaultdict/UserDict had no `|`/`|=`; `c |= d` of Counters not in place; `d.update(Counter(...))` read it as pairs (both engines) | Nython's own wrappers | CPython's behaviours (`__reduce__`, `fromkeys`, `__or__`/`__ror__`/`__ior__`, in-place multiset operators; dict.update takes any object with `keys()`) |
+| set/frozenset subclasses copied and pickled empty (`FS()`) | no `__reduce__` on the mirrors | CPython's set_reduce |
+
 ## Round 87
 
 ### Round 87 (main session) — the merge, errno on Windows (`HANDOFF.md` §0z9)
