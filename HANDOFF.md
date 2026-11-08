@@ -893,7 +893,8 @@ VM - so the program runs unchanged and at full speed with the option off.
   session's uncaught error shows its line, marker line and operand values
   in the Debug view); ide_lint, `ide_memprobe.py --check` (idle 0, typing 0
   KB), cbp (85 units), ny_classcheck and the API baseline clean.
-- `python3 tools/sweep.py --timeout 900 -j 2 --base /tmp/t88/nython_base`:
+- `python3 tools/sweep.py --timeout 900 -j 2 --base /tmp/t88/nython_base`
+  (again after the file names were interned):
   486 runs, 0 not ok; 0 regressions; "fixed": vm_audit131 (new),
   vm_audit108 (its updated check fails on the base) and vm_audit101 (the
   base binary run in this tree imports this tree's lib/traceback.ny, which
@@ -927,9 +928,11 @@ VM - so the program runs unchanged and at full speed with the option off.
   marker lines, the values, the engines' report of an uncaught exception
   and sys.excepthook's body (`_ny_format_uncaught` / `_ny_excepthook` /
   `_ny_format_exc` are stubs) - is the "positions" chunk. The benchmarks'
-  work (each run less the same file without its final main() call, before
-  the names were interned): fib interpreter +0.5%, VM 0.0%; richards +0.4% /
-  +0.2%; closures +0.3% / 0.0%; exceptions +2.3% / +0.9% - the
+  work (each run less the same file without its final main() call): fib
+  interpreter +0.9%, VM +0.3%; exceptions +2.6% / +0.9% (their setup -8.5%
+  / -7.9%, so each whole run costs less than at e1a8f8d); before the names
+  were interned richards +0.4% / +0.2%, closures +0.3% / 0.0%. The
+  exceptions benchmark: the
   interpreter's C++ throws unwind through evalNode's FaultNote landing pads
   (the personality routine reads ~40% more call-site entries: ~4,000
   instructions more per throw; 4,800 throws in the benchmark), the VM's
