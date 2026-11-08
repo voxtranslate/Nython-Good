@@ -166,8 +166,11 @@ uint32_t Parser::spanByteColSlow(uint32_t row, uint32_t ccol){
     size_t e0 = row < span_line_starts_.size() ? span_line_starts_[row] : n;
     uint8_t& asc = span_line_ascii_[row - 1];
     if(asc == 2){
-        asc = 1;
-        for(size_t k = b0; k < e0; k++) if((unsigned char)d[k] >= 0x80){ asc = 0; break; }
+        uint64_t any = 0;
+        size_t k = b0;
+        for(; k + 8 <= e0; k += 8){ uint64_t w; std::memcpy(&w, d + k, 8); any |= w; }
+        for(; k < e0; k++) any |= (unsigned char)d[k];
+        asc = (any & 0x8080808080808080ULL) ? 0 : 1;
     }
     if(asc) return ccol;
     size_t i = b0;
