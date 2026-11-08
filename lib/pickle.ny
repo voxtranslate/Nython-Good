@@ -772,6 +772,13 @@ class Pickler:
                         rv = obj.__reduce__()
                         found = True
                         break
+                    if c is set or c is frozenset:
+                        # (round 88) CPython's set and frozenset define
+                        # __reduce__ (set_reduce: the elements as a list);
+                        # their mirrors carry it, unseen in the type's __dict__
+                        rv = obj.__reduce__()
+                        found = True
+                        break
                 if not found:
                     rv = copyreg._ny_reduce_ex(obj, self.proto)
         if isinstance(rv, str):
