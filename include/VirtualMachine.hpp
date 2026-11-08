@@ -6527,7 +6527,7 @@ private:
         mirrors_loaded_.insert(chunk);
         mirrors_loading_[chunk]=std::this_thread::get_id();   // round 86
         MirrorLoading loading{this,chunk};
-        if(chunk!="base"&&chunk!="os"&&chunk!="buffer"&&chunk!="posix"&&chunk!="audit") load_mirror("base");   // (round 80: "os" needs no mirror base; round 84: nor "buffer"; round 85: nor "posix"; round 86: nor "audit")
+        if(chunk!="base"&&chunk!="os"&&chunk!="buffer"&&chunk!="posix"&&chunk!="audit"&&chunk!="syntax") load_mirror("base");   // (round 80: "os" needs no mirror base; round 84: nor "buffer"; round 85: nor "posix"; round 86: nor "audit"; round 88: nor "syntax")
         if(chunk=="dictview") load_mirror("dict");
         try {
             auto source=nython::reader::SourceCode::from_text(nyrt::builtin_mirror_chunk(chunk),"stdin");

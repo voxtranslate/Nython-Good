@@ -589,7 +589,7 @@ struct NythonExecutor {
         struct Loading { int& n; explicit Loading(int& c) : n(c) { n++; } ~Loading() { n--; } } loading(mirror_loading_);   // round 86
         mirrors_loading_[chunk] = std::this_thread::get_id();   // round 86
         MirrorLoading mloading{this, chunk};
-        if (chunk != "base" && chunk != "os" && chunk != "buffer" && chunk != "posix" && chunk != "audit") ensureMirror("base");   // (round 80: "os" needs no mirror base; round 84: nor "buffer"; round 85: nor "posix"; round 86: nor "audit")
+        if (chunk != "base" && chunk != "os" && chunk != "buffer" && chunk != "posix" && chunk != "audit" && chunk != "syntax") ensureMirror("base");   // (round 80: "os" needs no mirror base; round 84: nor "buffer"; round 85: nor "posix"; round 86: nor "audit"; round 88: nor "syntax")
         if (chunk == "dictview") ensureMirror("dict");
         try {
             auto source = SourceCode::from_text(nyrt::builtin_mirror_chunk(chunk), "stdin");
