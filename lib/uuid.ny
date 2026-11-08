@@ -68,7 +68,7 @@ class SafeUUID:
 
 
 def _tn(x):
-    var n = type(x).__name__
+    n = type(x).__name__
     if n == "string":
         return "str"
     if n == "map":
@@ -86,15 +86,15 @@ def _swap_le(b):
 class UUID:
     def __init__(self, hex=None, bytes=None, bytes_le=None, fields=None, int=None, version=None, *,
                  is_safe=SafeUUID.unknown):
-        var given = 0
+        given = 0
         for a in [hex, bytes, bytes_le, fields, int]:
             if a is not None:
                 given = given + 1
         if given != 1:
             raise TypeError("one of the hex, bytes, bytes_le, fields, or int arguments must be given")
-        var value = int
+        value = int
         if hex is not None:
-            var h = hex.replace("urn:", "").replace("uuid:", "")
+            h = hex.replace("urn:", "").replace("uuid:", "")
             h = h.strip("{}").replace("-", "")
             if len(h) != 32:
                 raise ValueError("badly formed hexadecimal UUID string")
@@ -110,12 +110,12 @@ class UUID:
         if fields is not None:
             if len(fields) != 6:
                 raise ValueError("fields is not a 6-tuple")
-            var time_low = fields[0]
-            var time_mid = fields[1]
-            var time_hi_version = fields[2]
-            var clock_seq_hi_variant = fields[3]
-            var clock_seq_low = fields[4]
-            var node = fields[5]
+            time_low = fields[0]
+            time_mid = fields[1]
+            time_hi_version = fields[2]
+            clock_seq_hi_variant = fields[3]
+            clock_seq_low = fields[4]
+            node = fields[5]
             if not (0 <= time_low and time_low < (1 << 32)):
                 raise ValueError("field 1 out of range (need a 32-bit value)")
             if not (0 <= time_mid and time_mid < (1 << 16)):
@@ -128,7 +128,7 @@ class UUID:
                 raise ValueError("field 5 out of range (need an 8-bit value)")
             if not (0 <= node and node < (1 << 48)):
                 raise ValueError("field 6 out of range (need a 48-bit value)")
-            var clock_seq = (clock_seq_hi_variant << 8) | clock_seq_low
+            clock_seq = (clock_seq_hi_variant << 8) | clock_seq_low
             value = ((time_low << 96) | (time_mid << 80) | (time_hi_version << 64) |
                      (clock_seq << 48) | node)
         if value is not None:
@@ -183,7 +183,7 @@ class UUID:
         return self.__class__.__name__ + "(" + repr(str(self)) + ")"
 
     def __str__(self):
-        var h = format(self.int, "032x")
+        h = format(self.int, "032x")
         return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 
     @property
@@ -273,18 +273,18 @@ _last_timestamp = [None]
 def uuid1(node=None, clock_seq=None):
     # a UUID from the time (100 ns since 1582-10-15), a clock sequence and
     # the node
-    var nanoseconds = time_ns()
-    var timestamp = nanoseconds // 100 + 0x01b21dd213814000
+    nanoseconds = time_ns()
+    timestamp = nanoseconds // 100 + 0x01b21dd213814000
     if _last_timestamp[0] is not None and timestamp <= _last_timestamp[0]:
         timestamp = _last_timestamp[0] + 1
     _last_timestamp[0] = timestamp
     if clock_seq is None:
         clock_seq = _int_.from_bytes(os_urandom(2), "big") >> 2
-    var time_low = timestamp & 0xffffffff
-    var time_mid = (timestamp >> 32) & 0xffff
-    var time_hi_version = (timestamp >> 48) & 0x0fff
-    var clock_seq_low = clock_seq & 0xff
-    var clock_seq_hi_variant = (clock_seq >> 8) & 0x3f
+    time_low = timestamp & 0xffffffff
+    time_mid = (timestamp >> 32) & 0xffff
+    time_hi_version = (timestamp >> 48) & 0x0fff
+    clock_seq_low = clock_seq & 0xff
+    clock_seq_hi_variant = (clock_seq >> 8) & 0x3f
     if node is None:
         node = getnode()
     return UUID(fields=(time_low, time_mid, time_hi_version, clock_seq_hi_variant, clock_seq_low, node), version=1)
@@ -297,7 +297,7 @@ def _name_bytes(name):
 
 
 def uuid3(namespace, name):
-    var digest = hashlib.md5(namespace.bytes + _name_bytes(name)).digest()
+    digest = hashlib.md5(namespace.bytes + _name_bytes(name)).digest()
     return UUID(bytes=digest[:16], version=3)
 
 
@@ -306,7 +306,7 @@ def uuid4():
 
 
 def uuid5(namespace, name):
-    var digest = hashlib.sha1(namespace.bytes + _name_bytes(name)).digest()
+    digest = hashlib.sha1(namespace.bytes + _name_bytes(name)).digest()
     return UUID(bytes=digest[:16], version=5)
 
 

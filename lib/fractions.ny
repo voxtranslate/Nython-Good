@@ -42,7 +42,7 @@ _PyHASH_INF = 314159
 
 def _tn(x):
     # the type's name as Python spells it
-    var n = type(x).__name__
+    n = type(x).__name__
     if n == "string":
         return "str"
     if n == "map":
@@ -71,8 +71,8 @@ def _num_den(x):
 
 def _digits_end(s, i):
     # the end of \d+(_\d+)* starting at i (i itself when there is none)
-    var n = len(s)
-    var j = i
+    n = len(s)
+    j = i
     if j >= n or not s[j].isdigit():
         return i
     while j < n and s[j].isdigit():
@@ -87,21 +87,21 @@ def _digits_end(s, i):
 def _parse(text):
     # Python's _RATIONAL_FORMAT: [sign] (num [/ denom] | [num] [. dec] [e exp]),
     # whitespace around; returns (numerator, denominator) or None
-    var s = text.strip()
-    var n = len(s)
-    var i = 0
-    var neg = False
+    s = text.strip()
+    n = len(s)
+    i = 0
+    neg = False
     if i < n and (s[i] == "+" or s[i] == "-"):
         neg = s[i] == "-"
         i = i + 1
     if not (i < n and (s[i].isdigit() or (s[i] == "." and i + 1 < n and s[i + 1].isdigit()))):
         return None
-    var j = _digits_end(s, i)
-    var num = int(s[i:j].replace("_", "")) if j > i else 0
-    var den = 1
+    j = _digits_end(s, i)
+    num = int(s[i:j].replace("_", "")) if j > i else 0
+    den = 1
     i = j
     # a denominator, with optional whitespace around the slash (3.12)
-    var k = i
+    k = i
     while k < n and s[k].isspace():
         k = k + 1
     if k < n and s[k] == "/":
@@ -119,21 +119,21 @@ def _parse(text):
         i = i + 1
         j = _digits_end(s, i)
         if j > i:
-            var dec = s[i:j].replace("_", "")
-            var scale = 10 ** len(dec)
+            dec = s[i:j].replace("_", "")
+            scale = 10 ** len(dec)
             num = num * scale + int(dec)
             den = den * scale
         i = j
     if i < n and (s[i] == "e" or s[i] == "E"):
         i = i + 1
-        var eneg = False
+        eneg = False
         if i < n and (s[i] == "+" or s[i] == "-"):
             eneg = s[i] == "-"
             i = i + 1
         j = _digits_end(s, i)
         if j == i:
             return None
-        var ex = int(s[i:j].replace("_", ""))
+        ex = int(s[i:j].replace("_", ""))
         i = j
         if eneg:
             den = den * 10 ** ex
@@ -148,7 +148,7 @@ def _parse(text):
 
 def _raw(n, d):
     # a Fraction from coprime n and d > 0, without normalising again
-    var f = Fraction(0)
+    f = Fraction(0)
     f._numerator = n
     f._denominator = d
     return f
@@ -156,12 +156,12 @@ def _raw(n, d):
 
 # ── the rational operations, on numerators and denominators ─────────────────
 def _add(na, da, nb, db):
-    var g = math.gcd(da, db)
+    g = math.gcd(da, db)
     if g == 1:
         return _raw(na * db + da * nb, da * db)
-    var s = da // g
-    var t = na * (db // g) + nb * s
-    var g2 = math.gcd(t, g)
+    s = da // g
+    t = na * (db // g) + nb * s
+    g2 = math.gcd(t, g)
     if g2 == 1:
         return _raw(t, s * db)
     return _raw(t // g2, s * (db // g2))
@@ -172,11 +172,11 @@ def _sub(na, da, nb, db):
 
 
 def _mul(na, da, nb, db):
-    var g1 = math.gcd(na, db)
+    g1 = math.gcd(na, db)
     if g1 > 1:
         na = na // g1
         db = db // g1
-    var g2 = math.gcd(nb, da)
+    g2 = math.gcd(nb, da)
     if g2 > 1:
         nb = nb // g2
         da = da // g2
@@ -186,16 +186,16 @@ def _mul(na, da, nb, db):
 def _div(na, da, nb, db):
     if nb == 0:
         raise ZeroDivisionError("Fraction(%s, 0)" % db)
-    var g1 = math.gcd(na, nb)
+    g1 = math.gcd(na, nb)
     if g1 > 1:
         na = na // g1
         nb = nb // g1
-    var g2 = math.gcd(db, da)
+    g2 = math.gcd(db, da)
     if g2 > 1:
         da = da // g2
         db = db // g2
-    var n = na * db
-    var d = nb * da
+    n = na * db
+    d = nb * da
     if d < 0:
         n = -n
         d = -d
@@ -211,7 +211,7 @@ def _mod(na, da, nb, db):
 
 
 def _divmod(na, da, nb, db):
-    var qr = divmod(na * db, da * nb)
+    qr = divmod(na * db, da * nb)
     return (qr[0], Fraction(qr[1], da * db))
 
 
@@ -262,7 +262,7 @@ def _forward(a, b, op):
     if isinstance(b, complex) and op in ("+", "-", "*", "/"):
         return _float_op(op, complex(float(a)), b)
     # Python's NotImplemented: the other operand's reflected method
-    var rname = _RNAMES[op]
+    rname = _RNAMES[op]
     if not isinstance(b, (str, list, tuple, dict)) and hasattr(b, rname):
         return getattr(b, rname)(a)
     if op == "divmod":
@@ -273,7 +273,7 @@ def _forward(a, b, op):
 def _reverse(b, a, op):
     # a <op> b for a Fraction b and a non-Fraction a
     if _is_rational(a):
-        var p = _num_den(a)
+        p = _num_den(a)
         return _rational_op(op, p[0], p[1], b._numerator, b._denominator)
     if isinstance(a, float):
         return _float_op(op, a, float(b))
@@ -292,11 +292,11 @@ def _round_to_exponent(n, d, exponent, no_neg_zero=False):
         d = d * 10 ** exponent
     else:
         n = n * 10 ** (-exponent)
-    var qr = divmod(n + (d >> 1), d)
-    var q = qr[0]
+    qr = divmod(n + (d >> 1), d)
+    q = qr[0]
     if qr[1] == 0 and (d & 1) == 0:
         q = q & -2
-    var sign = (q < 0) if no_neg_zero else (n < 0)
+    sign = (q < 0) if no_neg_zero else (n < 0)
     return (sign, abs(q))
 
 
@@ -305,12 +305,12 @@ def _round_to_figures(n, d, figures):
     # exponent)
     if n == 0:
         return (False, 0, 1 - figures)
-    var str_n = str(abs(n))
-    var str_d = str(d)
-    var m = len(str_n) - len(str_d) + (1 if str_d <= str_n else 0)
-    var exponent = m - figures
-    var r = _round_to_exponent(n, d, exponent)
-    var significand = r[1]
+    str_n = str(abs(n))
+    str_d = str(d)
+    m = len(str_n) - len(str_d) + (1 if str_d <= str_n else 0)
+    exponent = m - figures
+    r = _round_to_exponent(n, d, exponent)
+    significand = r[1]
     if len(str(significand)) == figures + 1:
         significand = significand // 10
         exponent = exponent + 1
@@ -320,10 +320,10 @@ def _round_to_figures(n, d, figures):
 def _parse_float_spec(spec):
     # (?:(fill)?(align))?(sign)?(z)?(#)?(0(?=\d))?(width)?([,_])?(\.prec)?(type)
     # -> dict, or None when the spec does not match
-    var r = {"fill": None, "align": None, "sign": "", "z": False, "alt": False,
+    r = {"fill": None, "align": None, "sign": "", "z": False, "alt": False,
              "zeropad": False, "width": None, "sep": None, "prec": None, "type": None}
-    var n = len(spec)
-    var i = 0
+    n = len(spec)
+    i = 0
     if n >= 2 and spec[1] in "<>=^":
         r["fill"] = spec[0]
         r["align"] = spec[1]
@@ -343,11 +343,11 @@ def _parse_float_spec(spec):
     if i + 1 < n and spec[i] == "0" and spec[i + 1].isdigit():
         r["zeropad"] = True
         i = i + 1
-    var j = i
+    j = i
     while j < n and spec[j] in "0123456789":
         j = j + 1
     if j > i:
-        var w = spec[i:j]
+        w = spec[i:j]
         if len(w) > 1 and w[0] == "0":
             return None
         r["width"] = int(w)
@@ -371,7 +371,7 @@ def _parse_float_spec(spec):
 
 
 def _format_fraction(self, format_spec):
-    var m = _parse_float_spec(format_spec)
+    m = _parse_float_spec(format_spec)
     if m is None:
         raise ValueError("Invalid format specifier " + repr(format_spec) +
                          " for object of type " + repr(_tn(self)))
@@ -379,72 +379,72 @@ def _format_fraction(self, format_spec):
         raise ValueError("Invalid format specifier " + repr(format_spec) +
                          " for object of type " + repr(_tn(self)) +
                          "; can't use explicit alignment when zero-padding")
-    var fill = m["fill"] or " "
-    var align = m["align"] or ">"
-    var pos_sign = "" if m["sign"] == "-" else m["sign"]
-    var no_neg_zero = m["z"]
-    var alternate_form = m["alt"]
-    var zeropad = m["zeropad"]
-    var minimumwidth = m["width"] or 0
-    var thousands_sep = m["sep"] or ""
-    var precision = 6 if m["prec"] is None else m["prec"]
-    var presentation_type = m["type"]
-    var trim_zeros = presentation_type in "gG" and not alternate_form
-    var trim_point = not alternate_form
-    var exponent_indicator = "E" if presentation_type in "EFG" else "e"
-    var negative = False
-    var significand = 0
-    var exponent = 0
-    var scientific = False
-    var point_pos = 0
+    fill = m["fill"] or " "
+    align = m["align"] or ">"
+    pos_sign = "" if m["sign"] == "-" else m["sign"]
+    no_neg_zero = m["z"]
+    alternate_form = m["alt"]
+    zeropad = m["zeropad"]
+    minimumwidth = m["width"] or 0
+    thousands_sep = m["sep"] or ""
+    precision = 6 if m["prec"] is None else m["prec"]
+    presentation_type = m["type"]
+    trim_zeros = presentation_type in "gG" and not alternate_form
+    trim_point = not alternate_form
+    exponent_indicator = "E" if presentation_type in "EFG" else "e"
+    negative = False
+    significand = 0
+    exponent = 0
+    scientific = False
+    point_pos = 0
     if presentation_type in "fF%":
         exponent = -precision
         if presentation_type == "%":
             exponent = exponent - 2
-        var rr = _round_to_exponent(self._numerator, self._denominator, exponent, no_neg_zero)
+        rr = _round_to_exponent(self._numerator, self._denominator, exponent, no_neg_zero)
         negative = rr[0]
         significand = rr[1]
         scientific = False
         point_pos = precision
     else:
-        var figures = max(precision, 1) if presentation_type in "gG" else precision + 1
-        var rf = _round_to_figures(self._numerator, self._denominator, figures)
+        figures = max(precision, 1) if presentation_type in "gG" else precision + 1
+        rf = _round_to_figures(self._numerator, self._denominator, figures)
         negative = rf[0]
         significand = rf[1]
         exponent = rf[2]
         scientific = presentation_type in "eE" or exponent > 0 or exponent + figures <= -4
         point_pos = figures - 1 if scientific else -exponent
-    var suffix = ""
+    suffix = ""
     if presentation_type == "%":
         suffix = "%"
     elif scientific:
-        var e = exponent + point_pos
+        e = exponent + point_pos
         suffix = exponent_indicator + ("-" if e < 0 else "+") + str(abs(e)).zfill(2)
-    var digits = str(significand).zfill(point_pos + 1)
-    var sign = "-" if negative else pos_sign
-    var leading = digits[:len(digits) - point_pos]
-    var frac_part = digits[len(digits) - point_pos:]
+    digits = str(significand).zfill(point_pos + 1)
+    sign = "-" if negative else pos_sign
+    leading = digits[:len(digits) - point_pos]
+    frac_part = digits[len(digits) - point_pos:]
     if trim_zeros:
         frac_part = frac_part.rstrip("0")
-    var separator = "" if trim_point and not frac_part else "."
-    var trailing = separator + frac_part + suffix
+    separator = "" if trim_point and not frac_part else "."
+    trailing = separator + frac_part + suffix
     if zeropad:
-        var min_leading = minimumwidth - len(sign) - len(trailing)
+        min_leading = minimumwidth - len(sign) - len(trailing)
         leading = leading.zfill(3 * min_leading // 4 + 1 if thousands_sep else min_leading)
     if thousands_sep:
-        var first_pos = 1 + (len(leading) - 1) % 3
-        var parts = [leading[:first_pos]]
+        first_pos = 1 + (len(leading) - 1) % 3
+        parts = [leading[:first_pos]]
         for pos in range(first_pos, len(leading), 3):
             parts.append(thousands_sep + leading[pos:pos + 3])
         leading = "".join(parts)
-    var body = leading + trailing
-    var padding = fill * (minimumwidth - len(sign) - len(body))
+    body = leading + trailing
+    padding = fill * (minimumwidth - len(sign) - len(body))
     if align == ">":
         return padding + sign + body
     if align == "<":
         return sign + body + padding
     if align == "^":
-        var half = len(padding) // 2
+        half = len(padding) // 2
         return padding[:half] + sign + body + padding[half:]
     return sign + padding + body
 
@@ -462,12 +462,12 @@ class Fraction:
                 self._denominator = numerator._denominator
                 return
             if isinstance(numerator, float):
-                var r = numerator.as_integer_ratio()
+                r = numerator.as_integer_ratio()
                 self._numerator = r[0]
                 self._denominator = r[1]
                 return
             if isinstance(numerator, str):
-                var p = _parse(numerator)
+                p = _parse(numerator)
                 if p is None:
                     raise ValueError("Invalid literal for Fraction: " + repr(numerator))
                 numerator = p[0]
@@ -477,7 +477,7 @@ class Fraction:
                 self._denominator = numerator.denominator
                 return
             elif not isinstance(numerator, (list, tuple, dict, complex)) and hasattr(numerator, "as_integer_ratio"):
-                var r2 = numerator.as_integer_ratio()
+                r2 = numerator.as_integer_ratio()
                 self._numerator = r2[0]
                 self._denominator = r2[1]
                 return
@@ -487,8 +487,8 @@ class Fraction:
             numerator = int(numerator)
             denominator = int(denominator)
         elif _is_rational(numerator) and _is_rational(denominator):
-            var a = _num_den(numerator)
-            var b = _num_den(denominator)
+            a = _num_den(numerator)
+            b = _num_den(denominator)
             numerator = a[0] * b[1]
             denominator = b[0] * a[1]
         else:
@@ -496,7 +496,7 @@ class Fraction:
         if denominator == 0:
             raise ZeroDivisionError("Fraction(%s, 0)" % numerator)
         if _normalize:
-            var g = math.gcd(numerator, denominator)
+            g = math.gcd(numerator, denominator)
             if denominator < 0:
                 g = -g
             numerator = numerator // g
@@ -510,7 +510,7 @@ class Fraction:
             return cls(f)
         if not isinstance(f, float):
             raise TypeError("%s.from_float() only takes floats, not %r (%s)" % (cls.__name__, f, _tn(f)))
-        var r = f.as_integer_ratio()
+        r = f.as_integer_ratio()
         return cls(r[0], r[1])
 
     @classmethod
@@ -519,7 +519,7 @@ class Fraction:
             return cls(dec)
         if isinstance(dec, (float, str)) or not hasattr(dec, "as_integer_ratio"):
             raise TypeError("%s.from_decimal() only takes Decimals, not %r (%s)" % (cls.__name__, dec, _tn(dec)))
-        var r = dec.as_integer_ratio()
+        r = dec.as_integer_ratio()
         return cls(r[0], r[1])
 
     def is_integer(self):
@@ -535,28 +535,28 @@ class Fraction:
             raise ValueError("max_denominator should be at least 1")
         if self._denominator <= max_denominator:
             return Fraction(self)
-        var p0 = 0
-        var q0 = 1
-        var p1 = 1
-        var q1 = 0
-        var n = self._numerator
-        var d = self._denominator
+        p0 = 0
+        q0 = 1
+        p1 = 1
+        q1 = 0
+        n = self._numerator
+        d = self._denominator
         while True:
-            var a = n // d
-            var q2 = q0 + a * q1
+            a = n // d
+            q2 = q0 + a * q1
             if q2 > max_denominator:
                 break
-            var np1 = p0 + a * p1
+            np1 = p0 + a * p1
             p0 = p1
             q0 = q1
             p1 = np1
             q1 = q2
-            var nd = n - a * d
+            nd = n - a * d
             n = d
             d = nd
-        var k = (max_denominator - q0) // q1
-        var bound1 = Fraction(p0 + k * p1, q0 + k * q1)
-        var bound2 = Fraction(p1, q1)
+        k = (max_denominator - q0) // q1
+        bound1 = Fraction(p0 + k * p1, q0 + k * q1)
+        bound2 = Fraction(p1, q1)
         if abs(bound2 - self) <= abs(bound1 - self):
             return bound2
         return bound1
@@ -638,9 +638,9 @@ class Fraction:
 
     def __pow__(self, other):
         if _is_rational(other):
-            var p = _num_den(other)
+            p = _num_den(other)
             if p[1] == 1:
-                var power = p[0]
+                power = p[0]
                 if power >= 0:
                     return _raw(self._numerator ** power, self._denominator ** power)
                 if self._numerator > 0:
@@ -659,7 +659,7 @@ class Fraction:
         if self._denominator == 1 and self._numerator >= 0:
             return other ** self._numerator
         if _is_rational(other):
-            var p = _num_den(other)
+            p = _num_den(other)
             return Fraction(p[0], p[1]) ** self
         if self._denominator == 1:
             return other ** self._numerator
@@ -700,9 +700,9 @@ class Fraction:
     def __round__(self, ndigits=None):
         # ties to even
         if ndigits is None:
-            var fr = divmod(self._numerator, self._denominator)
-            var fl = fr[0]
-            var rem2 = fr[1] * 2
+            fr = divmod(self._numerator, self._denominator)
+            fl = fr[0]
+            rem2 = fr[1] * 2
             if rem2 < self._denominator:
                 return fl
             if rem2 > self._denominator:
@@ -710,21 +710,21 @@ class Fraction:
             if fl % 2 == 0:
                 return fl
             return fl + 1
-        var shift = 10 ** abs(ndigits)
+        shift = 10 ** abs(ndigits)
         if ndigits > 0:
             return Fraction(round(self * shift), shift)
         return Fraction(round(self / shift) * shift)
 
     def __hash__(self):
         # Python's numeric hash: equal ints, floats and Fractions hash alike
-        var d = self._denominator
-        var h = 0
+        d = self._denominator
+        h = 0
         if d % _PyHASH_MODULUS == 0:
             h = _PyHASH_INF
         else:
-            var dinv = pow(d, _PyHASH_MODULUS - 2, _PyHASH_MODULUS)
+            dinv = pow(d, _PyHASH_MODULUS - 2, _PyHASH_MODULUS)
             h = hash(hash(abs(self._numerator)) * dinv)
-        var result = h if self._numerator >= 0 else -h
+        result = h if self._numerator >= 0 else -h
         return -2 if result == -1 else result
 
     def __eq__(self, other):
@@ -741,58 +741,58 @@ class Fraction:
         if isinstance(other, float):
             if math.isnan(other) or math.isinf(other):
                 return False
-            var r = other.as_integer_ratio()
+            r = other.as_integer_ratio()
             return self._numerator == r[0] and self._denominator == r[1]
         # round 80: NotImplemented, as CPython - the other operand's __eq__
         # decides (Decimal("0.5") == Fraction(1, 2))
         return NotImplemented
 
     def __ne__(self, other):
-        var r = self.__eq__(other)
+        r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
     def _cmp(self, other, opname):
         # -1 / 0 / 1 against a rational or a finite float; None for a nan
         # (every comparison false); +-2 for an infinity
         if _is_rational(other):
-            var p = _num_den(other)
-            var x = self._numerator * p[1]
-            var y = self._denominator * p[0]
+            p = _num_den(other)
+            x = self._numerator * p[1]
+            y = self._denominator * p[0]
             return -1 if x < y else (1 if x > y else 0)
         if isinstance(other, float):
             if math.isnan(other):
                 return None
             if math.isinf(other):
                 return -2 if other > 0 else 2
-            var r = other.as_integer_ratio()
-            var x2 = self._numerator * r[1]
-            var y2 = self._denominator * r[0]
+            r = other.as_integer_ratio()
+            x2 = self._numerator * r[1]
+            y2 = self._denominator * r[0]
             return -1 if x2 < y2 else (1 if x2 > y2 else 0)
-        var rev = {"<": "__gt__", ">": "__lt__", "<=": "__ge__", ">=": "__le__"}[opname]
+        rev = {"<": "__gt__", ">": "__lt__", "<=": "__ge__", ">=": "__le__"}[opname]
         if not isinstance(other, (str, list, tuple, dict)) and hasattr(other, rev):
             return ("reflected", getattr(other, rev)(self))
         raise TypeError("'" + opname + "' not supported between instances of '" + _tn(self) + "' and '" + _tn(other) + "'")
 
     def __lt__(self, other):
-        var c = self._cmp(other, "<")
+        c = self._cmp(other, "<")
         if isinstance(c, tuple):
             return c[1]
         return c is not None and c < 0
 
     def __gt__(self, other):
-        var c = self._cmp(other, ">")
+        c = self._cmp(other, ">")
         if isinstance(c, tuple):
             return c[1]
         return c is not None and c > 0
 
     def __le__(self, other):
-        var c = self._cmp(other, "<=")
+        c = self._cmp(other, "<=")
         if isinstance(c, tuple):
             return c[1]
         return c is not None and c <= 0
 
     def __ge__(self, other):
-        var c = self._cmp(other, ">=")
+        c = self._cmp(other, ">=")
         if isinstance(c, tuple):
             return c[1]
         return c is not None and c >= 0

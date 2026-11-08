@@ -25,7 +25,7 @@ if not _sys_platform_posix():
 
 
 def _load():
-    var g = globals()
+    g = globals()
     for pair in _sys_consts("termios"):
         g[pair[0]] = pair[1]
 
@@ -43,7 +43,7 @@ error.__module__ = "termios"
 
 def _fd(fd):
     if not isinstance(fd, int):
-        var meth = getattr(fd, "fileno", None)
+        meth = getattr(fd, "fileno", None)
         if meth is None:
             raise TypeError("argument must be an int, or have a fileno() method.")
         fd = meth()
@@ -98,7 +98,7 @@ def tcgetwinsize(fd, /):
 
 def tcsetwinsize(fd, winsize, /):
     """Set the tty winsize for file descriptor fd."""
-    var w = None
+    w = None
     try:
         w = list(winsize)
     except TypeError:

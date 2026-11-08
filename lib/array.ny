@@ -123,8 +123,8 @@ def _conv(tc, v):
             v = v.__index__()
         else:
             raise TypeError("'" + type(v).__name__ + "' object cannot be interpreted as an integer")
-    var n = int(v)
-    var msg = _range_error(tc, n)
+    n = int(v)
+    msg = _range_error(tc, n)
     if msg is not None:
         raise OverflowError(msg)
     return n
@@ -150,12 +150,12 @@ def _check_typecode(tc):
 
 def _pack(tc, items):
     # converted items as the bytes of an array
-    var sz = _SIZES[tc]
-    var tmp = bytearray(len(items) * sz)
+    sz = _SIZES[tc]
+    tmp = bytearray(len(items) * sz)
     if items:
-        var a = _ny_buf_addr(tmp)
-        var c = _CODE[tc]
-        var i = 0
+        a = _ny_buf_addr(tmp)
+        c = _CODE[tc]
+        i = 0
         for v in items:
             _mv_set(a + i, c, _raw(tc, v))
             i += sz
@@ -164,14 +164,14 @@ def _pack(tc, items):
 
 def _unpack(tc, data, start=0, n=-1):
     # the items in an array's bytes (a bytearray: its storage is read in place)
-    var sz = _SIZES[tc]
+    sz = _SIZES[tc]
     if n < 0:
         n = (len(data) - start) // sz
     if n <= 0:
         return []
-    var b = data if isinstance(data, bytearray) else bytearray(data)
-    var c = _CODE[tc]
-    var r = _mv_tolist(_ny_buf_addr(b) + start, c, [n], [sz])
+    b = data if isinstance(data, bytearray) else bytearray(data)
+    c = _CODE[tc]
+    r = _mv_tolist(_ny_buf_addr(b) + start, c, [n], [sz])
     if tc == "u":
         return [chr(x) for x in r]
     if tc == "Q" or tc == "L":
@@ -221,12 +221,12 @@ class array:
         return _SIZES[self._tc]
 
     def _new(self, items):
-        var r = array(self._tc)
+        r = array(self._tc)
         r._b = _pack(self._tc, items)
         return r
 
     def _from_bytes(self, data):
-        var r = array(self._tc)
+        r = array(self._tc)
         r._b = bytearray(data)
         return r
 
@@ -234,7 +234,7 @@ class array:
         return _unpack(self._tc, self._b)
 
     def _get(self, k):
-        var v = _mv_get(_ny_buf_addr(self._b) + k * _SIZES[self._tc], _CODE[self._tc])
+        v = _mv_get(_ny_buf_addr(self._b) + k * _SIZES[self._tc], _CODE[self._tc])
         if self._tc == "u":
             return chr(v)
         if isinstance(v, str):
@@ -251,13 +251,13 @@ class array:
 
     # ── the buffer protocol (PEP 688; round 84) ─────────────────────────
     def __buffer__(self, flags):
-        var e = _ny_buf_export(self._b)     # the storage cannot move while viewed
+        e = _ny_buf_export(self._b)     # the storage cannot move while viewed
         self._exports += 1
-        var tc = self._tc
-        var sz = _SIZES[tc]
-        var fmt = ("w" if tc == "u" else tc) if (flags & 4) else "B"
-        var arr = self
-        var store = self._b
+        tc = self._tc
+        sz = _SIZES[tc]
+        fmt = ("w" if tc == "u" else tc) if (flags & 4) else "B"
+        arr = self
+        store = self._b
         def gone():
             arr._exports -= 1
             _ny_buf_unexport(store)
@@ -268,7 +268,7 @@ class array:
 
     # ── list-like methods ───────────────────────────────────────────────
     def append(self, v):
-        var x = _conv(self._tc, v)
+        x = _conv(self._tc, v)
         self._resizing()
         self._b.extend(_pack(self._tc, [x]))
 
@@ -276,58 +276,58 @@ class array:
         if _is_array(it):
             if it._tc != self._tc:
                 raise TypeError("can only extend with array of same kind")
-            var data = bytes(it._b)
+            data = bytes(it._b)
             if data:
                 self._resizing()
             self._b.extend(data)
             return
-        var conv = [_conv(self._tc, v) for v in it]
+        conv = [_conv(self._tc, v) for v in it]
         if conv:
             self._resizing()
         self._b.extend(_pack(self._tc, conv))
 
     def insert(self, i, v):
-        var x = _conv(self._tc, v)
-        var n = len(self)
+        x = _conv(self._tc, v)
+        n = len(self)
         if i < 0:
             i = max(0, i + n)
         if i > n:
             i = n
         self._resizing()
-        var sz = _SIZES[self._tc]
+        sz = _SIZES[self._tc]
         self._b[i * sz:i * sz] = _pack(self._tc, [x])
 
     def pop(self, i=-1):
-        var n = len(self)
+        n = len(self)
         if n == 0:
             raise IndexError("pop from empty array")
-        var k = i + n if i < 0 else i
+        k = i + n if i < 0 else i
         if k < 0 or k >= n:
             raise IndexError("pop index out of range")
-        var v = self._get(k)
+        v = self._get(k)
         self._resizing()
-        var sz = _SIZES[self._tc]
+        sz = _SIZES[self._tc]
         del self._b[k * sz:(k + 1) * sz]
         return v
 
     def remove(self, v):
-        var items = self._items()
+        items = self._items()
         for i in range(len(items)):
             if items[i] == v:
                 self._resizing()
-                var sz = _SIZES[self._tc]
+                sz = _SIZES[self._tc]
                 del self._b[i * sz:(i + 1) * sz]
                 return
         raise ValueError("array.remove(x): x not in array")
 
     def index(self, v, start=0, stop=sys.maxsize):
-        var items = self._items()
-        var n = len(items)
+        items = self._items()
+        n = len(items)
         if start < 0:
             start = max(0, start + n)
         if stop < 0:
             stop = max(0, stop + n)
-        var i = start
+        i = start
         while i < min(stop, n):
             if items[i] == v:
                 return i
@@ -335,38 +335,38 @@ class array:
         raise ValueError("array.index(x): x not in array")
 
     def count(self, v):
-        var c = 0
+        c = 0
         for x in self._items():
             if x == v:
                 c = c + 1
         return c
 
     def reverse(self):
-        var items = self._items()
+        items = self._items()
         items.reverse()
         self._b[:] = _pack(self._tc, items)
 
     def byteswap(self):
-        var size = _SIZES[self._tc]
+        size = _SIZES[self._tc]
         if size == 1:
             return
-        var raw = bytes(self._b)
-        var out = bytearray()
-        var i = 0
+        raw = bytes(self._b)
+        out = bytearray()
+        i = 0
         while i < len(raw):
             out.extend(raw[i:i + size][::-1])
             i = i + size
         self._b[:] = out
 
     def buffer_info(self):
-        var a = _ny_buf_addr(self._b)
+        a = _ny_buf_addr(self._b)
         return (a, len(self))
 
     # ── conversions ─────────────────────────────────────────────────────
     def frombytes(self, data):
         if isinstance(data, str):
             raise TypeError("a bytes-like object is required, not 'str'")
-        var b = _ny_bytes_like(data)
+        b = _ny_bytes_like(data)
         if len(b) % _SIZES[self._tc] != 0:
             raise ValueError("bytes length not a multiple of item size")
         if len(b):
@@ -379,7 +379,7 @@ class array:
     def fromlist(self, lst):
         if not isinstance(lst, list):
             raise TypeError("arg must be list")
-        var conv = [_conv(self._tc, v) for v in lst]
+        conv = [_conv(self._tc, v) for v in lst]
         if conv:
             self._resizing()
         self._b.extend(_pack(self._tc, conv))
@@ -404,11 +404,11 @@ class array:
     def fromfile(self, f, n):
         if n < 0:
             raise ValueError("negative count")
-        var want = n * _SIZES[self._tc]
-        var data = f.read(want)
+        want = n * _SIZES[self._tc]
+        data = f.read(want)
         if not isinstance(data, bytes) and not isinstance(data, bytearray):
             raise TypeError("read() didn't return bytes")
-        var whole = len(data) - len(data) % _SIZES[self._tc]
+        whole = len(data) - len(data) % _SIZES[self._tc]
         self.frombytes(data[:whole])
         if len(data) < want:
             raise EOFError("read() didn't return enough bytes")
@@ -431,16 +431,16 @@ class array:
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            var n = len(self)
-            var r = i.indices(n)
-            var sz = _SIZES[self._tc]
+            n = len(self)
+            r = i.indices(n)
+            sz = _SIZES[self._tc]
             if r[2] == 1:
                 return self._from_bytes(self._b[r[0] * sz:max(r[0], r[1]) * sz])
             return self._new(self._items()[i])
         if not (isinstance(i, int) or hasattr(i, "__index__")):
             raise TypeError("array indices must be integers")
-        var n = len(self)
-        var k = int(i) if isinstance(i, int) else i.__index__()
+        n = len(self)
+        k = int(i) if isinstance(i, int) else i.__index__()
         if k < 0:
             k = k + n
         if k < 0 or k >= n:
@@ -453,28 +453,28 @@ class array:
                 raise TypeError("can only assign array (not \"" + type(v).__name__ + "\") to array slice")
             if v._tc != self._tc:
                 raise TypeError("bad argument type for built-in operation")
-            var n = len(self)
-            var r = i.indices(n)
-            var sz = _SIZES[self._tc]
-            var src = bytes(v._b)
+            n = len(self)
+            r = i.indices(n)
+            sz = _SIZES[self._tc]
+            src = bytes(v._b)
             if r[2] == 1:
-                var stop = max(r[0], r[1])
+                stop = max(r[0], r[1])
                 if len(src) != (stop - r[0]) * sz:
                     self._resizing()
                 self._b[r[0] * sz:stop * sz] = src
                 return
-            var count = len(range(r[0], r[1], r[2]))
-            var items = v._items()
+            count = len(range(r[0], r[1], r[2]))
+            items = v._items()
             if count != len(items):
                 raise ValueError("attempt to assign array of size " + str(len(items))
                                  + " to extended slice of size " + str(count))
-            var k = 0
+            k = 0
             for j in range(r[0], r[1], r[2]):
                 self._put(j, items[k])
                 k += 1
             return
-        var n = len(self)
-        var k = int(i) if isinstance(i, int) else i.__index__()
+        n = len(self)
+        k = int(i) if isinstance(i, int) else i.__index__()
         if k < 0:
             k = k + n
         if k < 0 or k >= n:
@@ -482,22 +482,22 @@ class array:
         self._put(k, _conv(self._tc, v))
 
     def __delitem__(self, i):
-        var n = len(self)
-        var sz = _SIZES[self._tc]
+        n = len(self)
+        sz = _SIZES[self._tc]
         if isinstance(i, slice):
-            var r = i.indices(n)
-            var gone = len(range(r[0], r[1], r[2]))
+            r = i.indices(n)
+            gone = len(range(r[0], r[1], r[2]))
             if gone == 0:
                 return
             self._resizing()
             if r[2] == 1:
                 del self._b[r[0] * sz:r[1] * sz]
                 return
-            var items = self._items()
+            items = self._items()
             del items[i]
             self._b[:] = _pack(self._tc, items)
             return
-        var k = int(i) if isinstance(i, int) else i.__index__()
+        k = int(i) if isinstance(i, int) else i.__index__()
         if k < 0:
             k = k + n
         if k < 0 or k >= n:
@@ -517,7 +517,7 @@ class array:
             raise TypeError("can only extend array with array (not \"" + type(other).__name__ + "\")")
         if other._tc != self._tc:
             raise TypeError("can only extend with array of same kind")
-        var data = bytes(other._b)
+        data = bytes(other._b)
         if data:
             self._resizing()
         self._b.extend(data)
@@ -532,7 +532,7 @@ class array:
         return self.__mul__(n)
 
     def __imul__(self, n):
-        var data = bytes(self._b) * n if n > 0 else b""
+        data = bytes(self._b) * n if n > 0 else b""
         if len(data) != len(self._b):
             self._resizing()
             self._b[:] = data
@@ -540,9 +540,9 @@ class array:
 
     # comparisons item by item (any two arrays, as CPython)
     def _cmp(self, other):
-        var a = self._items()
-        var b = other._items()
-        var i = 0
+        a = self._items()
+        b = other._items()
+        i = 0
         while i < len(a) and i < len(b):
             if a[i] != b[i]:
                 return -1 if a[i] < b[i] else 1
@@ -607,23 +607,23 @@ def _array_reconstructor(arraytype, typecode, mformat_code, items):
     if not isinstance(arraytype, type):
         raise TypeError("first argument must be a type object, not " + type(arraytype).__name__)
     _check_typecode(typecode)
-    var a = arraytype(typecode)
+    a = arraytype(typecode)
     if mformat_code == _MFORMAT.get(typecode):
         a.frombytes(items)
         return a
     # another machine's layout: decode by the format code
     import struct
-    var fmts = {0: "<B", 1: "<b", 2: "<H", 3: ">H", 4: "<h", 5: ">h", 6: "<I", 7: ">I", 8: "<i", 9: ">i",
+    fmts = {0: "<B", 1: "<b", 2: "<H", 3: ">H", 4: "<h", 5: ">h", 6: "<I", 7: ">I", 8: "<i", 9: ">i",
                 10: "<Q", 11: ">Q", 12: "<q", 13: ">q", 14: "<f", 15: ">f", 16: "<d", 17: ">d"}
     if mformat_code in (18, 19, 20, 21):
-        var enc = {18: "utf-16-le", 19: "utf-16-be", 20: "utf-32-le", 21: "utf-32-be"}[mformat_code]
+        enc = {18: "utf-16-le", 19: "utf-16-be", 20: "utf-32-le", 21: "utf-32-be"}[mformat_code]
         a.fromunicode(bytes(items).decode(enc))
         return a
     if mformat_code not in fmts:
         raise ValueError("third argument must be a valid machine format code.")
-    var f = fmts[mformat_code]
-    var size = struct.calcsize(f)
-    var n = len(items) // size
+    f = fmts[mformat_code]
+    size = struct.calcsize(f)
+    n = len(items) // size
     a.fromlist(list(struct.unpack(f[0] + str(n) + f[1], bytes(items))))
     return a
 

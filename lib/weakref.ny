@@ -88,8 +88,8 @@ def _report_ignored(exc, obj):
     # CPython's PyErr_WriteUnraisable: through sys.unraisablehook (the
     # default prints "Exception ignored in: <obj>" and the traceback)
     import sys
-    var hook = getattr(sys, "unraisablehook", None)
-    var args = _NyUnraisableHookArgs((type(exc), exc, getattr(exc, "__traceback__", None), None, obj))
+    hook = getattr(sys, "unraisablehook", None)
+    args = _NyUnraisableHookArgs((type(exc), exc, getattr(exc, "__traceback__", None), None, obj))
     try:
         if hook is None:
             sys.__unraisablehook__(args)
@@ -126,8 +126,8 @@ def _probe_callback(serial):
 
 
 def _entry_for(ob, make):
-    var k = id(ob)
-    var lst = _by_id.get(k)
+    k = id(ob)
+    lst = _by_id.get(k)
     if lst is not None:
         for e in lst:
             if e.target() is ob:
@@ -135,7 +135,7 @@ def _entry_for(ob, make):
     if not make:
         return None
     _serial[0] = _serial[0] + 1
-    var e = _Referents(_serial[0], ob)
+    e = _Referents(_serial[0], ob)
     if lst is None:
         lst = []
         _by_id[k] = lst
@@ -145,13 +145,13 @@ def _entry_for(ob, make):
 
 
 def _referent_died(serial):
-    var k = _by_serial.pop(serial, None)
+    k = _by_serial.pop(serial, None)
     if k is None:
         return
-    var lst = _by_id.get(k)
-    var entry = None
+    lst = _by_id.get(k)
+    entry = None
     if lst is not None:
-        var keep = []
+        keep = []
         for e in lst:
             if e.serial == serial:
                 entry = e
@@ -163,9 +163,9 @@ def _referent_died(serial):
             _by_id[k] = keep
     if entry is None:
         return
-    var i = len(entry.refs) - 1
+    i = len(entry.refs) - 1
     while i >= 0:
-        var r = entry.refs[i]()
+        r = entry.refs[i]()
         if r is not None:
             r._ny_dead()
         i -= 1
@@ -179,12 +179,12 @@ def _prune(e):
 
 
 def _live_refs(ob):
-    var e = _entry_for(ob, False)
-    var out = []
+    e = _entry_for(ob, False)
+    out = []
     if e is None:
         return out
     for w in e.refs:
-        var r = w()
+        r = w()
         if r is not None and r._ny_alive():
             out.append(r)
     return out
@@ -196,21 +196,21 @@ class ref:
 
     def __new__(cls, ob, callback=None, *args, **kwargs):
         if callback is None and cls is ref:
-            var e0 = _entry_for(ob, False)
+            e0 = _entry_for(ob, False)
             if e0 is not None and e0.basic is not None:
-                var b = e0.basic()
+                b = e0.basic()
                 if b is not None and b._ny_alive():
                     return b
         # a class with __slots__ and no __weakref__ slot (round 79)
         if _ny_slot_flags(type(ob)) & 2:
             raise TypeError("cannot create weak reference to '" + type(ob).__name__ + "' object")
-        var w = _wr(ob)          # TypeError for what cannot be referenced
-        var me = object.__new__(cls)
+        w = _wr(ob)          # TypeError for what cannot be referenced
+        me = object.__new__(cls)
         object.__setattr__(me, "_ny_w", w)
         object.__setattr__(me, "_ny_cb", callback)
         object.__setattr__(me, "_ny_hash", None)
         object.__setattr__(me, "_ny_dead_seen", False)
-        var e = _entry_for(ob, True)
+        e = _entry_for(ob, True)
         _prune(e)
         e.refs.append(_wr(me))
         if callback is None and cls is ref:
@@ -231,7 +231,7 @@ class ref:
         if self._ny_dead_seen:
             return
         object.__setattr__(self, "_ny_dead_seen", True)
-        var cb = self._ny_cb
+        cb = self._ny_cb
         object.__setattr__(self, "_ny_cb", None)
         if cb is not None:
             try:
@@ -248,18 +248,18 @@ class ref:
     def __hash__(self):
         if self._ny_hash is not None:
             return self._ny_hash
-        var o = self._ny_w()
+        o = self._ny_w()
         if o is None:
             raise TypeError("weak object has gone away")
-        var h = hash(o)
+        h = hash(o)
         object.__setattr__(self, "_ny_hash", h)
         return h
 
     def __eq__(self, other):
         if not isinstance(other, ref):
             return NotImplemented
-        var a = self._ny_w()
-        var b = other._ny_w()
+        a = self._ny_w()
+        b = other._ny_w()
         if a is None or b is None:
             return self is other
         return a == b
@@ -267,14 +267,14 @@ class ref:
     def __ne__(self, other):
         if not isinstance(other, ref):
             return NotImplemented
-        var a = self._ny_w()
-        var b = other._ny_w()
+        a = self._ny_w()
+        b = other._ny_w()
         if a is None or b is None:
             return self is not other
         return a != b
 
     def __repr__(self):
-        var o = self._ny_w()
+        o = self._ny_w()
         if o is None:
             return "<weakref at " + _hexid(self) + "; dead>"
         return "<weakref at " + _hexid(self) + "; to '" + _tname(o) + "' at " + _hexid(o) + ">"
@@ -291,7 +291,7 @@ class KeyedRef(ref):
     """ref with associated data, as WeakValueDictionary keeps them: .key"""
 
     def __new__(type_, ob, callback, key):
-        var me = ref.__new__(type_, ob, callback)
+        me = ref.__new__(type_, ob, callback)
         object.__setattr__(me, "key", key)
         return me
 
@@ -306,14 +306,14 @@ class WeakMethod(ref):
     """
 
     def __new__(cls, meth, callback=None):
-        var obj = None
-        var func = None
+        obj = None
+        func = None
         try:
             obj = meth.__self__
             func = meth.__func__
         except AttributeError:
             raise TypeError("argument should be a bound method, not " + repr(_tname(meth))) from None
-        var me = ref.__new__(cls, obj, callback)
+        me = ref.__new__(cls, obj, callback)
         object.__setattr__(me, "_func", func)
         object.__setattr__(me, "_name", getattr(func, "__name__", None))
         return me
@@ -322,10 +322,10 @@ class WeakMethod(ref):
         pass
 
     def __call__(self):
-        var obj = self._ny_w()
+        obj = self._ny_w()
         if obj is None:
             return None
-        var m = getattr(obj, self._name, None) if self._name is not None else None
+        m = getattr(obj, self._name, None) if self._name is not None else None
         if m is not None and getattr(m, "__func__", None) is self._func:
             return m
         if m is not None and self._name is not None:
@@ -362,7 +362,7 @@ class ProxyType:
         object.__setattr__(self, "_ny_cb", callback)
         object.__setattr__(self, "_ny_dead_seen", False)
         object.__setattr__(self, "_ny_w", _wr(ob))
-        var e = _entry_for(ob, True)
+        e = _entry_for(ob, True)
         _prune(e)
         e.refs.append(_wr(self))
 
@@ -373,7 +373,7 @@ class ProxyType:
         if self._ny_dead_seen:
             return
         object.__setattr__(self, "_ny_dead_seen", True)
-        var cb = self._ny_cb
+        cb = self._ny_cb
         object.__setattr__(self, "_ny_cb", None)
         if cb is not None:
             try:
@@ -382,7 +382,7 @@ class ProxyType:
                 _report_ignored(exc, cb)
 
     def _ny_get(self):
-        var o = self._ny_w()
+        o = self._ny_w()
         if o is None:
             raise ReferenceError(_DEAD)
         return o
@@ -397,7 +397,7 @@ class ProxyType:
         delattr(self._ny_get(), name)
 
     def __repr__(self):
-        var o = self._ny_w()
+        o = self._ny_w()
         if o is None:
             return "<weakproxy at " + _hexid(self) + "; dead>"
         return "<weakproxy at " + _hexid(self) + "; to '" + _tname(o) + "' at " + _hexid(o) + ">"
@@ -587,9 +587,9 @@ def getweakrefs(ob):
 # ── WeakValueDictionary ─────────────────────────────────────────────────────
 def _value_remover(selfref):
     def remove(wr):
-        var me = selfref()
+        me = selfref()
         if me is not None:
-            var cur = me.data.get(wr.key)
+            cur = me.data.get(wr.key)
             if cur is wr:
                 del me.data[wr.key]
     return remove
@@ -608,7 +608,7 @@ class WeakValueDictionary:
         self.update(other, **kw)
 
     def __getitem__(self, key):
-        var o = self.data[key]()
+        o = self.data[key]()
         if o is None:
             raise KeyError(key)
         return o
@@ -617,14 +617,14 @@ class WeakValueDictionary:
         del self.data[key]
 
     def __len__(self):
-        var n = 0
+        n = 0
         for wr in list(self.data.values()):
             if wr() is not None:
                 n += 1
         return n
 
     def __contains__(self, key):
-        var wr = self.data.get(key)
+        wr = self.data.get(key)
         if wr is None:
             return False
         return wr() is not None
@@ -640,9 +640,9 @@ class WeakValueDictionary:
         self.data.clear()
 
     def copy(self):
-        var dup = WeakValueDictionary()
+        dup = WeakValueDictionary()
         for pair in list(self.data.items()):
-            var o = pair[1]()
+            o = pair[1]()
             if o is not None:
                 dup[pair[0]] = o
         return dup
@@ -652,33 +652,33 @@ class WeakValueDictionary:
 
     def __deepcopy__(self, memo):
         from copy import deepcopy
-        var dup = self.__class__()
+        dup = self.__class__()
         for pair in list(self.data.items()):
-            var o = pair[1]()
+            o = pair[1]()
             if o is not None:
                 dup[deepcopy(pair[0], memo)] = o
         return dup
 
     def get(self, key, default=None):
-        var wr = self.data.get(key)
+        wr = self.data.get(key)
         if wr is None:
             return default
-        var o = wr()
+        o = wr()
         if o is None:
             # This should only happen
             return default
         return o
 
     def items(self):
-        var out = []
+        out = []
         for pair in list(self.data.items()):
-            var v = pair[1]()
+            v = pair[1]()
             if v is not None:
                 out.append((pair[0], v))
         return out
 
     def keys(self):
-        var out = []
+        out = []
         for pair in list(self.data.items()):
             if pair[1]() is not None:
                 out.append(pair[0])
@@ -700,9 +700,9 @@ class WeakValueDictionary:
         return iter(list(self.data.values()))
 
     def values(self):
-        var out = []
+        out = []
         for wr in list(self.data.values()):
-            var o = wr()
+            o = wr()
             if o is not None:
                 out.append(o)
         return out
@@ -711,14 +711,14 @@ class WeakValueDictionary:
         while True:
             if len(self.data) == 0:
                 raise KeyError("popitem(): dictionary is empty")
-            var key = list(self.data.keys())[-1]
-            var wr = self.data.pop(key)
-            var o = wr()
+            key = list(self.data.keys())[-1]
+            wr = self.data.pop(key)
+            o = wr()
             if o is not None:
                 return (key, o)
 
     def pop(self, key, *args):
-        var o = None
+        o = None
         try:
             o = self.data.pop(key)()
         except KeyError:
@@ -730,7 +730,7 @@ class WeakValueDictionary:
         return o
 
     def setdefault(self, key, default=None):
-        var o = None
+        o = None
         try:
             o = self.data[key]()
         except KeyError:
@@ -741,7 +741,7 @@ class WeakValueDictionary:
         return o
 
     def update(self, other=None, **kwargs):
-        var d = self.data
+        d = self.data
         if other is not None:
             if hasattr(other, "items"):
                 for pair in list(other.items()):
@@ -770,14 +770,14 @@ class WeakValueDictionary:
 
     def __or__(self, other):
         if isinstance(other, dict) or isinstance(other, WeakValueDictionary):
-            var c = self.copy()
+            c = self.copy()
             c.update(other)
             return c
         return NotImplemented
 
     def __ror__(self, other):
         if isinstance(other, dict) or isinstance(other, WeakValueDictionary):
-            var c = self.__class__()
+            c = self.__class__()
             c.update(other)
             c.update(self)
             return c
@@ -797,7 +797,7 @@ class WeakValueDictionary:
 # an index of them by the key's hash.
 def _key_remover(selfref):
     def remove(k):
-        var me = selfref()
+        me = selfref()
         if me is not None:
             me._drop_ref(k)
     return remove
@@ -823,22 +823,22 @@ class WeakKeyDictionary:
             self.update(dict)
 
     def _find(self, key):
-        var h = hash(key)
-        var bucket = self._index.get(h)
+        h = hash(key)
+        bucket = self._index.get(h)
         if bucket is None:
             return None
         for s in bucket:
-            var e = self._entries[s]
-            var k = e[0]()
+            e = self._entries[s]
+            k = e[0]()
             if k is not None and (k is key or k == key):
                 return s
         return None
 
     def _drop(self, s):
-        var e = self._entries.pop(s, None)
+        e = self._entries.pop(s, None)
         if e is None:
             return
-        var bucket = self._index.get(e[2])
+        bucket = self._index.get(e[2])
         if bucket is not None:
             if s in bucket:
                 bucket.remove(s)
@@ -852,12 +852,12 @@ class WeakKeyDictionary:
                 return
 
     def _live(self):
-        var out = []
+        out = []
         for s in list(self._entries.keys()):
-            var e = self._entries.get(s)
+            e = self._entries.get(s)
             if e is None:
                 continue
-            var k = e[0]()
+            k = e[0]()
             if k is not None:
                 out.append((k, e[1], e[0]))
         return out
@@ -868,13 +868,13 @@ class WeakKeyDictionary:
         self._index.clear()
 
     def __delitem__(self, key):
-        var s = self._find(key)
+        s = self._find(key)
         if s is None:
             raise KeyError(key)
         self._drop(s)
 
     def __getitem__(self, key):
-        var s = self._find(key)
+        s = self._find(key)
         if s is None:
             raise KeyError(key)
         return self._entries[s][1]
@@ -886,22 +886,22 @@ class WeakKeyDictionary:
         return "<WeakKeyDictionary at " + _hexid(self) + ">"
 
     def __setitem__(self, key, value):
-        var s = self._find(key)
+        s = self._find(key)
         if s is not None:
             self._entries[s][1] = value
             return
-        var r = ref(key, self._remove)
-        var h = hash(key)
+        r = ref(key, self._remove)
+        h = hash(key)
         self._next += 1
         self._entries[self._next] = [r, value, h]
-        var bucket = self._index.get(h)
+        bucket = self._index.get(h)
         if bucket is None:
             bucket = []
             self._index[h] = bucket
         bucket.append(self._next)
 
     def copy(self):
-        var dup = WeakKeyDictionary()
+        dup = WeakKeyDictionary()
         for t in self._live():
             dup[t[0]] = t[1]
         return dup
@@ -911,13 +911,13 @@ class WeakKeyDictionary:
 
     def __deepcopy__(self, memo):
         from copy import deepcopy
-        var dup = self.__class__()
+        dup = self.__class__()
         for t in self._live():
             dup[t[0]] = deepcopy(t[1], memo)
         return dup
 
     def get(self, key, default=None):
-        var s = None
+        s = None
         try:
             s = self._find(key)
         except TypeError:
@@ -960,25 +960,25 @@ class WeakKeyDictionary:
         while True:
             if len(self._entries) == 0:
                 raise KeyError("popitem(): dictionary is empty")
-            var s = list(self._entries.keys())[-1]
-            var e = self._entries[s]
+            s = list(self._entries.keys())[-1]
+            e = self._entries[s]
             self._drop(s)
-            var o = e[0]()
+            o = e[0]()
             if o is not None:
                 return (o, e[1])
 
     def pop(self, key, *args):
-        var s = self._find(key)
+        s = self._find(key)
         if s is None:
             if args:
                 return args[0]
             raise KeyError(key)
-        var v = self._entries[s][1]
+        v = self._entries[s][1]
         self._drop(s)
         return v
 
     def setdefault(self, key, default=None):
-        var s = self._find(key)
+        s = self._find(key)
         if s is not None:
             return self._entries[s][1]
         self[key] = default
@@ -1001,14 +1001,14 @@ class WeakKeyDictionary:
 
     def __or__(self, other):
         if isinstance(other, dict) or isinstance(other, WeakKeyDictionary):
-            var c = self.copy()
+            c = self.copy()
             c.update(other)
             return c
         return NotImplemented
 
     def __ror__(self, other):
         if isinstance(other, dict) or isinstance(other, WeakKeyDictionary):
-            var c = self.__class__()
+            c = self.__class__()
             c.update(other)
             c.update(self)
             return c
@@ -1016,7 +1016,7 @@ class WeakKeyDictionary:
 
     def __eq__(self, other):
         if isinstance(other, WeakKeyDictionary):
-            var a = self.items()
+            a = self.items()
             if len(a) != len(other):
                 return False
             for pair in a:
@@ -1061,7 +1061,7 @@ class WeakSet:
     def pop(self):
         while True:
             try:
-                var pair = self._d.popitem()
+                pair = self._d.popitem()
                 return pair[0]
             except KeyError:
                 raise KeyError("pop from empty WeakSet") from None
@@ -1081,7 +1081,7 @@ class WeakSet:
         return self
 
     def difference(self, other):
-        var newset = self.copy()
+        newset = self.copy()
         newset.difference_update(other)
         return newset
     def __sub__(self, other):
@@ -1109,7 +1109,7 @@ class WeakSet:
     def intersection_update(self, other):
         self.__iand__(other)
     def __iand__(self, other):
-        var keep = [item for item in other if item in self]
+        keep = [item for item in other if item in self]
         self.clear()
         for item in keep:
             self.add(item)
@@ -1151,13 +1151,13 @@ class WeakSet:
         return len(self) == len(other) and self.issubset(other)
 
     def __ne__(self, other):
-        var r = self.__eq__(other)
+        r = self.__eq__(other)
         if r is NotImplemented:
             return NotImplemented
         return not r
 
     def symmetric_difference(self, other):
-        var newset = self.copy()
+        newset = self.copy()
         newset.symmetric_difference_update(other)
         return newset
     def __xor__(self, other):
@@ -1179,7 +1179,7 @@ class WeakSet:
         return self
 
     def union(self, other):
-        var newset = self.copy()
+        newset = self.copy()
         newset.update(other)
         return newset
     def __or__(self, other):
@@ -1240,7 +1240,7 @@ class finalize:
             import atexit
             atexit.register(finalize._exitfunc)
             finalize._registered_with_atexit = True
-        var info = _FinalizeInfo()
+        info = _FinalizeInfo()
         info.weakref = ref(obj, self)
         info.func = func
         info.args = args
@@ -1254,7 +1254,7 @@ class finalize:
     def __call__(self, _=None):
         """If alive then mark as dead and return func(*args, **kwargs);
         otherwise return None"""
-        var info = finalize._registry.pop(self, None)
+        info = finalize._registry.pop(self, None)
         if info is not None and not finalize._shutdown:
             return info.func(*info.args, **(info.kwargs or {}))
         return None
@@ -1262,8 +1262,8 @@ class finalize:
     def detach(self):
         """If alive then mark as dead and return (obj, func, args, kwargs);
         otherwise return None"""
-        var info = finalize._registry.get(self)
-        var obj = info.weakref() if info is not None else None
+        info = finalize._registry.get(self)
+        obj = info.weakref() if info is not None else None
         if obj is not None and finalize._registry.pop(self, None) is not None:
             return (obj, info.func, info.args, info.kwargs or {})
         return None
@@ -1271,8 +1271,8 @@ class finalize:
     def peek(self):
         """If alive then return (obj, func, args, kwargs);
         otherwise return None"""
-        var info = finalize._registry.get(self)
-        var obj = info.weakref() if info is not None else None
+        info = finalize._registry.get(self)
+        obj = info.weakref() if info is not None else None
         if obj is not None:
             return (obj, info.func, info.args, info.kwargs or {})
         return None
@@ -1285,18 +1285,18 @@ class finalize:
     @property
     def atexit(self):
         """Whether finalizer should be called at exit"""
-        var info = finalize._registry.get(self)
+        info = finalize._registry.get(self)
         return info is not None and info.atexit
 
     @atexit.setter
     def atexit(self, value):
-        var info = finalize._registry.get(self)
+        info = finalize._registry.get(self)
         if info is not None:
             info.atexit = bool(value)
 
     def __repr__(self):
-        var info = finalize._registry.get(self)
-        var obj = info.weakref() if info is not None else None
+        info = finalize._registry.get(self)
+        obj = info.weakref() if info is not None else None
         if obj is None:
             return "<" + type(self).__name__ + " object at " + _hexid(self) + "; dead>"
         return ("<" + type(self).__name__ + " object at " + _hexid(self) + "; for " +
@@ -1305,9 +1305,9 @@ class finalize:
     @classmethod
     def _select_for_exit(cls):
         # Return live finalizers marked for exit, oldest first
-        var L = []
+        L = []
         for f in list(finalize._registry.keys()):
-            var i = finalize._registry[f]
+            i = finalize._registry[f]
             if i.atexit:
                 L.append((f, i))
         L.sort(key=lambda item: item[1].index)
@@ -1320,14 +1320,14 @@ class finalize:
         # joined.
         try:
             if finalize._registry:
-                var pending = None
+                pending = None
                 while True:
                     if pending is None or finalize._dirty:
                         pending = finalize._select_for_exit()
                         finalize._dirty = False
                     if not pending:
                         break
-                    var f = pending.pop()
+                    f = pending.pop()
                     try:
                         # gc is disabled, so (assuming no daemonic
                         # threads) the following is the only line in

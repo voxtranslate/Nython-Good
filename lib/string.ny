@@ -47,7 +47,7 @@ printable = digits + ascii_letters + punctuation + whitespace
 
 
 def capwords(s, sep=None):
-    var words = s.split() if sep is None else s.split(sep)
+    words = s.split() if sep is None else s.split(sep)
     return (sep or " ").join([w.capitalize() for w in words])
 
 
@@ -78,30 +78,30 @@ class _TemplateMatch:
 
 def _scan_template(tmpl, delim):
     # every placeholder of the default pattern, in order
-    var out = []
-    var n = len(tmpl)
-    var dl = len(delim)
-    var i = 0
+    out = []
+    n = len(tmpl)
+    dl = len(delim)
+    i = 0
     if dl == 0:
         return out
     while True:
-        var j = tmpl.find(delim, i)
+        j = tmpl.find(delim, i)
         if j < 0:
             break
-        var k = j + dl
+        k = j + dl
         if tmpl.startswith(delim, k):
             out.append(_TemplateMatch("escaped", None, j, k + dl, -1, tmpl[j:k + dl]))
             i = k + dl
             continue
         if k < n and _id_start(tmpl[k]):
-            var e = k + 1
+            e = k + 1
             while e < n and _id_char(tmpl[e]):
                 e = e + 1
             out.append(_TemplateMatch("named", tmpl[k:e], j, e, -1, tmpl[j:e]))
             i = e
             continue
         if k + 1 < n and tmpl[k] == "{" and _id_start(tmpl[k + 1]):
-            var e2 = k + 2
+            e2 = k + 2
             while e2 < n and _id_char(tmpl[e2]):
                 e2 = e2 + 1
             if e2 < n and tmpl[e2] == "}":
@@ -117,26 +117,26 @@ def _regex_matches(self):
     # a subclass with its own pattern: Python's regular expression, from
     # lib/re.ny (Template.__init_subclass__ builds the same pattern)
     import re
-    var cls = self.__class__
-    var pattern = getattr(cls, "pattern", None)
+    cls = self.__class__
+    pattern = getattr(cls, "pattern", None)
     if pattern is None or isinstance(pattern, str) and getattr(cls, "_ny_pattern_src", None) != pattern:
         if pattern is None:
-            var delim = re.escape(cls.delimiter)
-            var idp = cls.idpattern
-            var bid = cls.braceidpattern or cls.idpattern
+            delim = re.escape(cls.delimiter)
+            idp = cls.idpattern
+            bid = cls.braceidpattern or cls.idpattern
             pattern = ("\n            " + delim + "(?:\n              (?P<escaped>" + delim +
                        ")  |   # Escape sequence of two delimiters\n              (?P<named>" + idp +
                        ")       |   # delimiter and a Python identifier\n              {(?P<braced>" + bid +
                        ")} |   # delimiter and a braced identifier\n              (?P<invalid>)             # Other ill-formed delimiter exprs\n            )\n            ")
-        var flags = getattr(cls, "flags", re.IGNORECASE)
+        flags = getattr(cls, "flags", re.IGNORECASE)
         cls._ny_pattern = re.compile(pattern, flags | re.VERBOSE) if isinstance(pattern, str) else pattern
         cls._ny_pattern_src = getattr(cls, "pattern", None)
     else:
         cls._ny_pattern = pattern
-    var out = []
+    out = []
     for mo in cls._ny_pattern.finditer(self.template):
-        var kind = None
-        var name = None
+        kind = None
+        name = None
         if mo.group("named") is not None:
             kind = "named"
             name = mo.group("named")
@@ -149,7 +149,7 @@ def _regex_matches(self):
             kind = "invalid"
         else:
             raise ValueError("Unrecognized named group in pattern", cls._ny_pattern)
-        var inv = mo.start("invalid") if kind == "invalid" else -1
+        inv = mo.start("invalid") if kind == "invalid" else -1
         out.append(_TemplateMatch(kind, name, mo.start(), mo.end(), inv, mo.group()))
     return out
 
@@ -165,31 +165,31 @@ class Template:
         self.template = template
 
     def _matches(self):
-        var cls = self.__class__
+        cls = self.__class__
         if (cls.idpattern == _DEFAULT_IDPATTERN and cls.braceidpattern is None
                 and cls.flags == 2 and getattr(cls, "pattern", None) is None):
             return _scan_template(self.template, cls.delimiter)
         return _regex_matches(self)
 
     def _invalid(self, m):
-        var i = m.inv_start
-        var lines = self.template[:i].splitlines(True)
-        var colno = 1
-        var lineno = 1
+        i = m.inv_start
+        lines = self.template[:i].splitlines(True)
+        colno = 1
+        lineno = 1
         if lines:
             colno = i - len("".join(lines[:-1]))
             lineno = len(lines)
         raise ValueError("Invalid placeholder in string: line %d, col %d" % (lineno, colno))
 
     def _substitute(self, mapping, kws, safe):
-        var parts = []
-        var pos = 0
-        var tmpl = self.template
+        parts = []
+        pos = 0
+        tmpl = self.template
         for m in self._matches():
             parts.append(tmpl[pos:m.start])
             pos = m.end
             if m.kind == "named" or m.kind == "braced":
-                var name = m.name
+                name = m.name
                 if name in kws:
                     parts.append(str(kws[name]))
                 elif safe:
@@ -225,7 +225,7 @@ class Template:
         return True
 
     def get_identifiers(self):
-        var ids = []
+        ids = []
         for m in self._matches():
             if (m.kind == "named" or m.kind == "braced") and m.name not in ids:
                 ids.append(m.name)
@@ -247,9 +247,9 @@ def _get_integer(s):
 def _parse_field(s, i):
     # CPython's parse_field: from just after '{'; -> (field_name, format_spec,
     # conversion, next index)
-    var n = len(s)
-    var start = i
-    var c = ""
+    n = len(s)
+    start = i
+    c = ""
     while i < n:
         c = s[i]
         i = i + 1
@@ -263,8 +263,8 @@ def _parse_field(s, i):
         if c == "}" or c == ":" or c == "!":
             break
         c = ""
-    var field_name = s[start:i - 1] if c != "" else s[start:i]
-    var conversion = None
+    field_name = s[start:i - 1] if c != "" else s[start:i]
+    conversion = None
     if c == "!" or c == ":":
         if c == "!":
             if i >= n:
@@ -272,16 +272,16 @@ def _parse_field(s, i):
             conversion = s[i]
             i = i + 1
             if i < n:
-                var c2 = s[i]
+                c2 = s[i]
                 i = i + 1
                 if c2 == "}":
                     return (field_name, "", conversion, i)
                 if c2 != ":":
                     raise ValueError("expected ':' after conversion specifier")
-        var fstart = i
-        var count = 1
+        fstart = i
+        count = 1
         while i < n:
-            var c3 = s[i]
+            c3 = s[i]
             i = i + 1
             if c3 == "{":
                 count = count + 1
@@ -298,21 +298,21 @@ def _parse_field(s, i):
 def _formatter_parser(s):
     # (literal_text, field_name, format_spec, conversion) tuples, as
     # _string.formatter_parser makes them
-    var out = []
-    var n = len(s)
-    var i = 0
+    out = []
+    n = len(s)
+    i = 0
     while i < n:
-        var start = i
-        var c = ""
-        var markup = False
+        start = i
+        c = ""
+        markup = False
         while i < n:
             c = s[i]
             i = i + 1
             if c == "{" or c == "}":
                 markup = True
                 break
-        var at_end = i >= n
-        var ln = i - start
+        at_end = i >= n
+        ln = i - start
         if c == "}" and markup and (at_end or s[i] != "}"):
             raise ValueError("Single '}' encountered in format string")
         if at_end and c == "{" and markup:
@@ -325,11 +325,11 @@ def _formatter_parser(s):
                 ln = ln - 1
         elif markup:
             ln = ln - 1
-        var literal = s[start:start + ln]
+        literal = s[start:start + ln]
         if not markup:
             out.append((literal, None, None, None))
             continue
-        var f = _parse_field(s, i)
+        f = _parse_field(s, i)
         i = f[3]
         out.append((literal, f[0], f[1], f[2]))
     return out
@@ -337,20 +337,20 @@ def _formatter_parser(s):
 
 def _field_name_split(name):
     # -> (first, [(is_attr, key), ...]) as _string.formatter_field_name_split
-    var n = len(name)
-    var i = 0
+    n = len(name)
+    i = 0
     while i < n and name[i] != "." and name[i] != "[":
         i = i + 1
-    var first_s = name[:i]
-    var idx = _get_integer(first_s)
-    var first = idx if idx != -1 else first_s
-    var rest = []
+    first_s = name[:i]
+    idx = _get_integer(first_s)
+    first = idx if idx != -1 else first_s
+    rest = []
     while i < n:
-        var c = name[i]
+        c = name[i]
         i = i + 1
-        var key = ""
+        key = ""
         if c == ".":
-            var st = i
+            st = i
             while i < n and name[i] != "." and name[i] != "[":
                 i = i + 1
             key = name[st:i]
@@ -358,7 +358,7 @@ def _field_name_split(name):
                 raise ValueError("Empty attribute in format string")
             rest.append((True, key))
         elif c == "[":
-            var st2 = i
+            st2 = i
             while i < n and name[i] != "]":
                 i = i + 1
             if i >= n:
@@ -367,7 +367,7 @@ def _field_name_split(name):
             i = i + 1
             if key == "":
                 raise ValueError("Empty attribute in format string")
-            var k = _get_integer(key)
+            k = _get_integer(key)
             rest.append((False, k if k != -1 else key))
         else:
             raise ValueError("Only '.' or '[' may follow ']' in format field specifier")
@@ -379,20 +379,20 @@ class Formatter:
         return self.vformat(format_string, args, kwargs)
 
     def vformat(self, format_string, args, kwargs):
-        var used_args = set()
-        var r = self._vformat(format_string, args, kwargs, used_args, 2)
+        used_args = set()
+        r = self._vformat(format_string, args, kwargs, used_args, 2)
         self.check_unused_args(used_args, args, kwargs)
         return r[0]
 
     def _vformat(self, format_string, args, kwargs, used_args, recursion_depth, auto_arg_index=0):
         if recursion_depth < 0:
             raise ValueError("Max string recursion exceeded")
-        var result = []
+        result = []
         for item in self.parse(format_string):
-            var literal_text = item[0]
-            var field_name = item[1]
-            var format_spec = item[2]
-            var conversion = item[3]
+            literal_text = item[0]
+            field_name = item[1]
+            format_spec = item[2]
+            conversion = item[3]
             if literal_text:
                 result.append(literal_text)
             if field_name is not None:
@@ -405,10 +405,10 @@ class Formatter:
                     if not isinstance(auto_arg_index, bool) and auto_arg_index:
                         raise ValueError("cannot switch from manual field specification to automatic field numbering")
                     auto_arg_index = False
-                var got = self.get_field(field_name, args, kwargs)
+                got = self.get_field(field_name, args, kwargs)
                 used_args.add(got[1])
-                var obj = self.convert_field(got[0], conversion)
-                var sub = self._vformat(format_spec, args, kwargs, used_args, recursion_depth - 1, auto_arg_index)
+                obj = self.convert_field(got[0], conversion)
+                sub = self._vformat(format_spec, args, kwargs, used_args, recursion_depth - 1, auto_arg_index)
                 auto_arg_index = sub[1]
                 result.append(self.format_field(obj, sub[0]))
         return ("".join(result), auto_arg_index)
@@ -439,8 +439,8 @@ class Formatter:
         return iter(_formatter_parser(format_string))
 
     def get_field(self, field_name, args, kwargs):
-        var sp = _field_name_split(field_name)
-        var obj = self.get_value(sp[0], args, kwargs)
+        sp = _field_name_split(field_name)
+        obj = self.get_value(sp[0], args, kwargs)
         for part in sp[1]:
             if part[0]:
                 obj = getattr(obj, part[1])

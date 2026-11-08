@@ -29,7 +29,7 @@ class BaseServer:
         self._is_shut_down.clear()
         try:
             while not self._shutdown_request:
-                var r = select.select([self], [], [], poll_interval)
+                r = select.select([self], [], [], poll_interval)
                 if self._shutdown_request:
                     break
                 if len(r[0]) > 0:
@@ -48,19 +48,19 @@ class BaseServer:
         pass
 
     def handle_request(self):
-        var t = self.socket.gettimeout()
+        t = self.socket.gettimeout()
         if t == None:
             t = self.timeout
         elif self.timeout != None:
             t = min(t, self.timeout)
-        var r = select.select([self], [], [], t)
+        r = select.select([self], [], [], t)
         if len(r[0]) == 0:
             self.handle_timeout()
             return
         self._handle_request_noblock()
 
     def _handle_request_noblock(self):
-        var pair = None
+        pair = None
         try:
             pair = self.get_request()
         except OSError:
@@ -161,7 +161,7 @@ class UDPServer(TCPServer):
     max_packet_size = 8192
 
     def get_request(self):
-        var r = self.socket.recvfrom(self.max_packet_size)
+        r = self.socket.recvfrom(self.max_packet_size)
         return ((r[0], self.socket), r[1])
 
     def server_activate(self):
@@ -188,7 +188,7 @@ class ThreadingMixIn:
             self.shutdown_request(request)
 
     def process_request(self, request, client_address):
-        var t = threading.Thread(target=self.process_request_thread, args=(request, client_address), daemon=self.daemon_threads)
+        t = threading.Thread(target=self.process_request_thread, args=(request, client_address), daemon=self.daemon_threads)
         if not hasattr(self, "_threads"):
             self._threads = []
         # server_close() waits for the non-daemon ones (as Python's: a daemon
@@ -272,16 +272,16 @@ class _BytesReader:
     def read(self, n=-1):
         if n < 0:
             n = len(self.data) - self.pos
-        var out = self.data[self.pos:self.pos + n]
+        out = self.data[self.pos:self.pos + n]
         self.pos = self.pos + len(out)
         return out
 
     def readline(self):
-        var i = self.data.find(b"\n", self.pos)
-        var end = len(self.data)
+        i = self.data.find(b"\n", self.pos)
+        end = len(self.data)
         if i >= 0:
             end = i + 1
-        var out = self.data[self.pos:end]
+        out = self.data[self.pos:end]
         self.pos = end
         return out
 

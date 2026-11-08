@@ -65,7 +65,7 @@ class IncompleteRead(HTTPException):
     def __init__(self, partial, expected=None):
         self.partial = partial
         self.expected = expected
-        var tail = ""
+        tail = ""
         if expected != None:
             tail = ", " + str(expected) + " more expected"
         super().__init__("IncompleteRead(" + str(len(partial)) + " bytes read" + tail + ")")
@@ -109,15 +109,15 @@ class HTTPMessage:
         self._fields.append((name, value))
 
     def get(self, name, failobj=None):
-        var n = name.lower()
+        n = name.lower()
         for f in self._fields:
             if f[0].lower() == n:
                 return f[1]
         return failobj
 
     def get_all(self, name, failobj=None):
-        var n = name.lower()
-        var out = []
+        n = name.lower()
+        out = []
         for f in self._fields:
             if f[0].lower() == n:
                 out.append(f[1])
@@ -132,7 +132,7 @@ class HTTPMessage:
         self._fields.append((name, value))
 
     def __delitem__(self, name):
-        var n = name.lower()
+        n = name.lower()
         self._fields = [f for f in self._fields if f[0].lower() != n]
 
     def __contains__(self, name):
@@ -154,19 +154,19 @@ class HTTPMessage:
         return list(self._fields)
 
     def get_content_type(self):
-        var ct = self.get("Content-Type", "text/plain")
+        ct = self.get("Content-Type", "text/plain")
         return ct.split(";")[0].strip().lower()
 
     def get_content_charset(self, failobj=None):
-        var ct = self.get("Content-Type", "")
+        ct = self.get("Content-Type", "")
         for part in ct.split(";")[1:]:
-            var kv = part.strip().split("=")
+            kv = part.strip().split("=")
             if len(kv) == 2 and kv[0].strip().lower() == "charset":
                 return kv[1].strip().strip("\"").lower()
         return failobj
 
     def as_string(self):
-        var out = []
+        out = []
         for f in self._fields:
             out.append(f[0] + ": " + f[1] + "\n")
         return "".join(out) + "\n"
@@ -177,12 +177,12 @@ class HTTPMessage:
 def parse_headers(fp):
     # Header lines up to the blank line: an HTTPMessage. fp: a reader with
     # readline() (a socket file, _Reader).
-    var msg = HTTPMessage()
-    var name = None
-    var value = ""
-    var count = 0
+    msg = HTTPMessage()
+    name = None
+    value = ""
+    count = 0
     while True:
-        var line = fp.readline(_MAXLINE + 1)
+        line = fp.readline(_MAXLINE + 1)
         if len(line) > _MAXLINE:
             raise LineTooLong("header line")
         if isinstance(line, "bytes") or isinstance(line, "bytearray"):
@@ -197,7 +197,7 @@ def parse_headers(fp):
             continue
         if name != None:
             msg.add(name, value)
-        var c = line.find(":")
+        c = line.find(":")
         if c <= 0:
             name = None
             continue
@@ -233,20 +233,20 @@ class HTTPResponse:
         self._on_done = None        # the connection's: keep it or drop it
 
     def _read_status(self):
-        var line = self.fp.readline(_MAXLINE + 1).decode("iso-8859-1")
+        line = self.fp.readline(_MAXLINE + 1).decode("iso-8859-1")
         if len(line) > _MAXLINE:
             raise LineTooLong("status line")
         if self.debuglevel > 0:
             print("reply:", repr(line))
         if line == "":
             raise RemoteDisconnected("Remote end closed connection without response")
-        var parts = line.strip().split(" ", 2)
+        parts = line.strip().split(" ", 2)
         if len(parts) < 2 or not parts[0].startswith("HTTP/"):
             raise BadStatusLine(line)
-        var reason = ""
+        reason = ""
         if len(parts) > 2:
             reason = parts[2]
-        var status = 0
+        status = 0
         try:
             status = int(parts[1])
         except ValueError:
@@ -258,7 +258,7 @@ class HTTPResponse:
     def begin(self):
         if self.headers != None:
             return
-        var st = None
+        st = None
         while True:
             st = self._read_status()
             if st[1] != 100 and not (st[1] >= 102 and st[1] < 200):
@@ -275,13 +275,13 @@ class HTTPResponse:
             raise UnknownProtocol(st[0])
         self.headers = parse_headers(self.fp)
         self.msg = self.headers
-        var te = self.headers.get("transfer-encoding")
+        te = self.headers.get("transfer-encoding")
         if te != None and te.lower().find("chunked") >= 0:
             self.chunked = True
             self.chunk_left = None
         self.will_close = self._check_close()
         self.length = None
-        var cl = self.headers.get("content-length")
+        cl = self.headers.get("content-length")
         if cl != None and not self.chunked:
             try:
                 self.length = int(cl)
@@ -297,7 +297,7 @@ class HTTPResponse:
             self._finish()
 
     def _check_close(self):
-        var conn = self.headers.get("connection")
+        conn = self.headers.get("connection")
         if self.version == 11:
             return conn != None and conn.lower().find("close") >= 0
         if self.headers.get("keep-alive") != None:
@@ -314,8 +314,8 @@ class HTTPResponse:
             self._on_done(self)
 
     def _read_chunk_size(self):
-        var line = self.fp.readline(_MAXLINE + 1).decode("iso-8859-1")
-        var semi = line.find(";")
+        line = self.fp.readline(_MAXLINE + 1).decode("iso-8859-1")
+        semi = line.find(";")
         if semi >= 0:
             line = line[0:semi]
         try:
@@ -324,23 +324,23 @@ class HTTPResponse:
             raise IncompleteRead(b"")
 
     def _read_chunked(self, amt=None):
-        var parts = []
-        var got = 0
+        parts = []
+        got = 0
         while amt == None or got < amt:
             if self.chunk_left == None or self.chunk_left == 0:
                 if self.chunk_left == 0:
                     self.fp.readline()          # CRLF after the chunk
-                var n = self._read_chunk_size()
+                n = self._read_chunk_size()
                 if n == 0:
                     parse_headers(self.fp)      # trailers
                     self.chunk_left = None
                     self._finish()
                     break
                 self.chunk_left = n
-            var want = self.chunk_left
+            want = self.chunk_left
             if amt != None:
                 want = min(want, amt - got)
-            var d = self.fp.read(want)
+            d = self.fp.read(want)
             if len(d) < want:
                 raise IncompleteRead(b"".join(parts) + d)
             parts.append(d)
@@ -358,10 +358,10 @@ class HTTPResponse:
                 return b""
             return self._read_chunked(amt)
         if self.length != None:
-            var n = self.length
+            n = self.length
             if amt != None and amt < n:
                 n = amt
-            var d = self.fp.read(n)
+            d = self.fp.read(n)
             self.length = self.length - len(d)
             if len(d) < n:
                 self._done = True
@@ -370,7 +370,7 @@ class HTTPResponse:
                 self._finish()
             return d
         # to the close
-        var d2 = None
+        d2 = None
         if amt == None:
             d2 = self.fp.read_all()
             self._finish()
@@ -390,12 +390,12 @@ class HTTPResponse:
             if n == 0:
                 self._finish()
                 return b""
-            var d = self.fp.read_some(n)
+            d = self.fp.read_some(n)
             self.length = self.length - len(d)
             if self.length == 0:
                 self._finish()
             return d
-        var d2 = self.fp.read_some(n)
+        d2 = self.fp.read_some(n)
         if len(d2) == 0:
             self._finish()
         return d2
@@ -406,23 +406,23 @@ class HTTPResponse:
         if self._closed or self.headers == None or self._done:
             return b""
         if self.chunked:
-            var parts = []
-            var got = 0
+            parts = []
+            got = 0
             while True:
                 if self.chunk_left == None or self.chunk_left == 0:
                     if self.chunk_left == 0:
                         self.fp.readline()          # CRLF after the chunk
-                    var n = self._read_chunk_size()
+                    n = self._read_chunk_size()
                     if n == 0:
                         parse_headers(self.fp)
                         self.chunk_left = None
                         self._finish()
                         break
                     self.chunk_left = n
-                var want = self.chunk_left
+                want = self.chunk_left
                 if limit >= 0:
                     want = min(want, limit - got)
-                var piece = self.fp.readline(want)
+                piece = self.fp.readline(want)
                 if len(piece) == 0:
                     raise IncompleteRead(b"".join(parts))
                 parts.append(piece)
@@ -435,22 +435,22 @@ class HTTPResponse:
             if self.length == 0:
                 self._finish()
                 return b""
-            var want2 = self.length
+            want2 = self.length
             if limit >= 0:
                 want2 = min(limit, self.length)
-            var line = self.fp.readline(want2)
+            line = self.fp.readline(want2)
             self.length = self.length - len(line)
             if self.length == 0 or len(line) == 0:
                 self._finish()
             return line
-        var line2 = self.fp.readline(limit)
+        line2 = self.fp.readline(limit)
         if len(line2) == 0:
             self._finish()
         return line2
 
     def readlines(self):
-        var out = []
-        var line = self.readline()
+        out = []
+        line = self.readline()
         while len(line) > 0:
             out.append(line)
             line = self.readline()
@@ -462,7 +462,7 @@ class HTTPResponse:
     def getheader(self, name, default=None):
         if self.headers == None:
             raise ResponseNotReady()
-        var vals = self.headers.get_all(name)
+        vals = self.headers.get_all(name)
         if vals == None:
             return default
         return ", ".join(vals)
@@ -529,16 +529,16 @@ class HTTPConnection:
         self._tunnel_port = None
         self._tunnel_headers = {}
         self._pending = None        # a response request() already began
-        var hp = self._get_hostport(host, port)
+        hp = self._get_hostport(host, port)
         self.host = hp[0]
         self.port = hp[1]
 
     def _get_hostport(self, host, port):
         if port == None:
-            var i = host.rfind(":")
-            var j = host.rfind("]")
+            i = host.rfind(":")
+            j = host.rfind("]")
             if i > j:
-                var p = host[i + 1:]
+                p = host[i + 1:]
                 if p == "":
                     port = self.default_port
                 else:
@@ -559,14 +559,14 @@ class HTTPConnection:
     def set_tunnel(self, host, port=None, headers=None):
         if self.sock != None:
             raise RuntimeError("Can't set up tunnel for established connection")
-        var hp = self._get_hostport(host, port)
+        hp = self._get_hostport(host, port)
         self._tunnel_host = hp[0]
         self._tunnel_port = hp[1]
         if headers != None:
             self._tunnel_headers = headers
 
     def _host_header(self, host, port):
-        var h = host
+        h = host
         if h.find(":") >= 0:
             h = "[" + h + "]"
         if port == self.default_port:
@@ -574,14 +574,14 @@ class HTTPConnection:
         return h + ":" + str(port)
 
     def _tunnel(self):
-        var target = self._host_header(self._tunnel_host, self._tunnel_port)
+        target = self._host_header(self._tunnel_host, self._tunnel_port)
         if target.find(":") < 0 or target.endswith("]"):
             target = target + ":" + str(self._tunnel_port)
-        var lines = ["CONNECT " + target + " HTTP/1.1", "Host: " + target]
+        lines = ["CONNECT " + target + " HTTP/1.1", "Host: " + target]
         for k in self._tunnel_headers:
             lines.append(k + ": " + str(self._tunnel_headers[k]))
         self.sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("iso-8859-1"))
-        var r = HTTPResponse(self.sock, _Reader(self.sock), "CONNECT")
+        r = HTTPResponse(self.sock, _Reader(self.sock), "CONNECT")
         r.begin()
         if r.status != 200:
             self.close()
@@ -589,8 +589,8 @@ class HTTPConnection:
 
     def connect(self):
         _ny_sys_audit("http.client.connect", self, self.host, self.port)   # round 86: CPython's events
-        var h = self.host
-        var p = self.port
+        h = self.host
+        p = self.port
         self.sock = socket.create_connection((h, p), self.timeout, self.source_address)
         try:
             self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -605,8 +605,8 @@ class HTTPConnection:
 
     def _start_h2(self, scheme):
         import h2.sync
-        var host = self._tunnel_host if self._tunnel_host != None else self.host
-        var port = self._tunnel_port if self._tunnel_host != None else self.port
+        host = self._tunnel_host if self._tunnel_host != None else self.host
+        port = self._tunnel_port if self._tunnel_host != None else self.port
         self._h2 = h2.sync.SyncConnection(self.sock, self._host_header(host, port), scheme)
         self._reader = None
         self.http_version = "HTTP/2"
@@ -645,7 +645,7 @@ class HTTPConnection:
         if isinstance(data, "str"):
             data = data.encode("utf-8")
         if hasattr(data, "read"):
-            var chunk = data.read(self.blocksize)
+            chunk = data.read(self.blocksize)
             while len(chunk) > 0:
                 if isinstance(chunk, "str"):
                     chunk = chunk.encode("utf-8")
@@ -691,7 +691,7 @@ class HTTPConnection:
     def putheader(self, header, *values):
         if self._state != "started":
             raise CannotSendHeader()
-        var vs = []
+        vs = []
         for v in values:
             if isinstance(v, "bytes"):
                 v = v.decode("iso-8859-1")
@@ -699,7 +699,7 @@ class HTTPConnection:
         if self._h2_req != None:
             self._h2_req[2].append((str(header), ", ".join(vs)))
             return
-        var line = str(header) + ": " + "\r\n\t".join(vs)
+        line = str(header) + ": " + "\r\n\t".join(vs)
         if line.find("\n") >= 0 and line.find("\r\n\t") < 0:
             raise ValueError("Invalid header value " + repr(line))
         self._buffer.append(line)
@@ -713,7 +713,7 @@ class HTTPConnection:
             if message_body != None:
                 self.send(message_body)
             return
-        var head = ("\r\n".join(self._buffer) + "\r\n\r\n").encode("iso-8859-1")
+        head = ("\r\n".join(self._buffer) + "\r\n\r\n").encode("iso-8859-1")
         self._buffer = []
         if message_body == None:
             self.send(head)
@@ -722,10 +722,10 @@ class HTTPConnection:
             message_body = message_body.encode("utf-8")
         if encode_chunked:
             self.send(head)
-            var items = message_body
+            items = message_body
             if hasattr(message_body, "read"):
                 items = []
-                var c = message_body.read(self.blocksize)
+                c = message_body.read(self.blocksize)
                 while len(c) > 0:
                     items.append(c)
                     c = message_body.read(self.blocksize)
@@ -755,10 +755,10 @@ class HTTPConnection:
     def request(self, method, url, body=None, headers=None, encode_chunked=False):
         if headers == None:
             headers = {}
-        var tries = 0
+        tries = 0
         while True:
             tries = tries + 1
-            var reused = self.sock != None
+            reused = self.sock != None
             try:
                 self._send_request(method, url, body, headers, encode_chunked)
                 if self._h2 != None:
@@ -767,7 +767,7 @@ class HTTPConnection:
                     # The server may have closed an idle kept-alive connection:
                     # find out now (its status line), and retry once on a
                     # fresh connection. getresponse() returns this response.
-                    var r = HTTPResponse(self.sock, self._reader, self._method, None, self.debuglevel)
+                    r = HTTPResponse(self.sock, self._reader, self._method, None, self.debuglevel)
                     r._on_done = self._response_done
                     r.begin()
                     self._pending = r
@@ -780,12 +780,12 @@ class HTTPConnection:
     def _send_request(self, method, url, body, headers, encode_chunked):
         if self.sock == None:
             self.connect()
-        var names = {}
+        names = {}
         for k in headers:
             names[k.lower()] = True
         self.putrequest(method, url, "host" in names, "accept-encoding" in names)
         if body != None and not ("content-length" in names) and not ("transfer-encoding" in names):
-            var n = self._body_length(body)
+            n = self._body_length(body)
             if n != None:
                 self.putheader("Content-Length", str(n))
             else:
@@ -809,7 +809,7 @@ class HTTPConnection:
         if self._h2_req != None:
             return self._h2_response()
         if self._pending != None:
-            var p = self._pending
+            p = self._pending
             self._pending = None
             self._response = p
             if not p._done:
@@ -817,7 +817,7 @@ class HTTPConnection:
             return p
         if self._state != "sent" or self.sock == None:
             raise ResponseNotReady(self._state)
-        var r = HTTPResponse(self.sock, self._reader, self._method, None, self.debuglevel)
+        r = HTTPResponse(self.sock, self._reader, self._method, None, self.debuglevel)
         r._on_done = self._response_done
         self._response = r
         try:
@@ -830,16 +830,16 @@ class HTTPConnection:
         return r
 
     def _h2_response(self):
-        var req = self._h2_req
+        req = self._h2_req
         self._h2_req = None
         if self._state != "sent":
             raise ResponseNotReady(self._state)
-        var body = None
+        body = None
         if len(req[3]) > 0:
             body = req[3]
-        var r = None
+        r = None
         try:
-            var sid = self._h2.request(req[0], req[1], req[2], body)
+            sid = self._h2.request(req[0], req[1], req[2], body)
             r = HTTP2Response(self, sid, req[0])
         except BaseException:
             self.close()
@@ -874,7 +874,7 @@ class HTTP2Response:
         self._on_done = None
         self._done = False
         self.trailers = None
-        var sh = self._h2.response_headers(sid)
+        sh = self._h2.response_headers(sid)
         self.status = sh[0]
         self.code = self.status
         self.reason = responses.get(self.status, "")
@@ -883,7 +883,7 @@ class HTTP2Response:
             self.headers.add(kv[0], kv[1])
         self.msg = self.headers
         self.length = None
-        var cl = self.headers.get("content-length")
+        cl = self.headers.get("content-length")
         if cl != None and cl.isdigit():
             self.length = int(cl)
         if method == "HEAD" or self.status == 204 or self.status == 304:
@@ -895,7 +895,7 @@ class HTTP2Response:
         if self._done:
             return
         self._done = True
-        var t = self._h2.trailers(self.stream_id)
+        t = self._h2.trailers(self.stream_id)
         if t != None:
             self.trailers = HTTPMessage()
             for kv in t:
@@ -908,7 +908,7 @@ class HTTP2Response:
     def read(self, amt=None):
         if self._done:
             return b""
-        var data = self._h2.read(self.stream_id, amt)
+        data = self._h2.read(self.stream_id, amt)
         if self.length != None:
             self.length = max(0, self.length - len(data))
         if self._h2.ended(self.stream_id):
@@ -921,14 +921,14 @@ class HTTP2Response:
         return self.read(n)
 
     def readinto(self, b):
-        var data = self.read(len(b))
+        data = self.read(len(b))
         b[0:len(data)] = data
         return len(data)
 
     def readline(self, limit=-1):
-        var out = b""
+        out = b""
         while not self._done:
-            var c = self.read(1)
+            c = self.read(1)
             if c == b"":
                 break
             out = out + c
@@ -937,9 +937,9 @@ class HTTP2Response:
         return out
 
     def readlines(self):
-        var out = []
+        out = []
         while True:
-            var l = self.readline()
+            l = self.readline()
             if l == b"":
                 return out
             out.append(l)
@@ -948,7 +948,7 @@ class HTTP2Response:
         return iter(self.readlines())
 
     def getheader(self, name, default=None):
-        var v = self.headers.get_all(name)
+        v = self.headers.get_all(name)
         if v == None or len(v) == 0:
             return default
         return ", ".join(v)
@@ -1000,7 +1000,7 @@ class HTTPSConnection(HTTPConnection):
 
     def connect(self):
         HTTPConnection.connect(self)
-        var server_hostname = self.host
+        server_hostname = self.host
         if self._tunnel_host != None:
             server_hostname = self._tunnel_host
         if self.http2:

@@ -55,7 +55,7 @@ _UNSIGNED = "BHILQNP"
 
 
 def _tn(x):
-    var n = type(x).__name__
+    n = type(x).__name__
     if n == "string":
         return "str"
     if n == "map":
@@ -76,24 +76,24 @@ class _StructLayout:
         self.format = fmt
         if "\x00" in fmt:
             raise ValueError("embedded null character")
-        var i = 0
-        var n = len(fmt)
-        var mode = "@"
+        i = 0
+        n = len(fmt)
+        mode = "@"
         if n > 0 and fmt[0] in "@=<>!":
             mode = fmt[0]
             i = 1
         self.native = mode == "@"
         self.little = _NATIVE_LITTLE if mode in "@=" else mode == "<"
-        var sizes = _NATIVE_SIZE if self.native else _STD_SIZE
-        var items = []
-        var size = 0
-        var nvalues = 0
+        sizes = _NATIVE_SIZE if self.native else _STD_SIZE
+        items = []
+        size = 0
+        nvalues = 0
         while i < n:
-            var c = fmt[i]
+            c = fmt[i]
             i = i + 1
             if c.isspace():
                 continue
-            var num = 1
+            num = 1
             if c >= "0" and c <= "9":
                 num = ord(c) - 48
                 while i < n and fmt[i] >= "0" and fmt[i] <= "9":
@@ -105,7 +105,7 @@ class _StructLayout:
                 i = i + 1
             if c not in sizes:
                 raise error("bad char in struct format")
-            var isz = sizes[c]
+            isz = sizes[c]
             if self.native and size > 0 and isz > 1 and c not in "spx":
                 size = size + (isz - 1) - (size - 1) % isz
             if c == "s" or c == "p":
@@ -129,14 +129,14 @@ _cache = {}
 
 
 def _layout(fmt):
-    var key = fmt
+    key = fmt
     if isinstance(fmt, (bytes, bytearray)):
         key = "b:" + bytes(fmt).decode("latin-1")
     elif isinstance(fmt, str):
         key = "s:" + fmt
     else:
         return _StructLayout(fmt)
-    var l = _cache.get(key)
+    l = _cache.get(key)
     if l is None:
         if len(_cache) > 200:
             _cache.clear()
@@ -165,12 +165,12 @@ def _pack_int(c, v, size, little):
             v = v + (1 << (8 * size))
         return v.to_bytes(size, "little" if little else "big")
     if c in _SIGNED:
-        var lo = -(1 << (8 * size - 1))
-        var hi = (1 << (8 * size - 1)) - 1
+        lo = -(1 << (8 * size - 1))
+        hi = (1 << (8 * size - 1)) - 1
         if v < lo or v > hi:
             raise error("'" + c + "' format requires " + str(lo) + " <= number <= " + str(hi))
         return v.to_bytes(size, "little" if little else "big", signed=True)
-    var top = (1 << (8 * size)) - 1
+    top = (1 << (8 * size)) - 1
     if v < 0 or v > top:
         raise error("'" + c + "' format requires 0 <= number <= " + str(top))
     return v.to_bytes(size, "little" if little else "big")
@@ -185,9 +185,9 @@ def _round_shift(n, shift):
     # round(n / 2**shift), ties to even, for n >= 0 (a left shift if shift < 0)
     if shift <= 0:
         return n << (-shift)
-    var q = n >> shift
-    var rem = n - (q << shift)
-    var half = 1 << (shift - 1)
+    q = n >> shift
+    rem = n - (q << shift)
+    half = 1 << (shift - 1)
     if rem > half or (rem == half and (q & 1) == 1):
         q = q + 1
     return q
@@ -195,13 +195,13 @@ def _round_shift(n, shift):
 
 def _float_bits(x, code):
     # the IEEE 754 encoding of float x in format e, f or d, as an int
-    var shape = _FLOAT_SHAPE[code]
-    var ebits = shape[0]
-    var mbits = shape[1]
-    var bias = (1 << (ebits - 1)) - 1
-    var signbit = 1 << (ebits + mbits)
-    var expall = (1 << ebits) - 1
-    var sign = signbit if math.copysign(1.0, x) < 0 else 0
+    shape = _FLOAT_SHAPE[code]
+    ebits = shape[0]
+    mbits = shape[1]
+    bias = (1 << (ebits - 1)) - 1
+    signbit = 1 << (ebits + mbits)
+    expall = (1 << ebits) - 1
+    sign = signbit if math.copysign(1.0, x) < 0 else 0
     if x != x:
         return sign | (expall << mbits) | (1 << (mbits - 1))
     if x == float("inf") or x == float("-inf"):
@@ -209,17 +209,17 @@ def _float_bits(x, code):
     x = abs(x)
     if x == 0.0:
         return sign
-    var r = x.as_integer_ratio()          # x = r[0] / r[1], r[1] a power of two
-    var num = r[0]
-    var k = r[1].bit_length() - 1
-    var e = num.bit_length() - 1 - k      # 2**e <= x < 2**(e + 1)
-    var emin = 1 - bias
+    r = x.as_integer_ratio()          # x = r[0] / r[1], r[1] a power of two
+    num = r[0]
+    k = r[1].bit_length() - 1
+    e = num.bit_length() - 1 - k      # 2**e <= x < 2**(e + 1)
+    emin = 1 - bias
     if e < emin:
         # subnormal: a multiple of 2**(emin - mbits); rounding may carry it
         # into the smallest normal number, which the encoding absorbs
-        var q = _round_shift(num, k + emin - mbits)
+        q = _round_shift(num, k + emin - mbits)
         return sign | q
-    var m = _round_shift(num, k + e - mbits)
+    m = _round_shift(num, k + e - mbits)
     if m == (1 << (mbits + 1)):
         m = m >> 1
         e = e + 1
@@ -229,14 +229,14 @@ def _float_bits(x, code):
 
 
 def _bits_float(bits, code):
-    var shape = _FLOAT_SHAPE[code]
-    var ebits = shape[0]
-    var mbits = shape[1]
-    var bias = (1 << (ebits - 1)) - 1
-    var neg = (bits >> (ebits + mbits)) & 1
-    var ef = (bits >> mbits) & ((1 << ebits) - 1)
-    var mant = bits & ((1 << mbits) - 1)
-    var v = 0.0
+    shape = _FLOAT_SHAPE[code]
+    ebits = shape[0]
+    mbits = shape[1]
+    bias = (1 << (ebits - 1)) - 1
+    neg = (bits >> (ebits + mbits)) & 1
+    ef = (bits >> mbits) & ((1 << ebits) - 1)
+    mant = bits & ((1 << mbits) - 1)
+    v = 0.0
     if ef == (1 << ebits) - 1:
         v = float("nan") if mant != 0 else float("inf")
     elif ef == 0:
@@ -264,24 +264,24 @@ def _as_float(v):
 def _pack_parts(layout, values):
     if len(values) != layout.nvalues:
         raise error("pack expected " + str(layout.nvalues) + " items for packing (got " + str(len(values)) + ")")
-    var out = bytearray(layout.size)
-    var little = layout.little
-    var sizes = layout.sizes
-    var vi = 0
+    out = bytearray(layout.size)
+    little = layout.little
+    sizes = layout.sizes
+    vi = 0
     for it in layout.items:
-        var c = it[0]
-        var off = it[2]
-        var v = values[vi]
+        c = it[0]
+        off = it[2]
+        v = values[vi]
         vi = vi + 1
-        var chunk = b""
+        chunk = b""
         if c == "s" or c == "p":
             if not isinstance(v, (bytes, bytearray)):
                 raise error("argument for '" + c + "' must be a bytes object")
-            var cnt = it[1]
+            cnt = it[1]
             if c == "s":
                 chunk = bytes(v[:cnt])
             elif cnt > 0:
-                var body = bytes(v[:cnt - 1])
+                body = bytes(v[:cnt - 1])
                 chunk = bytes([min(len(body), 255)]) + body
         elif c == "c":
             if not isinstance(v, (bytes, bytearray)) or len(v) != 1:
@@ -290,7 +290,7 @@ def _pack_parts(layout, values):
         elif c == "?":
             chunk = b"\x01" if v else b"\x00"
         elif c == "e" or c == "f" or c == "d":
-            var fb = _float_bits(_as_float(v), c)
+            fb = _float_bits(_as_float(v), c)
             chunk = fb.to_bytes(sizes[c], "little" if little else "big")
         else:
             chunk = _pack_int(c, v, sizes[c], little)
@@ -300,21 +300,21 @@ def _pack_parts(layout, values):
 
 
 def _unpack_at(layout, buf, base):
-    var res = []
-    var little = layout.little
-    var sizes = layout.sizes
-    var order = "little" if little else "big"
+    res = []
+    little = layout.little
+    sizes = layout.sizes
+    order = "little" if little else "big"
     for it in layout.items:
-        var c = it[0]
-        var off = base + it[2]
+        c = it[0]
+        off = base + it[2]
         if c == "s":
             res.append(bytes(buf[off:off + it[1]]))
         elif c == "p":
-            var cnt = it[1]
+            cnt = it[1]
             if cnt == 0:
                 res.append(b"")
             else:
-                var ln = buf[off]
+                ln = buf[off]
                 if ln >= cnt:
                     ln = cnt - 1
                 res.append(bytes(buf[off + 1:off + 1 + ln]))
@@ -323,7 +323,7 @@ def _unpack_at(layout, buf, base):
         elif c == "?":
             res.append(buf[off] != 0)
         elif c == "e" or c == "f" or c == "d":
-            var bits = int.from_bytes(bytes(buf[off:off + sizes[c]]), order)
+            bits = int.from_bytes(bytes(buf[off:off + sizes[c]]), order)
             res.append(_bits_float(bits, c))
         else:
             res.append(int.from_bytes(bytes(buf[off:off + sizes[c]]), order, signed=c in _SIGNED))
@@ -348,7 +348,7 @@ def pack(fmt, *values):
 
 
 def unpack(fmt, buffer):
-    var layout = _layout(fmt)
+    layout = _layout(fmt)
     buffer = _check_buffer(buffer, "unpack")
     if len(buffer) != layout.size:
         raise error("unpack requires a buffer of " + str(layout.size) + " bytes")
@@ -364,10 +364,10 @@ def _offset(offset, buflen):
 
 
 def unpack_from(fmt, buffer, offset=0):
-    var layout = _layout(fmt)
+    layout = _layout(fmt)
     buffer = _check_buffer(buffer, "unpack_from")
-    var n = len(buffer)
-    var off = _offset(offset, n)
+    n = len(buffer)
+    off = _offset(offset, n)
     if n - off < layout.size:
         if offset < 0:
             raise error("not enough data to unpack " + str(layout.size) + " bytes at offset " + str(offset))
@@ -378,9 +378,9 @@ def unpack_from(fmt, buffer, offset=0):
 
 
 def pack_into(fmt, buffer, offset, *values):
-    var layout = _layout(fmt)
-    var view = None
-    var target = buffer
+    layout = _layout(fmt)
+    view = None
+    target = buffer
     if not isinstance(buffer, bytearray):
         # any writable buffer, written in place (round 84)
         if isinstance(buffer, bytes) or not _ny_is_exporter(buffer):
@@ -388,9 +388,9 @@ def pack_into(fmt, buffer, offset, *values):
         view = _ny_writable_view(buffer, "argument")
         target = view
     try:
-        var data = _pack_parts(layout, values)
-        var n = len(target)
-        var off = offset
+        data = _pack_parts(layout, values)
+        n = len(target)
+        off = offset
         if offset < 0:
             if offset + layout.size > 0:
                 raise error("no space to pack " + str(layout.size) + " bytes at offset " + str(offset))
@@ -408,7 +408,7 @@ def pack_into(fmt, buffer, offset, *values):
 
 
 def iter_unpack(fmt, buffer):
-    var layout = _layout(fmt)
+    layout = _layout(fmt)
     buffer = _check_buffer(buffer, "iter_unpack")
     if layout.size == 0:
         raise error("cannot iteratively unpack with a struct of length 0")
@@ -430,7 +430,7 @@ class _StructIter:
     def __next__(self):
         if self._pos + self._layout.size > len(self._buf):
             raise StopIteration
-        var r = _unpack_at(self._layout, self._buf, self._pos)
+        r = _unpack_at(self._layout, self._buf, self._pos)
         self._pos = self._pos + self._layout.size
         return r
 

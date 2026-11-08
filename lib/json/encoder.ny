@@ -33,7 +33,7 @@ def _type_name(o):
 # collections' dict and tuple types are classes here; Python's are dict and
 # tuple subclasses, which json writes as objects and arrays
 def _as_dict(o):
-    var n = _type_name(o)
+    n = _type_name(o)
     if (n == "OrderedDict" or n == "defaultdict" or n == "Counter") and hasattr(o, "data") and isinstance(o.data, dict):
         return o.data
     return None
@@ -58,9 +58,9 @@ def _check_sortable(keys):
     # (Nython orders an int before a str instead of raising)
     if len(keys) < 2:
         return None
-    var k0 = _key_kind(keys[0])
+    k0 = _key_kind(keys[0])
     for i in range(1, len(keys)):
-        var ki = _key_kind(keys[i])
+        ki = _key_kind(keys[i])
         if ki != k0 or (ki != "str" and ki != "number"):
             raise TypeError("'<' not supported between instances of '" + type(keys[i]).__name__ +
                             "' and '" + type(keys[0]).__name__ + "'")
@@ -85,7 +85,7 @@ class _NyJsonIterEncode:
         self.skipkeys = skipkeys
 
     def floatstr(self, o):
-        var text = ""
+        text = ""
         if o != o:
             text = "NaN"
         elif o == INFINITY:
@@ -114,7 +114,7 @@ class _NyJsonIterEncode:
 
     def enter(self, o):
         if self.markers is not None:
-            var markerid = id(o)
+            markerid = id(o)
             if markerid in self.markers:
                 raise ValueError("Circular reference detected")
             self.markers[markerid] = o
@@ -135,21 +135,21 @@ class _NyJsonIterEncode:
             yield "[]"
             return
         self.enter(lst)
-        var buf = "["
-        var newline_indent = None
-        var separator = self.item_separator
+        buf = "["
+        newline_indent = None
+        separator = self.item_separator
         if self.indent is not None:
             level = level + 1
             newline_indent = "\n" + self.indent * level
             separator = self.item_separator + newline_indent
             buf = buf + newline_indent
-        var first = True
+        first = True
         for value in lst:
             if first:
                 first = False
             else:
                 buf = separator
-            var text = self.scalar(value)
+            text = self.scalar(value)
             if text is not None:
                 yield buf + text
             else:
@@ -167,20 +167,20 @@ class _NyJsonIterEncode:
             return
         self.enter(dct)
         yield "{"
-        var newline_indent = None
-        var item_separator = self.item_separator
+        newline_indent = None
+        item_separator = self.item_separator
         if self.indent is not None:
             level = level + 1
             newline_indent = "\n" + self.indent * level
             item_separator = self.item_separator + newline_indent
             yield newline_indent
-        var first = True
+        first = True
         if self.sort_keys:
             _check_sortable(list(dct.keys()))
-        var items = sorted(dct.items()) if self.sort_keys else dct.items()
+        items = sorted(dct.items()) if self.sort_keys else dct.items()
         for kv in items:
-            var key = kv[0]
-            var value = kv[1]
+            key = kv[0]
+            value = kv[1]
             if isinstance(key, str):
                 pass
             elif isinstance(key, float):
@@ -201,7 +201,7 @@ class _NyJsonIterEncode:
                 yield item_separator
             yield self.encoder(key)
             yield self.key_separator
-            var text = self.scalar(value)
+            text = self.scalar(value)
             if text is not None:
                 yield text
             else:
@@ -213,7 +213,7 @@ class _NyJsonIterEncode:
         self.leave(dct)
 
     def iterencode(self, o, level):
-        var text = self.scalar(o)
+        text = self.scalar(o)
         if text is not None:
             yield text
             return
@@ -223,16 +223,16 @@ class _NyJsonIterEncode:
         if isinstance(o, dict):
             yield from self.iter_dict(o, level)
             return
-        var d = _as_dict(o)
+        d = _as_dict(o)
         if d is not None:
             yield from self.iter_dict(d, level)
             return
-        var t = _as_tuple(o)
+        t = _as_tuple(o)
         if t is not None:
             yield from self.iter_list(t, level)
             return
         self.enter(o)
-        var v = self.default(o)
+        v = self.default(o)
         yield from self.iterencode(v, level)
         self.leave(o)
 
@@ -280,23 +280,23 @@ class JSONEncoder:
         if isinstance(o, str):
             return _json_quote(o, self.ensure_ascii)
         if self.__class__.iterencode == JSONEncoder.iterencode:
-            var indent = self.indent
+            indent = self.indent
             if indent is not None and not isinstance(indent, str):
                 indent = " " * indent
-            var text = _json_encode(o, indent, self.item_separator, self.key_separator,
+            text = _json_encode(o, indent, self.item_separator, self.key_separator,
                                     self.sort_keys, self.ensure_ascii, self.allow_nan,
                                     self.skipkeys, self.check_circular)
             if text is not None:
                 return text
-        var chunks = self.iterencode(o, True)
+        chunks = self.iterencode(o, True)
         return "".join(list(chunks))
 
     def iterencode(self, o, _one_shot=False):
         """Encode the given object and yield each string
         representation as available."""
-        var markers = {} if self.check_circular else None
-        var enc = encode_basestring_ascii if self.ensure_ascii else encode_basestring
-        var it = _NyJsonIterEncode(markers, self.default, enc, self.indent, self.allow_nan,
+        markers = {} if self.check_circular else None
+        enc = encode_basestring_ascii if self.ensure_ascii else encode_basestring
+        it = _NyJsonIterEncode(markers, self.default, enc, self.indent, self.allow_nan,
                                    self.key_separator, self.item_separator, self.sort_keys,
                                    self.skipkeys)
         return it.iterencode(o, 0)

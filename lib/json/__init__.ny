@@ -95,8 +95,8 @@ def detect_encoding(b):
 
 
 def _decode_bytes(b):
-    var enc = detect_encoding(b)
-    var data = bytes(b)
+    enc = detect_encoding(b)
+    data = bytes(b)
     if enc == "utf-8-sig":
         data = data[3:]
         enc = "utf-8"

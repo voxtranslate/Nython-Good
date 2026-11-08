@@ -44,7 +44,7 @@ dispatch_table[complex] = pickle_complex
 # cls.__new__(cls, *args): a class that names no base reads no __new__
 # here (object's is not found through it), so object.__new__ stands in
 def _ny_new(cls, args, kwargs=None):
-    var nw = getattr(cls, "__new__", None)
+    nw = getattr(cls, "__new__", None)
     if nw is None:
         return object.__new__(cls)
     if kwargs:
@@ -53,7 +53,7 @@ def _ny_new(cls, args, kwargs=None):
 
 
 def _reconstructor(cls, base, state):
-    var obj = None
+    obj = None
     if base is object:
         obj = object.__new__(cls)
     else:
@@ -94,19 +94,19 @@ def _has_own_getstate(cls):
 
 # Python's implementation of object.__reduce_ex__ for protocols 0 and 1
 def _reduce_ex(self, proto):
-    var cls = self.__class__
-    var base = object
+    cls = self.__class__
+    base = object
     for b in cls.__mro__:
         if _is_builtin_type(b) or b is object:
             base = b
             break
-    var state = None
+    state = None
     if base is not object:
         if base is cls:
             raise TypeError("cannot pickle " + repr(cls.__name__) + " object")
         state = base(self)
-    var args = (cls, base, state)
-    var dict = None
+    args = (cls, base, state)
+    dict = None
     if _has_own_getstate(cls):
         dict = self.__getstate__()
     else:
@@ -128,7 +128,7 @@ def __newobj_ex__(cls, args, kwargs):
 
 
 def _slotnames(cls):
-    var names = _cdict(cls).get("__slotnames__")
+    names = _cdict(cls).get("__slotnames__")
     if names is not None:
         return names
     names = []
@@ -137,14 +137,14 @@ def _slotnames(cls):
     else:
         for c in cls.__mro__:
             if "__slots__" in _cdict(c):
-                var slots = _cdict(c)["__slots__"]
+                slots = _cdict(c)["__slots__"]
                 if isinstance(slots, str):
                     slots = (slots,)
                 for name in slots:
                     if name == "__dict__" or name == "__weakref__":
                         continue
                     elif name.startswith("__") and not name.endswith("__"):
-                        var stripped = c.__name__.lstrip("_")
+                        stripped = c.__name__.lstrip("_")
                         if stripped:
                             names.append("_" + stripped + name)
                         else:
@@ -170,17 +170,17 @@ def _ny_has_dict(obj):
 
 
 def _ny_getstate(obj, required=False):
-    var state = None
+    state = None
     if _ny_has_dict(obj):
-        var d = obj.__dict__
+        d = obj.__dict__
         if len(d):
             state = dict(d)
-    var slotnames = _slotnames(type(obj))
+    slotnames = _slotnames(type(obj))
     if len(slotnames) > 0:
-        var slots = {}
+        slots = {}
         for name in slotnames:
-            var sentinel = slots
-            var v = getattr(obj, name, sentinel)
+            sentinel = slots
+            v = getattr(obj, name, sentinel)
             if v is not sentinel:
                 slots[name] = v
         if len(slots) > 0:
@@ -189,10 +189,10 @@ def _ny_getstate(obj, required=False):
 
 
 def _ny_getnewargs(obj):
-    var cls = type(obj)
-    var gx = getattr(cls, "__getnewargs_ex__", None)
+    cls = type(obj)
+    gx = getattr(cls, "__getnewargs_ex__", None)
     if gx is not None:
-        var na = obj.__getnewargs_ex__()
+        na = obj.__getnewargs_ex__()
         if not isinstance(na, tuple):
             raise TypeError("__getnewargs_ex__ should return a tuple, not '" + type(na).__name__ + "'")
         if len(na) != 2:
@@ -204,9 +204,9 @@ def _ny_getnewargs(obj):
             raise TypeError("second item of the tuple returned by __getnewargs_ex__ must be a dict, not '"
                             + type(na[1]).__name__ + "'")
         return na[0], na[1]
-    var g = getattr(cls, "__getnewargs__", None)
+    g = getattr(cls, "__getnewargs__", None)
     if g is not None:
-        var a = obj.__getnewargs__()
+        a = obj.__getnewargs__()
         if not isinstance(a, tuple):
             raise TypeError("__getnewargs__ should return a tuple, not '" + type(a).__name__ + "'")
         return a, None
@@ -214,26 +214,26 @@ def _ny_getnewargs(obj):
 
 
 def _ny_reduce_newobj(obj):
-    var cls = type(obj)
-    var na = _ny_getnewargs(obj)
-    var args = na[0]
-    var kwargs = na[1]
-    var hasargs = args is not None
-    var newobj = None
-    var newargs = None
+    cls = type(obj)
+    na = _ny_getnewargs(obj)
+    args = na[0]
+    kwargs = na[1]
+    hasargs = args is not None
+    newobj = None
+    newargs = None
     if kwargs is None or len(kwargs) == 0:
         newobj = __newobj__
         newargs = (cls,) + (args if args is not None else ())
     else:
         newobj = __newobj_ex__
         newargs = (cls, args, kwargs)
-    var state = None
+    state = None
     if _has_own_getstate(cls):
         state = obj.__getstate__()
     else:
         state = _ny_getstate(obj, not (hasargs or isinstance(obj, list) or isinstance(obj, dict)))
-    var listitems = iter(obj) if isinstance(obj, list) else None
-    var dictitems = iter(obj.items()) if isinstance(obj, dict) else None
+    listitems = iter(obj) if isinstance(obj, list) else None
+    dictitems = iter(obj.items()) if isinstance(obj, dict) else None
     return newobj, newargs, state, listitems, dictitems
 
 
@@ -244,7 +244,7 @@ _EXC_FIELDS = ("args", "errno", "strerror", "filename", "filename2", "winerror",
 
 def _ny_reduce_ex(obj, proto):
     # object.__reduce_ex__: a class's own __reduce__ wins
-    var cls = type(obj)
+    cls = type(obj)
     for c in cls.__mro__:
         if c is object:
             break
@@ -253,8 +253,8 @@ def _ny_reduce_ex(obj, proto):
     if isinstance(obj, BaseException):
         # BaseException.__reduce__: (type, args) and the instance's own
         # attributes (not the ones CPython keeps in the exception itself)
-        var d = obj.__dict__ if _ny_has_dict(obj) else {}
-        var st = {}
+        d = obj.__dict__ if _ny_has_dict(obj) else {}
+        st = {}
         for k in d:
             if not k.startswith("__") and k not in _EXC_FIELDS:
                 st[k] = d[k]
@@ -276,7 +276,7 @@ def add_extension(module, name, code):
     code = int(code)
     if not 1 <= code <= 0x7fffffff:
         raise ValueError("code out of range")
-    var key = (module, name)
+    key = (module, name)
     if _extension_registry.get(key) == code and _inverted_registry.get(code) == key:
         return
     if key in _extension_registry:
@@ -288,7 +288,7 @@ def add_extension(module, name, code):
 
 
 def remove_extension(module, name, code):
-    var key = (module, name)
+    key = (module, name)
     if _extension_registry.get(key) != code or _inverted_registry.get(code) != key:
         raise ValueError("key " + str(key) + " is not registered with code " + str(code))
     del _extension_registry[key]

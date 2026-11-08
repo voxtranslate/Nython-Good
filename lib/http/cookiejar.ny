@@ -21,8 +21,8 @@ _MONTHS = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7,
 
 def _http_date(text):
     # RFC 6265 5.1.1's lenient date parser -> seconds since the epoch or none
-    var tokens = []
-    var cur = ""
+    tokens = []
+    cur = ""
     for ch in text:
         if ch.isalnum() or ch == ":":
             cur = cur + ch
@@ -32,13 +32,13 @@ def _http_date(text):
             cur = ""
     if cur != "":
         tokens.append(cur)
-    var hms = None
-    var day = None
-    var month = None
-    var year = None
+    hms = None
+    day = None
+    month = None
+    year = None
     for tok in tokens:
         if hms == None and tok.count(":") == 2:
-            var p = tok.split(":")
+            p = tok.split(":")
             if p[0].isdigit() and p[1].isdigit() and p[2].isdigit():
                 hms = [int(p[0]), int(p[1]), int(p[2])]
                 continue
@@ -99,10 +99,10 @@ class Cookie:
         return self.expires != None and self.expires <= now
 
     def __str__(self):
-        var p = ""
+        p = ""
         if self.path != None:
             p = self.path
-        var nv = self.name
+        nv = self.name
         if self.value != None:
             nv = self.name + "=" + self.value
         return "<Cookie " + nv + " for " + self.domain + p + ">"
@@ -114,10 +114,10 @@ def _host_only(host):
     # "Example.org:8080" -> "example.org"; IPv6 literals keep their brackets off
     host = host.lower()
     if host.startswith("["):
-        var e = host.find("]")
+        e = host.find("]")
         if e > 0:
             return host[1:e]
-    var i = host.rfind(":")
+    i = host.rfind(":")
     if i >= 0 and host.find(":") == i:
         host = host[0:i]
     return host
@@ -128,7 +128,7 @@ def domain_match(host, domain):
         return True
     if not host.endswith(domain):
         return False
-    var d = domain
+    d = domain
     if not d.startswith("."):
         if not host.endswith("." + d):
             return False
@@ -137,7 +137,7 @@ def domain_match(host, domain):
 def _is_ip(host):
     if host.find(":") >= 0:
         return True
-    var parts = host.split(".")
+    parts = host.split(".")
     if len(parts) != 4:
         return False
     for p in parts:
@@ -159,7 +159,7 @@ def _path_match(req_path, cookie_path):
 def _default_path(path):
     if path == "" or not path.startswith("/"):
         return "/"
-    var i = path.rfind("/")
+    i = path.rfind("/")
     if i == 0:
         return "/"
     return path[0:i]
@@ -187,18 +187,18 @@ class DefaultCookiePolicy:
         return False
 
     def set_ok(self, cookie, request):
-        var host = _host_only(request.host)
+        host = _host_only(request.host)
         if self.is_blocked(cookie.domain.lstrip(".")):
             return False
         if self._allowed != None:
-            var any = False
+            any = False
             for a in self._allowed:
                 if domain_match(host, a.lstrip(".")):
                     any = True
             if not any:
                 return False
         if cookie.domain_specified:
-            var d = cookie.domain.lstrip(".")
+            d = cookie.domain.lstrip(".")
             if d.find(".") < 0 and d != host:
                 return False            # "com", "localhost" as a Domain
             if not domain_match(host, d):
@@ -206,7 +206,7 @@ class DefaultCookiePolicy:
         return True
 
     def return_ok(self, cookie, request):
-        var scheme = request.type
+        scheme = request.type
         if cookie.secure and not (scheme in self.secure_protocols):
             return False
         return True
@@ -231,7 +231,7 @@ class CookieJar:
         return "<CookieJar[" + ", ".join([str(c) for c in self._all()]) + "]>"
 
     def _all(self):
-        var out = []
+        out = []
         for d in self._cookies:
             for p in self._cookies[d]:
                 for n in self._cookies[d][p]:
@@ -241,7 +241,7 @@ class CookieJar:
     def set_cookie(self, cookie):
         if not (cookie.domain in self._cookies):
             self._cookies[cookie.domain] = {}
-        var byp = self._cookies[cookie.domain]
+        byp = self._cookies[cookie.domain]
         if not (cookie.path in byp):
             byp[cookie.path] = {}
         byp[cookie.path][cookie.name] = cookie
@@ -268,16 +268,16 @@ class CookieJar:
                 self.clear(c.domain, c.path, c.name)
 
     def clear_expired_cookies(self):
-        var now = time()
+        now = time()
         for c in self._all():
             if c.is_expired(now):
                 self.clear(c.domain, c.path, c.name)
 
     def _cookies_for_request(self, request):
-        var host = _host_only(request.host)
-        var path = urllib_path(request.selector)
-        var now = time()
-        var out = []
+        host = _host_only(request.host)
+        path = urllib_path(request.selector)
+        now = time()
+        out = []
         for c in self._all():
             if c.is_expired(now):
                 continue
@@ -296,10 +296,10 @@ class CookieJar:
         return out
 
     def add_cookie_header(self, request):
-        var cs = self._cookies_for_request(request)
+        cs = self._cookies_for_request(request)
         if len(cs) == 0:
             return
-        var parts = []
+        parts = []
         for c in cs:
             if c.value == None:
                 parts.append(c.name)
@@ -309,13 +309,13 @@ class CookieJar:
         self.clear_expired_cookies()
 
     def make_cookies(self, response, request):
-        var headers = response.info()
-        var lines = headers.get_all("Set-Cookie", [])
-        var out = []
-        var host = _host_only(request.host)
-        var req_path = urllib_path(request.selector)
+        headers = response.info()
+        lines = headers.get_all("Set-Cookie", [])
+        out = []
+        host = _host_only(request.host)
+        req_path = urllib_path(request.selector)
         for line in lines:
-            var c = _parse_set_cookie(line, host, req_path)
+            c = _parse_set_cookie(line, host, req_path)
             if c != None:
                 out.append(c)
         return out
@@ -334,17 +334,17 @@ class CookieJar:
 def urllib_path(selector):
     # The path of a request selector ("/a/b?q" -> "/a/b"); a proxied
     # request's selector is the whole URL.
-    var s = selector
+    s = selector
     if s.find("://") >= 0:
         s = s[s.find("://") + 3:]
-        var i = s.find("/")
+        i = s.find("/")
         if i < 0:
             return "/"
         s = s[i:]
-    var q = s.find("?")
+    q = s.find("?")
     if q >= 0:
         s = s[0:q]
-    var h = s.find("#")
+    h = s.find("#")
     if h >= 0:
         s = s[0:h]
     if s == "":
@@ -352,32 +352,32 @@ def urllib_path(selector):
     return s
 
 def _parse_set_cookie(line, host, req_path):
-    var parts = line.split(";")
-    var first = parts[0]
-    var eq = first.find("=")
+    parts = line.split(";")
+    first = parts[0]
+    eq = first.find("=")
     if eq < 0:
         return None
-    var name = first[0:eq].strip()
-    var value = first[eq + 1:].strip()
+    name = first[0:eq].strip()
+    value = first[eq + 1:].strip()
     if name == "":
         return None
-    var domain = host
-    var domain_specified = False
-    var path = _default_path(req_path)
-    var path_specified = False
-    var secure = False
-    var expires = None
-    var max_age = None
-    var rest = {}
+    domain = host
+    domain_specified = False
+    path = _default_path(req_path)
+    path_specified = False
+    secure = False
+    expires = None
+    max_age = None
+    rest = {}
     for attr in parts[1:]:
-        var a = attr.strip()
-        var k = a
-        var v = ""
-        var i = a.find("=")
+        a = attr.strip()
+        k = a
+        v = ""
+        i = a.find("=")
         if i >= 0:
             k = a[0:i].strip()
             v = a[i + 1:].strip()
-        var kl = k.lower()
+        kl = k.lower()
         if kl == "domain":
             if v != "":
                 domain = v.lower().lstrip(".")
@@ -389,14 +389,14 @@ def _parse_set_cookie(line, host, req_path):
         elif kl == "secure":
             secure = True
         elif kl == "expires":
-            var t = _http_date(v)
+            t = _http_date(v)
             if t != None:
                 expires = t
         elif kl == "max-age":
-            var neg = v.startswith("-")
-            var digits = v.lstrip("-")
+            neg = v.startswith("-")
+            digits = v.lstrip("-")
             if digits.isdigit():
-                var n = int(digits)
+                n = int(digits)
                 if neg:
                     n = -n
                 max_age = n
@@ -409,7 +409,7 @@ def _parse_set_cookie(line, host, req_path):
             expires = 0
         else:
             expires = time() + max_age
-    var stored = domain
+    stored = domain
     if domain_specified:
         stored = "." + domain
     return Cookie(0, name, value, None, False, stored, domain_specified, domain_specified, path, path_specified, secure, expires, expires == None, None, None, rest)

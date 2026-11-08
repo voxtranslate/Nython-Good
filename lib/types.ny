@@ -100,10 +100,10 @@ class _NyTypeMeta(type):
 def _stand_in(name, check, call=None):
     # a class named `name` (shown as CPython's type), whose instances are
     # the values check() accepts
-    var ns = {"_check": staticmethod(check), "_make": staticmethod(call if call is not None else _cannot_make(name))}
+    ns = {"_check": staticmethod(check), "_make": staticmethod(call if call is not None else _cannot_make(name))}
     # made under a private name: classes are keyed by name, and "generator"
     # or "function" must stay the runtime's own names
-    var cls = _NyTypeMeta("_NyType_" + name.replace("-", "_"), (), ns)
+    cls = _NyTypeMeta("_NyType_" + name.replace("-", "_"), (), ns)
     cls.__name__ = name
     cls.__qualname__ = name
     cls.__module__ = "builtins"
@@ -152,7 +152,7 @@ FunctionType = type(_ny_sample_function)
 LambdaType = FunctionType
 BuiltinFunctionType = type(len)
 BuiltinMethodType = BuiltinFunctionType
-var _ny_sample_gen = _ny_sample_generator()
+_ny_sample_gen = _ny_sample_generator()
 GeneratorType = type(_ny_sample_gen)
 _ny_sample_gen.close()
 MethodType = type(_NySampleClass().method)
@@ -189,10 +189,10 @@ class SimpleNamespace:
         if len(args) > 1:
             raise TypeError("SimpleNamespace expected at most 1 positional argument, got " + str(len(args)))
         if len(args) == 1:
-            var src = args[0]
-            var pairs = [(k, src[k]) for k in src] if isinstance(src, dict) else (src.items() if hasattr(src, "keys") else src)
+            src = args[0]
+            pairs = [(k, src[k]) for k in src] if isinstance(src, dict) else (src.items() if hasattr(src, "keys") else src)
             for pair in pairs:
-                var p = list(pair)
+                p = list(pair)
                 if len(p) != 2:
                     raise TypeError("cannot convert dictionary update sequence element #0 to a sequence")
                 if not isinstance(p[0], str):
@@ -202,14 +202,14 @@ class SimpleNamespace:
             setattr(self, k, kwargs[k])
 
     def __repr__(self):
-        var name = "namespace" if type(self) is SimpleNamespace else type(self).__name__
+        name = "namespace" if type(self) is SimpleNamespace else type(self).__name__
         for x in _ns_repr_active:
             if x is self:
                 return name + "(...)"
         _ns_repr_active.append(self)
         try:
-            var d = self.__dict__
-            var parts = [k + "=" + repr(d[k]) for k in d]
+            d = self.__dict__
+            parts = [k + "=" + repr(d[k]) for k in d]
         finally:
             _ns_repr_active.pop()
         return name + "(" + ", ".join(parts) + ")"
@@ -220,7 +220,7 @@ class SimpleNamespace:
         return self.__dict__ == other.__dict__
 
     def __ne__(self, other):
-        var r = self.__eq__(other)
+        r = self.__eq__(other)
         if r is NotImplemented:
             return r
         return not r
@@ -246,16 +246,16 @@ ModuleType = _NyModuleType
 # ── dynamic classes ──────────────────────────────────────────────────────────
 def resolve_bases(bases):
     # Resolve MRO entries dynamically as specified by PEP 560.
-    var new_bases = list(bases)
-    var updated = False
-    var shift = 0
+    new_bases = list(bases)
+    updated = False
+    shift = 0
     for i in range(len(bases)):
-        var base = bases[i]
+        base = bases[i]
         if _is_class(base):
             continue
         if not hasattr(base, "__mro_entries__"):
             continue
-        var new_base = base.__mro_entries__(tuple(bases))
+        new_base = base.__mro_entries__(tuple(bases))
         updated = True
         if not isinstance(new_base, tuple):
             raise TypeError("__mro_entries__ must return a tuple")
@@ -274,9 +274,9 @@ def _meta_derives(a, b):
 
 def _calculate_meta(meta, bases):
     # the most derived metaclass
-    var winner = meta
+    winner = meta
     for base in bases:
-        var base_meta = type(base)
+        base_meta = type(base)
         if _meta_derives(winner, base_meta):
             continue
         if _meta_derives(base_meta, winner):
@@ -292,7 +292,7 @@ def prepare_class(name, bases=(), kwds=None):
         kwds = {}
     else:
         kwds = dict(kwds)
-    var meta = None
+    meta = None
     if "metaclass" in kwds:
         meta = kwds["metaclass"]
         del kwds["metaclass"]
@@ -302,8 +302,8 @@ def prepare_class(name, bases=(), kwds=None):
         meta = type
     if _is_class(meta):
         meta = _calculate_meta(meta, bases)
-    var ns = {}
-    var prep = getattr(meta, "__prepare__", None)
+    ns = {}
+    prep = getattr(meta, "__prepare__", None)
     if prep is not None:
         ns = prep(name, bases, **kwds)
     return (meta, ns, kwds)
@@ -311,11 +311,11 @@ def prepare_class(name, bases=(), kwds=None):
 
 def new_class(name, bases=(), kwds=None, exec_body=None):
     # Create a class object dynamically using the appropriate metaclass.
-    var resolved_bases = resolve_bases(bases)
-    var prepared = prepare_class(name, resolved_bases, kwds)
-    var meta = prepared[0]
-    var ns = prepared[1]
-    var kw = prepared[2]
+    resolved_bases = resolve_bases(bases)
+    prepared = prepare_class(name, resolved_bases, kwds)
+    meta = prepared[0]
+    ns = prepared[1]
+    kw = prepared[2]
     if exec_body is not None:
         exec_body(ns)
     if resolved_bases is not bases:
@@ -327,7 +327,7 @@ def get_original_bases(cls):
     # The bases as written in the class statement (3.12)
     if not _is_class(cls):
         raise TypeError("Expected an instance of type, not " + repr(_tname(cls)))
-    var d = cls.__dict__
+    d = cls.__dict__
     if "__orig_bases__" in d:
         return d["__orig_bases__"]
     return cls.__bases__
@@ -366,18 +366,18 @@ class DynamicClassAttribute:
         self.fdel(instance)
 
     def getter(self, fget):
-        var fdoc = getattr(fget, "__doc__", None) if self.overwrite_doc else None
-        var result = type(self)(fget, self.fset, self.fdel, fdoc if fdoc is not None else self.__doc__)
+        fdoc = getattr(fget, "__doc__", None) if self.overwrite_doc else None
+        result = type(self)(fget, self.fset, self.fdel, fdoc if fdoc is not None else self.__doc__)
         result.overwrite_doc = self.overwrite_doc
         return result
 
     def setter(self, fset):
-        var result = type(self)(self.fget, fset, self.fdel, self.__doc__)
+        result = type(self)(self.fget, fset, self.fdel, self.__doc__)
         result.overwrite_doc = self.overwrite_doc
         return result
 
     def deleter(self, fdel):
-        var result = type(self)(self.fget, self.fset, fdel, self.__doc__)
+        result = type(self)(self.fget, self.fset, fdel, self.__doc__)
         result.overwrite_doc = self.overwrite_doc
         return result
 

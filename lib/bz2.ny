@@ -98,7 +98,7 @@ class BZ2Decompressor:
 
     def decompress(self, data, max_length=-1):
         """Decompress *data*, returning uncompressed data as bytes."""
-        var r = _bz2_decompress(self._h, _bytes_like(data), max_length)
+        r = _bz2_decompress(self._h, _bytes_like(data), max_length)
         self._eof = r[1]
         self._unused = r[2]
         self._needs_input = r[3]

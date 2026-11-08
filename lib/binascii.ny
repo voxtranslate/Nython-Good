@@ -44,10 +44,10 @@ def _ascii(data):
 
 
 def hexlify(data, sep=None, bytes_per_sep=1):
-    var h = bytes(_bin(data)).hex()
+    h = bytes(_bin(data)).hex()
     if sep is None or len(h) == 0 or bytes_per_sep == 0:
         return h.encode("ascii")
-    var s = sep
+    s = sep
     if isinstance(s, str):
         if len(s) != 1:
             raise ValueError("sep must be length 1.")
@@ -60,20 +60,20 @@ def hexlify(data, sep=None, bytes_per_sep=1):
     else:
         len(s)    # TypeError: object of type ... has no len()
         raise TypeError("sep must be str or bytes.")
-    var n = bytes_per_sep if bytes_per_sep > 0 else -bytes_per_sep
-    var nb = len(h) // 2
-    var parts = []
+    n = bytes_per_sep if bytes_per_sep > 0 else -bytes_per_sep
+    nb = len(h) // 2
+    parts = []
     if bytes_per_sep > 0:
         # groups of n bytes counted from the right
-        var first = nb % n
+        first = nb % n
         if first:
             parts.append(h[0:2 * first])
-        var i = first
+        i = first
         while i < nb:
             parts.append(h[2 * i:2 * (i + n)])
             i = i + n
     else:
-        var i = 0
+        i = 0
         while i < nb:
             parts.append(h[2 * i:2 * min(i + n, nb)])
             i = i + n
@@ -85,7 +85,7 @@ def b2a_hex(data, sep=None, bytes_per_sep=1):
 
 
 def unhexlify(hexstr):
-    var t = _ascii(hexstr)
+    t = _ascii(hexstr)
     if len(t) % 2 != 0:
         raise Error("Odd-length string")
     try:
@@ -99,7 +99,7 @@ def a2b_hex(hexstr):
 
 
 def b2a_base64(data, newline=True):
-    var e = _hash_b64encode(bytes(_bin(data)))
+    e = _hash_b64encode(bytes(_bin(data)))
     if newline:
         return e + b"\n"
     return e
@@ -114,17 +114,17 @@ for _i in range(64):
 # CPython's binascii_a2b_base64_impl, step for step (its messages, its
 # handling of padding in the middle and of characters outside the alphabet)
 def _a2b_base64_exact(d, strict_mode):
-    var n = len(d)
+    n = len(d)
     if strict_mode and n > 0 and d[0] == 61:
         raise Error("Leading padding not allowed")
-    var out = bytearray()
-    var quad_pos = 0
-    var leftchar = 0
-    var pads = 0
-    var padding_started = False
-    var i = 0
+    out = bytearray()
+    quad_pos = 0
+    leftchar = 0
+    pads = 0
+    padding_started = False
+    i = 0
     while i < n:
-        var ch = d[i]
+        ch = d[i]
         if ch == 61:
             padding_started = True
             if strict_mode and quad_pos == 0:
@@ -137,7 +137,7 @@ def _a2b_base64_exact(d, strict_mode):
                     return bytes(out)
             i = i + 1
             continue
-        var v = _B64_INDEX.get(ch, 64)
+        v = _B64_INDEX.get(ch, 64)
         if v >= 64:
             if strict_mode:
                 raise Error("Only base64 data is allowed")
@@ -171,7 +171,7 @@ def _a2b_base64_exact(d, strict_mode):
 
 
 def a2b_base64(data, strict_mode=False):
-    var d = bytes(_ascii(data))
+    d = bytes(_ascii(data))
     if not strict_mode:
         # the native decoder for well-formed input; anything it refuses is
         # decided (result or message) by the exact one
@@ -200,18 +200,18 @@ def _qp_hex(c):
 
 
 def b2a_qp(data, quotetabs=False, istext=True, header=False):
-    var d = bytes(_bin(data))
-    var n = len(d)
-    var crlf = False
-    var p = d.find(b"\n")
+    d = bytes(_bin(data))
+    n = len(d)
+    crlf = False
+    p = d.find(b"\n")
     if p > 0 and d[p - 1] == 13:
         crlf = True
-    var out = bytearray()
-    var i = 0
-    var linelen = 0
+    out = bytearray()
+    i = 0
+    linelen = 0
     while i < n:
-        var c = d[i]
-        var nxt = d[i + 1] if i + 1 < n else -1
+        c = d[i]
+        nxt = d[i + 1] if i + 1 < n else -1
         if (c > 126 or c == 61 or (header and c == 95)
                 or (c == 46 and linelen == 0 and (i + 1 == n or nxt == 10 or nxt == 13 or nxt == 0))
                 or (not istext and (c == 13 or c == 10))
@@ -230,7 +230,7 @@ def b2a_qp(data, quotetabs=False, istext=True, header=False):
             linelen = 0
             # whitespace before a line end is protected
             if len(out) and (out[-1] == 32 or out[-1] == 9):
-                var ch = out[-1]
+                ch = out[-1]
                 out[-1] = 61
                 out.append(ord(_HEXU[ch >> 4]))
                 out.append(ord(_HEXU[ch & 15]))
@@ -265,12 +265,12 @@ def _hexval(c):
 
 
 def a2b_qp(data, header=False):
-    var d = bytes(_ascii(data))
-    var n = len(d)
-    var out = bytearray()
-    var i = 0
+    d = bytes(_ascii(data))
+    n = len(d)
+    out = bytearray()
+    i = 0
     while i < n:
-        var c = d[i]
+        c = d[i]
         if c == 61:
             i = i + 1
             if i >= n:
@@ -301,19 +301,19 @@ def a2b_qp(data, header=False):
 
 # ── uuencode ────────────────────────────────────────────────────────────────
 def b2a_uu(data, backtick=False):
-    var d = bytes(_bin(data))
-    var n = len(d)
+    d = bytes(_bin(data))
+    n = len(d)
     if n > 45:
         raise Error("At most 45 bytes at once")
-    var out = bytearray()
+    out = bytearray()
     if backtick and n == 0:
         out.append(96)
     else:
         out.append(32 + n)
-    var leftchar = 0
-    var leftbits = 0
-    var i = 0
-    var left = n
+    leftchar = 0
+    leftbits = 0
+    i = 0
+    left = n
     while left > 0 or leftbits != 0:
         if left > 0:
             leftchar = ((leftchar << 8) | d[i]) & 0xffffff
@@ -321,7 +321,7 @@ def b2a_uu(data, backtick=False):
             leftchar = (leftchar << 8) & 0xffffff
         leftbits = leftbits + 8
         while leftbits >= 6:
-            var ch = (leftchar >> (leftbits - 6)) & 0x3f
+            ch = (leftchar >> (leftbits - 6)) & 0x3f
             leftbits = leftbits - 6
             if backtick and ch == 0:
                 out.append(96)
@@ -334,18 +334,18 @@ def b2a_uu(data, backtick=False):
 
 
 def a2b_uu(data):
-    var d = bytes(_ascii(data))
-    var n = len(d)
-    var pos = 0
-    var first = d[0] if n > 0 else 0
-    var bin_len = (first - 32) & 0o77
+    d = bytes(_ascii(data))
+    n = len(d)
+    pos = 0
+    first = d[0] if n > 0 else 0
+    bin_len = (first - 32) & 0o77
     pos = 1
-    var alen = n - 1
-    var out = bytearray()
-    var leftchar = 0
-    var leftbits = 0
+    alen = n - 1
+    out = bytearray()
+    leftchar = 0
+    leftbits = 0
     while bin_len > 0:
-        var ch = d[pos] if alen > 0 else 0
+        ch = d[pos] if alen > 0 else 0
         if ch == 10 or ch == 13 or alen <= 0:
             ch = 0
         else:
@@ -362,7 +362,7 @@ def a2b_uu(data):
         alen = alen - 1
         pos = pos + 1
     while alen > 0:
-        var ch = d[pos]
+        ch = d[pos]
         if ch != 32 and ch != 96 and ch != 10 and ch != 13:
             raise Error("Trailing garbage")
         pos = pos + 1

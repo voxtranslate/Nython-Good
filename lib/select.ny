@@ -27,25 +27,25 @@ def _fd(x):
 def select(rlist, wlist, xlist, timeout=None):
     if timeout is not None and timeout < 0:
         raise ValueError("timeout must be non-negative")
-    var rm = {}
-    var wm = {}
-    var xm = {}
-    var rf = []
-    var wf = []
-    var xf = []
+    rm = {}
+    wm = {}
+    xm = {}
+    rf = []
+    wf = []
+    xf = []
     for o in rlist:
-        var f = _fd(o)
+        f = _fd(o)
         rm[f] = o
         rf.append(f)
     for o in wlist:
-        var f2 = _fd(o)
+        f2 = _fd(o)
         wm[f2] = o
         wf.append(f2)
     for o in xlist:
-        var f3 = _fd(o)
+        f3 = _fd(o)
         xm[f3] = o
         xf.append(f3)
-    var r = _net_select(rf, wf, xf, timeout)
+    r = _net_select(rf, wf, xf, timeout)
     return ([rm[f] for f in r[0]], [wm[f] for f in r[1]], [xm[f] for f in r[2]])
 
 class _Poll:
@@ -56,31 +56,31 @@ class _Poll:
         self.fds[_fd(fd)] = eventmask
 
     def modify(self, fd, eventmask):
-        var f = _fd(fd)
+        f = _fd(fd)
         if f not in self.fds:
             raise FileNotFoundError("[Errno 2] No such file or directory")
         self.fds[f] = eventmask
 
     def unregister(self, fd):
-        var f = _fd(fd)
+        f = _fd(fd)
         if f not in self.fds:
             raise KeyError(f)
         del self.fds[f]
 
     def poll(self, timeout=None):
-        var rf = []
-        var wf = []
+        rf = []
+        wf = []
         for f in self.fds:
-            var m = self.fds[f]
+            m = self.fds[f]
             if m & (POLLIN | POLLPRI):
                 rf.append(f)
             if m & POLLOUT:
                 wf.append(f)
-        var t = None
+        t = None
         if timeout is not None and timeout >= 0:
             t = timeout / 1000.0
-        var r = _net_select(rf, wf, [], t)
-        var out = {}
+        r = _net_select(rf, wf, [], t)
+        out = {}
         for f in r[0]:
             out[f] = out.get(f, 0) | POLLIN
         for f in r[1]:
@@ -98,7 +98,7 @@ def poll():
 # a context manager. Not here: kqueue and devpoll (BSD, Solaris).
 if os_platform() == "linux":
     def _load_epoll():
-        var g = globals()
+        g = globals()
         for pair in _ny_os_call("select_constants"):
             g[pair[0]] = pair[1]
     _load_epoll()
@@ -137,7 +137,7 @@ if os_platform() == "linux":
 
         def close(self):
             if self._fd >= 0:
-                var fd = self._fd
+                fd = self._fd
                 self._fd = -1
                 _ny_os_call("close", fd)
 
@@ -159,7 +159,7 @@ if os_platform() == "linux":
                 maxevents = 1023
             elif maxevents < 1:
                 raise ValueError("maxevents must be greater than 0, got " + str(maxevents))
-            var t = None
+            t = None
             if timeout is not None and timeout >= 0:
                 t = float(timeout)
             return [(e[0], e[1]) for e in _ny_os_call("epoll_wait", self._fd, t, maxevents)]

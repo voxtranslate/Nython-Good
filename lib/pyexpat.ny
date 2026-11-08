@@ -285,7 +285,7 @@ class xmlparser:
 
     def ParseFile(self, file):
         while True:
-            var chunk = file.read(65536)
+            chunk = file.read(65536)
             if not chunk:
                 break
             self.Parse(chunk, False)
@@ -329,22 +329,22 @@ class xmlparser:
 
     @property
     def buffer_used(self):
-        var n = 0
+        n = 0
         for t in self._text:
             n += len(t)
         return n
 
     # ── input ───────────────────────────────────────────────────────────────
     def _feed_bytes(self, data, isfinal):
-        var b = self._bytes + data
+        b = self._bytes + data
         if self._decoder_enc is None:
             if not isfinal and len(b) < 4:
                 self._bytes = b
                 return
             self._decoder_enc = self._detect(b)
-        var enc = self._decoder_enc
-        var text = None
-        var keep = 0
+        enc = self._decoder_enc
+        text = None
+        keep = 0
         while keep <= 4:
             try:
                 text = b[:len(b) - keep].decode(enc)
@@ -366,13 +366,13 @@ class xmlparser:
             return "utf-8-sig"
         if b[:2] == b"\xff\xfe" or b[:2] == b"\xfe\xff":
             return "utf-16"
-        var m = _re.match(b"<\\?xml[^>]*encoding[ \t\r\n]*=[ \t\r\n]*[\"']([A-Za-z][A-Za-z0-9._\\-]*)[\"']", b)
+        m = _re.match(b"<\\?xml[^>]*encoding[ \t\r\n]*=[ \t\r\n]*[\"']([A-Za-z][A-Za-z0-9._\\-]*)[\"']", b)
         if m:
             return self._norm_enc(m.group(1).decode("ascii"))
         return "utf-8"
 
     def _norm_enc(self, name):
-        var n = name.lower().replace("_", "-")
+        n = name.lower().replace("_", "-")
         if n in ("utf-8", "utf8"):
             return "utf-8"
         if n in ("iso-8859-1", "latin-1", "latin1", "iso8859-1", "l1"):
@@ -397,8 +397,8 @@ class xmlparser:
     # ── positions and errors ────────────────────────────────────────────────
     def _advance(self, n):
         # consume n characters of the buffer, updating the position
-        var s = self._buf[:n]
-        var nl = s.count("\n")
+        s = self._buf[:n]
+        nl = s.count("\n")
         if nl:
             self._line += nl
             self._col = n - s.rfind("\n") - 1
@@ -409,8 +409,8 @@ class xmlparser:
 
     def _pos_at(self, k):
         # the (line, column) of buffer index k
-        var s = self._buf[:k]
-        var nl = s.count("\n")
+        s = self._buf[:k]
+        nl = s.count("\n")
         if nl:
             return self._line + nl, k - s.rfind("\n") - 1
         return self._line, self._col + k
@@ -421,22 +421,22 @@ class xmlparser:
         self.ErrorLineNumber = line
         self.ErrorColumnNumber = col
         self.ErrorByteIndex = self._index
-        var e = ExpatError("%s: line %d, column %d" % (_MESSAGES[code], line, col))
+        e = ExpatError("%s: line %d, column %d" % (_MESSAGES[code], line, col))
         e.code = code
         e.lineno = line
         e.offset = col
         raise e
 
     def _fail_at(self, code, k):
-        var lc = self._pos_at(k)
+        lc = self._pos_at(k)
         self._fail(code, lc[0], lc[1])
 
     # ── output helpers ──────────────────────────────────────────────────────
     def _flush(self):
         if self._text:
-            var t = "".join(self._text)
+            t = "".join(self._text)
             self._text = []
-            var h = self.CharacterDataHandler
+            h = self.CharacterDataHandler
             if h is not None:
                 h(t)
             else:
@@ -456,7 +456,7 @@ class xmlparser:
             self.CharacterDataHandler(t)
 
     def _default(self, t):
-        var h = self.DefaultHandlerExpand
+        h = self.DefaultHandlerExpand
         if h is None:
             h = self.DefaultHandler
         if h is not None and t:
@@ -488,9 +488,9 @@ class xmlparser:
     def _misc(self, final):
         # prolog (state 0) or epilog (state 2): whitespace, comments, PIs,
         # the XML declaration, the DOCTYPE, the root element
-        var buf = self._buf
-        var m = _WS_RE.match(buf)
-        var n = m.end()
+        buf = self._buf
+        m = _WS_RE.match(buf)
+        n = m.end()
         if n:
             if n == len(buf) and not final:
                 # whitespace may continue
@@ -499,14 +499,14 @@ class xmlparser:
             self._default(buf[:n])
             self._advance(n)
             return
-        var c = buf[0]
+        c = buf[0]
         if c != "<":
             if self._state == 2:
                 self._fail_at(9, 0)
             self._fail_at(2, 0)
         if len(buf) < 2:
             self._need(final, 5)
-        var c2 = buf[1]
+        c2 = buf[1]
         if c2 == "?":
             self._pi(final)
         elif c2 == "!":
@@ -531,12 +531,12 @@ class xmlparser:
         return getattr(self, "_had_doctype", False)
 
     def _content(self, final):
-        var buf = self._buf
-        var c = buf[0]
+        buf = self._buf
+        c = buf[0]
         if c == "<":
             if len(buf) < 2:
                 self._need(final, 5)
-            var c2 = buf[1]
+            c2 = buf[1]
             if c2 == "/":
                 self._end_tag(final)
             elif c2 == "?":
@@ -555,14 +555,14 @@ class xmlparser:
         elif c == "&":
             self._reference(final)
         else:
-            var m = _CDATA_STOP_RE.search(buf)
-            var stop = len(buf)
+            m = _CDATA_STOP_RE.search(buf)
+            stop = len(buf)
             while m is not None:
                 if buf[m.start()] != "]":
                     stop = m.start()
                     break
                 # "]]>" may not appear in character data
-                var k = m.start()
+                k = m.start()
                 if buf.startswith("]]>", k):
                     self._chardata(buf[:k])
                     self._advance(k)
@@ -573,8 +573,8 @@ class xmlparser:
                 m = _CDATA_STOP_RE.search(buf, k + 1)
             if stop == 0:
                 raise _Stop()
-            var t = buf[:stop]
-            var bad = _BAD_CHAR_RE.search(t)
+            t = buf[:stop]
+            bad = _BAD_CHAR_RE.search(t)
             if bad is not None:
                 self._chardata(t[:bad.start()])
                 self._advance(bad.start())
@@ -584,8 +584,8 @@ class xmlparser:
 
     # comments, PIs, CDATA ─────────────────────────────────────────────────
     def _comment(self, final):
-        var buf = self._buf
-        var end = buf.find("--", 4)
+        buf = self._buf
+        end = buf.find("--", 4)
         while True:
             if end < 0:
                 self._need(final, 5)
@@ -594,8 +594,8 @@ class xmlparser:
             if end + 2 >= len(buf):
                 self._need(final, 5)
             self._fail_at(4, end + 2)
-        var text = buf[4:end]
-        var bad = _BAD_CHAR_RE.search(text)
+        text = buf[4:end]
+        bad = _BAD_CHAR_RE.search(text)
         if bad is not None:
             self._fail_at(4, 4 + bad.start())
         self._flush()
@@ -606,15 +606,15 @@ class xmlparser:
         self._advance(end + 3)
 
     def _pi(self, final):
-        var buf = self._buf
-        var end = buf.find("?>", 2)
+        buf = self._buf
+        end = buf.find("?>", 2)
         if end < 0:
             self._need(final, 5)
-        var m = _NAME_RE.match(buf, 2)
+        m = _NAME_RE.match(buf, 2)
         if m is None:
             self._fail_at(4, 2)
-        var target = m.group()
-        var rest = buf[m.end():end]
+        target = m.group()
+        rest = buf[m.end():end]
         if target.lower() == "xml":
             if target == "xml" and self._index == 0 and self._state == 0 and not self._seen_decl_pos:
                 self._xmldecl(buf[:end + 2])
@@ -624,7 +624,7 @@ class xmlparser:
             self._fail_at(17, 0)
         if rest and rest[0] not in " \t\n":
             self._fail_at(4, m.end())
-        var data = rest.lstrip(" \t\n")
+        data = rest.lstrip(" \t\n")
         self._flush()
         if self.ProcessingInstructionHandler is not None:
             self.ProcessingInstructionHandler(target, data)
@@ -633,15 +633,15 @@ class xmlparser:
         self._advance(end + 2)
 
     def _xmldecl(self, text):
-        var m = _XMLDECL_RE.fullmatch(text)
+        m = _XMLDECL_RE.fullmatch(text)
         if m is None:
             self._fail_at(30, 0)
-        var version = m.group(1)[1:-1]
-        var enc = m.group(2)
+        version = m.group(1)[1:-1]
+        enc = m.group(2)
         if enc is not None:
             enc = enc[1:-1]
-        var sa = m.group(3)
-        var standalone = -1
+        sa = m.group(3)
+        standalone = -1
         if sa is not None:
             standalone = 1 if sa[1:-1] == "yes" else 0
         self._standalone = standalone
@@ -651,14 +651,14 @@ class xmlparser:
             self._default(text)
 
     def _cdata(self, final):
-        var buf = self._buf
-        var end = buf.find("]]>", 9)
+        buf = self._buf
+        end = buf.find("]]>", 9)
         if end < 0:
             if final:
                 self._fail(20, *self._pos_at(len(buf)))
             raise _Stop()
-        var text = buf[9:end]
-        var bad = _BAD_CHAR_RE.search(text)
+        text = buf[9:end]
+        bad = _BAD_CHAR_RE.search(text)
         if bad is not None:
             self._fail_at(4, 9 + bad.start())
         self._flush()
@@ -676,7 +676,7 @@ class xmlparser:
     # references ───────────────────────────────────────────────────────────
     def _charref(self, body, k):
         # body: "#123" or "#x1F"; k: the buffer index of its '&'
-        var num = -1
+        num = -1
         try:
             if body[1:2] == "x":
                 if _re.fullmatch("[0-9a-fA-F]+", body[2:]):
@@ -698,12 +698,12 @@ class xmlparser:
             if final:
                 self._fail_at(5, k)
             return -1
-        var j = k + 1
+        j = k + 1
         if buf[j] == "#":
-            var m = _re.compile("#(x[0-9a-fA-F]*|[0-9]*)").match(buf, j)
+            m = _re.compile("#(x[0-9a-fA-F]*|[0-9]*)").match(buf, j)
             j = m.end()
         else:
-            var m = _NAME_RE.match(buf, j)
+            m = _NAME_RE.match(buf, j)
             if m is None:
                 self._fail_at(4, j)
             j = m.end()
@@ -716,21 +716,21 @@ class xmlparser:
         return j
 
     def _reference(self, final):
-        var buf = self._buf
-        var j = self._ref_end(buf, 0, final)
+        buf = self._buf
+        j = self._ref_end(buf, 0, final)
         if j < 0:
             raise _Stop()
-        var body = buf[1:j]
+        body = buf[1:j]
         if body[0] == "#":
             self._chardata(self._charref(body, 0))
             self._advance(j + 1)
             return
-        var t = _PREDEF.get(body)
+        t = _PREDEF.get(body)
         if t is not None:
             self._chardata(t)
             self._advance(j + 1)
             return
-        var val = self._entities.get(body)
+        val = self._entities.get(body)
         if val is None:
             if body in self._ext_entities or (self._dtd_external and self._standalone != 1):
                 self._flush()
@@ -750,16 +750,16 @@ class xmlparser:
             return
         # replacement text with markup or references: parsed as content
         # in place (the entity's depth guards against recursion)
-        var depth = getattr(self, "_edepth", {})
+        depth = getattr(self, "_edepth", {})
         if depth.get(body, 0) > 0:
             self._fail_at(12, 0)
         self._advance(j + 1)
-        var rest = self._buf
-        var saved = (self._line, self._col, self._index)
+        rest = self._buf
+        saved = (self._line, self._col, self._index)
         self._buf = val
         depth[body] = depth.get(body, 0) + 1
         self._edepth = depth
-        var level = len(self._stack)
+        level = len(self._stack)
         try:
             while self._buf:
                 self._content(True)
@@ -779,23 +779,23 @@ class xmlparser:
         # normalize an attribute value; k is the buffer index of raw[0]
         if "<" in raw:
             self._fail_at(4, k + raw.find("<"))
-        var bad = _BAD_CHAR_RE.search(raw)
+        bad = _BAD_CHAR_RE.search(raw)
         if bad is not None:
             self._fail_at(4, k + bad.start())
         if "&" not in raw:
             return raw.replace("\t", " ").replace("\n", " ")
-        var out = []
-        var i = 0
+        out = []
+        i = 0
         while i < len(raw):
-            var a = raw.find("&", i)
+            a = raw.find("&", i)
             if a < 0:
                 out.append(raw[i:].replace("\t", " ").replace("\n", " "))
                 break
             out.append(raw[i:a].replace("\t", " ").replace("\n", " "))
-            var e = raw.find(";", a)
+            e = raw.find(";", a)
             if e < 0:
                 self._fail_at(4, k + len(raw))
-            var body = raw[a + 1:e]
+            body = raw[a + 1:e]
             if body[:1] == "#":
                 out.append(self._charref(body, k + a))
             elif body in _PREDEF:
@@ -818,21 +818,21 @@ class xmlparser:
 
     # tags ─────────────────────────────────────────────────────────────────
     def _start_tag(self, final):
-        var buf = self._buf
-        var m = _NAME_RE.match(buf, 1)
+        buf = self._buf
+        m = _NAME_RE.match(buf, 1)
         if m is None:
             if len(buf) < 2:
                 self._need(final, 5)
             self._fail_at(4, 1)
-        var name = m.group()
-        var i = m.end()
-        var attrs = []          # (name, value, buffer index)
-        var n = len(buf)
+        name = m.group()
+        i = m.end()
+        attrs = []          # (name, value, buffer index)
+        n = len(buf)
         while True:
-            var ws = _WS_RE.match(buf, i).end()
+            ws = _WS_RE.match(buf, i).end()
             if ws >= n:
                 self._need(final, 5)
-            var ch = buf[ws]
+            ch = buf[ws]
             if ch == ">" or ch == "/":
                 if ch == "/":
                     if ws + 1 >= n:
@@ -845,11 +845,11 @@ class xmlparser:
                 return
             if ws == i:
                 self._fail_at(4, i)
-            var am = _NAME_RE.match(buf, ws)
+            am = _NAME_RE.match(buf, ws)
             if am is None:
                 self._fail_at(4, ws)
-            var an = am.group()
-            var j = _WS_RE.match(buf, am.end()).end()
+            an = am.group()
+            j = _WS_RE.match(buf, am.end()).end()
             if j >= n:
                 self._need(final, 5)
             if buf[j] != "=":
@@ -857,14 +857,14 @@ class xmlparser:
             j = _WS_RE.match(buf, j + 1).end()
             if j >= n:
                 self._need(final, 5)
-            var q = buf[j]
+            q = buf[j]
             if q != '"' and q != "'":
                 self._fail_at(4, j)
-            var e = buf.find(q, j + 1)
+            e = buf.find(q, j + 1)
             if e < 0:
                 if not final:
                     raise _Stop()
-                var lt = buf.find("<", j + 1)
+                lt = buf.find("<", j + 1)
                 if lt >= 0:
                     self._fail_at(4, lt)
                 self._fail_at(5, 0)
@@ -876,15 +876,15 @@ class xmlparser:
 
     def _qname(self, raw, k, is_attr):
         # the expanded name of raw (namespace processing), or raise
-        var colon = raw.find(":")
-        var prefix = None
-        var local = raw
+        colon = raw.find(":")
+        prefix = None
+        local = raw
         if colon >= 0:
             prefix = raw[:colon]
             local = raw[colon + 1:]
             if not prefix or not local or ":" in local:
                 return raw
-        var uri = None
+        uri = None
         if prefix is None:
             if is_attr:
                 return raw
@@ -895,32 +895,32 @@ class xmlparser:
             uri = self._ns[-1].get(prefix)
             if uri is None:
                 self._fail_at(27, 0)
-        var out = uri + self._sep + local
+        out = uri + self._sep + local
         if self.namespace_prefixes and prefix is not None:
             out = out + self._sep + prefix
         return out
 
     def _element(self, name, attrs, empty, length):
-        var buf = self._buf
+        buf = self._buf
         # defaults from the DTD
-        var defs = self._attdefaults.get(name)
+        defs = self._attdefaults.get(name)
         if defs:
-            var have = set(a[0] for a in attrs)
-            var extra = []
+            have = set(a[0] for a in attrs)
+            extra = []
             for d in defs:
                 if d[0] not in have:
                     extra.append((d[0], d[1], -1, -1))
             if extra and not self.specified_attributes:
                 attrs = attrs + extra
-        var declared = []
+        declared = []
         if self._sep is not None:
-            var scope = None
-            var plain = []
+            scope = None
+            plain = []
             for a in attrs:
-                var an = a[0]
+                an = a[0]
                 if an == "xmlns" or an.startswith("xmlns:"):
-                    var pfx = an[6:] if an != "xmlns" else ""
-                    var uri = self._attvalue(a[1], a[2]) if a[2] >= 0 else a[1]
+                    pfx = an[6:] if an != "xmlns" else ""
+                    uri = self._attvalue(a[1], a[2]) if a[2] >= 0 else a[1]
                     if pfx == "xmlns":
                         self._fail_at(39, a[3])
                     if pfx == "xml" and uri != _NS_XML:
@@ -944,14 +944,14 @@ class xmlparser:
         for d in declared:
             if self.StartNamespaceDeclHandler is not None:
                 self.StartNamespaceDeclHandler(d[0] if d[0] else None, d[1] if d[1] else None)
-        var ename = name
-        var names = []
-        var values = []
+        ename = name
+        names = []
+        values = []
         if self._sep is not None:
             ename = self._qname(name, 1, False)
-            var seen = set()
+            seen = set()
             for a in attrs:
-                var qn = self._qname(a[0], a[3], True) if a[3] >= 0 else a[0]
+                qn = self._qname(a[0], a[3], True) if a[3] >= 0 else a[0]
                 if qn in seen:
                     self._fail_at(8, a[3])
                 seen.add(qn)
@@ -964,16 +964,16 @@ class xmlparser:
         if self._state == 0:
             self._state = 1
         self._stack.append((name, [d[0] for d in declared], self._index))
-        var h = self.StartElementHandler
+        h = self.StartElementHandler
         if h is not None:
             if self.ordered_attributes:
-                var lst = []
+                lst = []
                 for q in range(len(names)):
                     lst.append(names[q])
                     lst.append(values[q])
                 h(ename, lst)
             else:
-                var d = {}
+                d = {}
                 for q in range(len(names)):
                     d[names[q]] = values[q]
                 h(ename, d)
@@ -984,13 +984,13 @@ class xmlparser:
             self._close(ename)
 
     def _close(self, ename):
-        var top = self._stack.pop()
+        top = self._stack.pop()
         self._flush()
         if self.EndElementHandler is not None:
             self.EndElementHandler(ename)
         if self._sep is not None:
             self._ns.pop()
-            var pfxs = top[1]
+            pfxs = top[1]
             for q in range(len(pfxs) - 1, -1, -1):
                 if self.EndNamespaceDeclHandler is not None:
                     self.EndNamespaceDeclHandler(pfxs[q] if pfxs[q] else None)
@@ -998,21 +998,21 @@ class xmlparser:
             self._state = 2
 
     def _end_tag(self, final):
-        var buf = self._buf
-        var m = _NAME_RE.match(buf, 2)
+        buf = self._buf
+        m = _NAME_RE.match(buf, 2)
         if m is None:
             if len(buf) < 3:
                 self._need(final, 5)
             self._fail_at(4, 2)
-        var name = m.group()
-        var j = _WS_RE.match(buf, m.end()).end()
+        name = m.group()
+        j = _WS_RE.match(buf, m.end()).end()
         if j >= len(buf):
             self._need(final, 5)
         if buf[j] != ">":
             self._fail_at(4, j)
         if not self._stack or self._stack[-1][0] != name:
             self._fail_at(7, 2)
-        var ename = name
+        ename = name
         if self._sep is not None:
             ename = self._qname(name, 2, False)
         if self.EndElementHandler is None:
@@ -1022,16 +1022,16 @@ class xmlparser:
 
     # the DOCTYPE ──────────────────────────────────────────────────────────
     def _doctype(self, final):
-        var buf = self._buf
+        buf = self._buf
         # find the end: '>' outside quotes and outside the [internal subset]
-        var i = 9
-        var n = len(buf)
-        var depth = 0
-        var end = -1
+        i = 9
+        n = len(buf)
+        depth = 0
+        end = -1
         while i < n:
-            var c = buf[i]
+            c = buf[i]
             if c == '"' or c == "'":
-                var e = buf.find(c, i + 1)
+                e = buf.find(c, i + 1)
                 if e < 0:
                     break
                 i = e + 1
@@ -1041,7 +1041,7 @@ class xmlparser:
             elif c == "]":
                 depth -= 1
             elif c == "<" and buf.startswith("<!--", i):
-                var e = buf.find("-->", i + 4)
+                e = buf.find("-->", i + 4)
                 if e < 0:
                     break
                 i = e + 3
@@ -1053,32 +1053,32 @@ class xmlparser:
         if end < 0:
             self._need(final, 5)
         self._had_doctype = True
-        var text = buf[:end + 1]
-        var pos = 9
-        var ws = _WS_RE.match(text, pos).end()
+        text = buf[:end + 1]
+        pos = 9
+        ws = _WS_RE.match(text, pos).end()
         if ws == pos:
             self._fail_at(2, pos)
-        var m = _NAME_RE.match(text, ws)
+        m = _NAME_RE.match(text, ws)
         if m is None:
             self._fail_at(2, ws)
-        var name = m.group()
-        var pieces = ["<!DOCTYPE", text[pos:ws], name]
+        name = m.group()
+        pieces = ["<!DOCTYPE", text[pos:ws], name]
         pos = m.end()
-        var sysid = None
-        var pubid = None
-        var p2 = _WS_RE.match(text, pos).end()
+        sysid = None
+        pubid = None
+        p2 = _WS_RE.match(text, pos).end()
         if text.startswith("SYSTEM", p2) or text.startswith("PUBLIC", p2):
-            var kw = text[p2:p2 + 6]
+            kw = text[p2:p2 + 6]
             pieces.append(text[pos:p2])
             pieces.append(kw)
             pos = p2 + 6
-            var lits = []
-            var count = 1 if kw == "SYSTEM" else 2
+            lits = []
+            count = 1 if kw == "SYSTEM" else 2
             for q in range(count):
-                var w = _WS_RE.match(text, pos).end()
+                w = _WS_RE.match(text, pos).end()
                 if w == pos or w >= len(text) or text[w] not in "\"'":
                     self._fail_at(2, w)
-                var e = text.find(text[w], w + 1)
+                e = text.find(text[w], w + 1)
                 pieces.append(text[pos:w])
                 pieces.append(text[w:e + 1])
                 lits.append(text[w + 1:e])
@@ -1089,8 +1089,8 @@ class xmlparser:
                 pubid = lits[0]
                 sysid = lits[1]
             self._dtd_external = True
-        var w = _WS_RE.match(text, pos).end()
-        var has_internal = w < len(text) and text[w] == "["
+        w = _WS_RE.match(text, pos).end()
+        has_internal = w < len(text) and text[w] == "["
         if self.StartDoctypeDeclHandler is not None:
             self._flush()
             self.StartDoctypeDeclHandler(name, sysid, pubid, 1 if has_internal else 0)
@@ -1099,7 +1099,7 @@ class xmlparser:
                 if p:
                     self._default(p)
         if has_internal:
-            var close = text.rfind("]")
+            close = text.rfind("]")
             if text[w:w + 1] == "[" and self.StartDoctypeDeclHandler is None:
                 self._default("[")
             self._subset(text[w + 1:close], w + 1)
@@ -1115,61 +1115,61 @@ class xmlparser:
         # a quoted literal at s[i]: (value, index after it)
         if i >= len(s) or s[i] not in "\"'":
             return None, i
-        var e = s.find(s[i], i + 1)
+        e = s.find(s[i], i + 1)
         if e < 0:
             return None, i
         return s[i + 1:e], e + 1
 
     def _subset(self, s, base):
-        var i = 0
-        var n = len(s)
+        i = 0
+        n = len(s)
         while i < n:
-            var w = _WS_RE.match(s, i).end()
+            w = _WS_RE.match(s, i).end()
             if w >= n:
                 break
             i = w
             if s.startswith("<!--", i):
-                var e = s.find("-->", i + 4)
+                e = s.find("-->", i + 4)
                 if self.CommentHandler is not None:
                     self.CommentHandler(s[i + 4:e])
                 i = e + 3
                 continue
             if s.startswith("<?", i):
-                var e = s.find("?>", i + 2)
-                var m = _NAME_RE.match(s, i + 2)
+                e = s.find("?>", i + 2)
+                m = _NAME_RE.match(s, i + 2)
                 if m is not None and self.ProcessingInstructionHandler is not None:
                     self.ProcessingInstructionHandler(m.group(), s[m.end():e].lstrip(" \t\n"))
                 i = e + 2
                 continue
             if s[i] == "%":
-                var e = s.find(";", i)
+                e = s.find(";", i)
                 self._dtd_external = True
                 i = e + 1 if e > 0 else n
                 continue
             # a declaration: up to its '>' outside quotes
-            var j = i + 2
+            j = i + 2
             while j < n and s[j] != ">":
                 if s[j] in "\"'":
-                    var e = s.find(s[j], j + 1)
+                    e = s.find(s[j], j + 1)
                     j = e + 1 if e > 0 else n
                 else:
                     j += 1
-            var decl = s[i:j + 1]
+            decl = s[i:j + 1]
             if decl.startswith("<!ENTITY"):
                 self._entity_decl(decl)
             elif decl.startswith("<!ATTLIST"):
                 self._attlist_decl(decl)
             elif decl.startswith("<!ELEMENT"):
                 if self.ElementDeclHandler is not None:
-                    var parts = decl[9:-1].split(None, 1)
+                    parts = decl[9:-1].split(None, 1)
                     if len(parts) == 2:
                         self.ElementDeclHandler(parts[0], parts[1].strip())
             elif decl.startswith("<!NOTATION"):
                 if self.NotationDeclHandler is not None:
-                    var parts = decl[10:-1].split()
+                    parts = decl[10:-1].split()
                     if parts:
-                        var lit = _re.findall("\"([^\"]*)\"|'([^']*)'", decl)
-                        var vals = [a or b for a, b in lit]
+                        lit = _re.findall("\"([^\"]*)\"|'([^']*)'", decl)
+                        vals = [a or b for a, b in lit]
                         if "PUBLIC" in parts:
                             self.NotationDeclHandler(parts[0], self._base, vals[1] if len(vals) > 1 else None, vals[0] if vals else None)
                         else:
@@ -1179,20 +1179,20 @@ class xmlparser:
             i = j + 1
 
     def _entity_decl(self, decl):
-        var s = decl[8:-1]
-        var i = _WS_RE.match(s, 0).end()
-        var is_pe = False
+        s = decl[8:-1]
+        i = _WS_RE.match(s, 0).end()
+        is_pe = False
         if s[i:i + 1] == "%":
             is_pe = True
             i = _WS_RE.match(s, i + 1).end()
-        var m = _NAME_RE.match(s, i)
+        m = _NAME_RE.match(s, i)
         if m is None:
             return
-        var name = m.group()
+        name = m.group()
         i = _WS_RE.match(s, m.end()).end()
         if s[i:i + 1] in ("\"", "'"):
-            var lit = self._literal(s, i)
-            var value = lit[0]
+            lit = self._literal(s, i)
+            value = lit[0]
             # character references are replaced when the entity is declared
             value = _re.sub("&#(x[0-9a-fA-F]+|[0-9]+);",
                             lambda mm: chr(int(mm.group(1)[1:], 16)) if mm.group(1)[0] == "x" else chr(int(mm.group(1))),
@@ -1203,22 +1203,22 @@ class xmlparser:
                 self.EntityDeclHandler(name, 1 if is_pe else 0, value, self._base, None, None, None)
             return
         # an external entity
-        var sysid = None
-        var pubid = None
-        var notation = None
+        sysid = None
+        pubid = None
+        notation = None
         if s.startswith("SYSTEM", i):
-            var lit = self._literal(s, _WS_RE.match(s, i + 6).end())
+            lit = self._literal(s, _WS_RE.match(s, i + 6).end())
             sysid = lit[0]
             i = lit[1]
         elif s.startswith("PUBLIC", i):
-            var lit = self._literal(s, _WS_RE.match(s, i + 6).end())
+            lit = self._literal(s, _WS_RE.match(s, i + 6).end())
             pubid = lit[0]
-            var lit2 = self._literal(s, _WS_RE.match(s, lit[1]).end())
+            lit2 = self._literal(s, _WS_RE.match(s, lit[1]).end())
             sysid = lit2[0]
             i = lit2[1]
-        var w = _WS_RE.match(s, i).end()
+        w = _WS_RE.match(s, i).end()
         if s.startswith("NDATA", w):
-            var mm = _NAME_RE.match(s, _WS_RE.match(s, w + 5).end())
+            mm = _NAME_RE.match(s, _WS_RE.match(s, w + 5).end())
             if mm is not None:
                 notation = mm.group()
         if not is_pe:
@@ -1229,18 +1229,18 @@ class xmlparser:
             self.EntityDeclHandler(name, 1 if is_pe else 0, None, self._base, sysid, pubid, notation)
 
     def _attlist_decl(self, decl):
-        var s = decl[9:-1]
-        var toks = _re.findall("\"[^\"]*\"|'[^']*'|\\([^)]*\\)|[^ \t\n]+", s)
+        s = decl[9:-1]
+        toks = _re.findall("\"[^\"]*\"|'[^']*'|\\([^)]*\\)|[^ \t\n]+", s)
         if not toks:
             return
-        var elname = toks[0]
-        var k = 1
+        elname = toks[0]
+        k = 1
         while k + 2 <= len(toks):
-            var attname = toks[k]
-            var atype = toks[k + 1]
+            attname = toks[k]
+            atype = toks[k + 1]
             k += 2
-            var default = None
-            var required = 0
+            default = None
+            required = 0
             if k < len(toks) and toks[k] in ("#REQUIRED", "#IMPLIED"):
                 required = 1 if toks[k] == "#REQUIRED" else 0
                 k += 1
@@ -1252,8 +1252,8 @@ class xmlparser:
                 default = toks[k][1:-1]
                 k += 1
             if default is not None:
-                var lst = self._attdefaults.setdefault(elname, [])
-                var have = False
+                lst = self._attdefaults.setdefault(elname, [])
+                have = False
                 for d in lst:
                     if d[0] == attname:
                         have = True

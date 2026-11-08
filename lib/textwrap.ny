@@ -47,8 +47,8 @@ def _is_wp(c):
 
 def _dashes_then_word(s, p):
     # (?=-{2,}\w) at p
-    var n = len(s)
-    var q = p
+    n = len(s)
+    q = p
     while q < n and s[q] == "-":
         q = q + 1
     return q - p >= 2 and q < n and _is_word(s[q])
@@ -62,17 +62,17 @@ def _runs(s):
     # the runs of whitespace and of other characters in s, as (is_ws,
     # start, end): str.split over a copy whose whitespace is all spaces
     # finds them without a loop over every character
-    var t = s
+    t = s
     for c in "\t\n\x0b\x0c\r":
         if c in t:
             t = t.replace(c, " ")
-    var parts = t.split(" ")
-    var runs = []
-    var pos = 0
-    var ws_start = -1
-    var last = len(parts) - 1
+    parts = t.split(" ")
+    runs = []
+    pos = 0
+    ws_start = -1
+    last = len(parts) - 1
     for k in range(len(parts)):
-        var part = parts[k]
+        part = parts[k]
         if part != "":
             if ws_start >= 0:
                 runs.append((True, ws_start, pos))
@@ -94,7 +94,7 @@ def _split_word(s, i, n, chunks):
     while i < n:
         # an em-dash between words: (?<=wp) -{2,} (?=\w)
         if s[i] == "-" and i > 0 and _is_wp(s[i - 1]) and _dashes_then_word(s, i):
-            var q = i
+            q = i
             while q < n and s[q] == "-":
                 q = q + 1
             chunks.append(s[i:q])
@@ -102,12 +102,12 @@ def _split_word(s, i, n, chunks):
             continue
         # a word, possibly hyphenated: the shortest run after which one of
         # the three endings matches
-        var p = i + 1
-        var end = n
+        p = i + 1
+        end = n
         while p < n:
             if s[p] == "-":
                 # a hyphenated word: -(?:(?<=lt{2}-)|(?<=lt-lt-))(?=lt-?lt)
-                var behind = (_letter_at(s, p - 2) and _letter_at(s, p - 1)) or (_letter_at(s, p - 3) and p - 2 >= 0 and s[p - 2] == "-" and _letter_at(s, p - 1))
+                behind = (_letter_at(s, p - 2) and _letter_at(s, p - 1)) or (_letter_at(s, p - 3) and p - 2 >= 0 and s[p - 2] == "-" and _letter_at(s, p - 1))
                 if behind and _letter_at(s, p + 1) and (_letter_at(s, p + 2) or (p + 2 < n and s[p + 2] == "-" and _letter_at(s, p + 3))):
                     end = p + 1
                     break
@@ -124,12 +124,12 @@ def _split_word(s, i, n, chunks):
 def _split_hyphenated(s):
     # TextWrapper.wordsep_re.split(s), without the empty strings: only a
     # word with a hyphen in it can split into more than one chunk
-    var chunks = []
+    chunks = []
     for r in _runs(s):
         if r[0]:
             chunks.append(s[r[1]:r[2]])
         else:
-            var w = s[r[1]:r[2]]
+            w = s[r[1]:r[2]]
             if "-" in w:
                 _split_word(s, r[1], r[2], chunks)
             else:
@@ -139,7 +139,7 @@ def _split_hyphenated(s):
 
 def _split_simple(s):
     # TextWrapper.wordsep_simple_re.split(s): whitespace runs and the rest
-    var chunks = []
+    chunks = []
     for r in _runs(s):
         chunks.append(s[r[1]:r[2]])
     return chunks
@@ -147,8 +147,8 @@ def _split_simple(s):
 
 def _sentence_end(chunk):
     # [a-z][.!?]["']?\Z
-    var n = len(chunk)
-    var k = n - 1
+    n = len(chunk)
+    k = n - 1
     if k >= 0 and (chunk[k] == "\"" or chunk[k] == "'"):
         k = k - 1
     return k >= 1 and chunk[k] in ".!?" and "a" <= chunk[k - 1] and chunk[k - 1] <= "z"
@@ -188,7 +188,7 @@ class TextWrapper:
         return _split_simple(text)
 
     def _fix_sentence_endings(self, chunks):
-        var i = 0
+        i = 0
         while i < len(chunks) - 1:
             if chunks[i + 1] == " " and _sentence_end(chunks[i]):
                 chunks[i + 1] = "  "
@@ -197,14 +197,14 @@ class TextWrapper:
                 i = i + 1
 
     def _handle_long_word(self, reversed_chunks, cur_line, cur_len, width):
-        var space_left = 1 if width < 1 else width - cur_len
+        space_left = 1 if width < 1 else width - cur_len
         if self.break_long_words:
-            var end = space_left
-            var chunk = reversed_chunks[-1]
+            end = space_left
+            chunk = reversed_chunks[-1]
             if self.break_on_hyphens and len(chunk) > space_left:
                 # break after the last hyphen, if there are non-hyphens
                 # before it
-                var hyphen = chunk.rfind("-", 0, space_left)
+                hyphen = chunk.rfind("-", 0, space_left)
                 if hyphen > 0 and len(chunk[:hyphen].replace("-", "")) > 0:
                     end = hyphen + 1
             cur_line.append(chunk[:end])
@@ -213,10 +213,10 @@ class TextWrapper:
             cur_line.append(reversed_chunks.pop())
 
     def _wrap_chunks(self, chunks):
-        var lines = []
+        lines = []
         if self.width <= 0:
             raise ValueError("invalid width %r (must be > 0)" % self.width)
-        var indent = ""
+        indent = ""
         if self.max_lines is not None:
             if self.max_lines > 1:
                 indent = self.subsequent_indent
@@ -226,17 +226,17 @@ class TextWrapper:
                 raise ValueError("placeholder too large for max width")
         chunks.reverse()
         while chunks:
-            var cur_line = []
-            var cur_len = 0
+            cur_line = []
+            cur_len = 0
             if lines:
                 indent = self.subsequent_indent
             else:
                 indent = self.initial_indent
-            var width = self.width - len(indent)
+            width = self.width - len(indent)
             if self.drop_whitespace and chunks[-1].strip() == "" and lines:
                 chunks.pop()
             while chunks:
-                var l = len(chunks[-1])
+                l = len(chunks[-1])
                 if cur_len + l <= width:
                     cur_line.append(chunks.pop())
                     cur_len = cur_len + l
@@ -251,11 +251,11 @@ class TextWrapper:
                 cur_len = cur_len - len(cur_line[-1])
                 cur_line.pop()
             if cur_line:
-                var rest_blank = (not chunks) or (self.drop_whitespace and len(chunks) == 1 and not chunks[0].strip())
+                rest_blank = (not chunks) or (self.drop_whitespace and len(chunks) == 1 and not chunks[0].strip())
                 if self.max_lines is None or len(lines) + 1 < self.max_lines or (rest_blank and cur_len <= width):
                     lines.append(indent + "".join(cur_line))
                 else:
-                    var placed = False
+                    placed = False
                     while cur_line:
                         if cur_line[-1].strip() and cur_len + len(self.placeholder) <= width:
                             cur_line.append(self.placeholder)
@@ -265,9 +265,9 @@ class TextWrapper:
                         cur_len = cur_len - len(cur_line[-1])
                         cur_line.pop()
                     if not placed:
-                        var done = False
+                        done = False
                         if lines:
-                            var prev_line = lines[-1].rstrip()
+                            prev_line = lines[-1].rstrip()
                             if len(prev_line) + len(self.placeholder) <= self.width:
                                 lines[-1] = prev_line + self.placeholder
                                 done = True
@@ -280,7 +280,7 @@ class TextWrapper:
         return self._split(self._munge_whitespace(text))
 
     def wrap(self, text):
-        var chunks = self._split_chunks(text)
+        chunks = self._split_chunks(text)
         if self.fix_sentence_endings:
             self._fix_sentence_endings(chunks)
         return self._wrap_chunks(chunks)
@@ -298,25 +298,25 @@ def fill(text, width=70, **kwargs):
 
 
 def shorten(text, width, **kwargs):
-    var w = TextWrapper(width=width, max_lines=1, **kwargs)
+    w = TextWrapper(width=width, max_lines=1, **kwargs)
     return w.fill(" ".join(text.strip().split()))
 
 
 def dedent(text):
     # remove the common leading whitespace (spaces and tabs, compared as
     # they are) of the lines; lines of only spaces and tabs become empty
-    var lines = text.split("\n")
-    var margin = None
+    lines = text.split("\n")
+    margin = None
     for k in range(len(lines)):
-        var line = lines[k]
-        var j = 0
+        line = lines[k]
+        j = 0
         while j < len(line) and (line[j] == " " or line[j] == "\t"):
             j = j + 1
         if j == len(line):
             if j > 0:
                 lines[k] = ""
             continue
-        var ind = line[:j]
+        ind = line[:j]
         if margin is None:
             margin = ind
         elif ind.startswith(margin):
@@ -329,7 +329,7 @@ def dedent(text):
                     margin = margin[:i]
                     break
     if margin:
-        var ml = len(margin)
+        ml = len(margin)
         for k in range(len(lines)):
             if lines[k].startswith(margin):
                 lines[k] = lines[k][ml:]
@@ -339,9 +339,9 @@ def dedent(text):
 def indent(text, prefix, predicate=None):
     # prefix every line for which predicate(line) is true (by default the
     # lines that are not just whitespace)
-    var out = []
+    out = []
     for line in text.splitlines(True):
-        var add = line.strip() if predicate is None else predicate(line)
+        add = line.strip() if predicate is None else predicate(line)
         if add:
             out.append(prefix + line)
         else:

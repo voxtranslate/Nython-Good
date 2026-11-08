@@ -80,25 +80,25 @@ __all__ = ["warn", "warn_explicit", "showwarning",
 
 def showwarning(message, category, filename, lineno, file=None, line=None):
     """Hook to write a warning to a file; replace if you like."""
-    var msg = WarningMessage(message, category, filename, lineno, file, line)
+    msg = WarningMessage(message, category, filename, lineno, file, line)
     _showwarnmsg_impl(msg)
 
 
 def formatwarning(message, category, filename, lineno, line=None):
     """Function to format a warning the standard way."""
-    var msg = WarningMessage(message, category, filename, lineno, None, line)
+    msg = WarningMessage(message, category, filename, lineno, None, line)
     return _formatwarnmsg_impl(msg)
 
 
 def _showwarnmsg_impl(msg):
-    var file = msg.file
+    file = msg.file
     if file is None:
         file = sys.stderr
         if file is None:
             # sys.stderr is None when run with pythonw.exe:
             # warnings get lost
             return
-    var text = _formatwarnmsg(msg)
+    text = _formatwarnmsg(msg)
     try:
         file.write(text)
     except OSError:
@@ -107,10 +107,10 @@ def _showwarnmsg_impl(msg):
 
 
 def _formatwarnmsg_impl(msg):
-    var category = msg.category.__name__
-    var s = str(msg.filename) + ":" + str(msg.lineno) + ": " + category + ": " + str(msg.message) + "\n"
+    category = msg.category.__name__
+    s = str(msg.filename) + ":" + str(msg.lineno) + ": " + category + ": " + str(msg.message) + "\n"
 
-    var line = None
+    line = None
     if msg.line is None:
         try:
             line = linecache.getline(msg.filename, msg.lineno)
@@ -136,7 +136,7 @@ _showwarning_orig = showwarning
 
 def _showwarnmsg(msg):
     """Hook to write a warning to a file; replace if you like."""
-    var sw = getattr(_self, "showwarning", _showwarning_orig)
+    sw = getattr(_self, "showwarning", _showwarning_orig)
     if sw is not _showwarning_orig:
         # warnings.showwarning() was replaced
         if not callable(sw):
@@ -152,7 +152,7 @@ _formatwarning_orig = formatwarning
 
 def _formatwarnmsg(msg):
     """Function to format a warning the standard way."""
-    var fw = getattr(_self, "formatwarning", _formatwarning_orig)
+    fw = getattr(_self, "formatwarning", _formatwarning_orig)
     if fw is not _formatwarning_orig:
         # warnings.formatwarning() was replaced
         return fw(msg.message, msg.category, msg.filename, msg.lineno, msg.line)
@@ -185,8 +185,8 @@ def filterwarnings(action, message="", category=Warning, module="", lineno=0,
     assert isinstance(module, str), "module must be a string"
     assert isinstance(lineno, int) and lineno >= 0, "lineno must be an int >= 0"
 
-    var mre = None
-    var modre = None
+    mre = None
+    modre = None
     if message or module:
         import re
         if message:
@@ -221,8 +221,8 @@ def _same_filter(a, b):
     if a[0] != b[0] or a[2] is not b[2] or a[4] != b[4]:
         return False
     for i in [1, 3]:
-        var x = a[i]
-        var y = b[i]
+        x = a[i]
+        y = b[i]
         if x is None or y is None:
             if not (x is None and y is None):
                 return False
@@ -235,10 +235,10 @@ def _same_filter(a, b):
 def _add_filter(action, message, category, module, lineno, append=False):
     # Remove possible duplicate filters, so new one will be placed
     # in correct place. If append=True and duplicate exists, do nothing.
-    var item = (action, message, category, module, lineno)
-    var fl = _filter_list()
-    var i = 0
-    var found = -1
+    item = (action, message, category, module, lineno)
+    fl = _filter_list()
+    i = 0
+    found = -1
     while i < len(fl):
         if _same_filter(fl[i], item):
             found = i
@@ -256,7 +256,7 @@ def _add_filter(action, message, category, module, lineno, append=False):
 
 def resetwarnings():
     """Clear the list of warning filters, so that no filters are active."""
-    var fl = _filter_list()
+    fl = _filter_list()
     fl[:] = []
     _filters_mutated()
 
@@ -277,17 +277,17 @@ def _processoptions(args):
 
 # Helper for _processoptions()
 def _setoption(arg):
-    var parts = arg.split(":")
+    parts = arg.split(":")
     if len(parts) > 5:
         raise _OptionError("too many fields (max 5): " + repr(arg))
     while len(parts) < 5:
         parts.append("")
-    var fields = [s.strip() for s in parts]
-    var action = _getaction(fields[0])
-    var message = fields[1]
-    var category = _getcategory(fields[2])
-    var module = fields[3]
-    var lineno = fields[4]
+    fields = [s.strip() for s in parts]
+    action = _getaction(fields[0])
+    message = fields[1]
+    category = _getcategory(fields[2])
+    module = fields[3]
+    lineno = fields[4]
     if message or module:
         import re
         if message:
@@ -295,7 +295,7 @@ def _setoption(arg):
         if module:
             module = re.escape(module) + "\\Z"
     if lineno:
-        var ok = True
+        ok = True
         try:
             lineno = int(lineno)
             if lineno < 0:
@@ -342,12 +342,12 @@ def _getcategory(category):
         if category in ("Exception", "BaseException", "ValueError", "TypeError", "RuntimeError"):
             raise _OptionError("invalid warning category: " + repr(category))
         raise _OptionError("unknown warning category: " + repr(category))
-    var cut = category.rfind(".")
-    var modname = category[:cut]
-    var klass = category[cut + 1:]
-    var cat = None
+    cut = category.rfind(".")
+    modname = category[:cut]
+    klass = category[cut + 1:]
+    cat = None
     try:
-        var m = __import__(modname)
+        m = __import__(modname)
         cat = getattr(m, klass)
     except ImportError:
         raise _OptionError("invalid module name: " + repr(modname)) from None
@@ -379,27 +379,27 @@ def warn(message, category=None, stacklevel=1, source=None, *, skip_file_prefixe
         stacklevel = max(2, stacklevel)
     # Get context information: the running frames, innermost first, as
     # (filename, lineno, function, module); index 0 is this function's own
-    var st = _ny_stack()
-    var level = stacklevel if stacklevel >= 1 else 1
-    var i = level
+    st = _ny_stack()
+    level = stacklevel if stacklevel >= 1 else 1
+    i = level
     if skip_file_prefixes and level > 1:
         # the caller, then level - 1 frames further out, not counting the
         # frames of the files named (3.12)
         i = 1
-        var n = 1
+        n = 1
         while n < level:
             i += 1
             while i < len(st) and _starts_with_any(st[i][0], skip_file_prefixes):
                 i += 1
             n += 1
-    var filename = "sys"
-    var lineno = 1
-    var module = "sys"
+    filename = "sys"
+    lineno = 1
+    module = "sys"
     if i < len(st):
         filename = st[i][0]
         lineno = st[i][1]
         module = st[i][3]
-    var registry = _registries.get(module)
+    registry = _registries.get(module)
     if registry is None:
         registry = {}
         _registries[module] = registry
@@ -433,25 +433,25 @@ def warn_explicit(message, category, filename, lineno,
     if registry.get("version", 0) != _version():
         registry.clear()
         registry["version"] = _version()
-    var text = None
+    text = None
     if isinstance(message, Warning):
         text = str(message)
         category = message.__class__
     else:
         text = message
         message = category(message)
-    var key = (text, category, lineno)
+    key = (text, category, lineno)
     # Quick test for common case
     if registry.get(key):
         return
     # Search the filters
-    var action = None
-    var item = None
+    action = None
+    item = None
     for it in _filter_list():
-        var msg = it[1]
-        var cat = it[2]
-        var mod = it[3]
-        var ln = it[4]
+        msg = it[1]
+        cat = it[2]
+        mod = it[3]
+        ln = it[4]
         if ((msg is None or _matches(msg, text)) and
             issubclass(category, cat) and
             (mod is None or _matches(mod, module)) and
@@ -474,8 +474,8 @@ def warn_explicit(message, category, filename, lineno,
     # Other actions
     if action == "once":
         registry[key] = True
-        var oncekey = (text, category)
-        var once = getattr(_self, "onceregistry", onceregistry)
+        oncekey = (text, category)
+        once = getattr(_self, "onceregistry", onceregistry)
         if once.get(oncekey):
             return
         once[oncekey] = True
@@ -483,7 +483,7 @@ def warn_explicit(message, category, filename, lineno,
         pass
     elif action == "module":
         registry[key] = True
-        var altkey = (text, category, 0)
+        altkey = (text, category, 0)
         if registry.get(altkey):
             return
         registry[altkey] = True
@@ -493,7 +493,7 @@ def warn_explicit(message, category, filename, lineno,
         # Unrecognized actions are errors
         raise RuntimeError("Unrecognized action (" + repr(action) + ") in warnings.filters:\n " + repr(item))
     # Print message and context
-    var wm = WarningMessage(message, category, filename, lineno, source=source)
+    wm = WarningMessage(message, category, filename, lineno, source=source)
     _showwarnmsg(wm)
 
 
@@ -572,12 +572,12 @@ class catch_warnings:
             self._filter = (action, category, lineno, append)
 
     def __repr__(self):
-        var args = []
+        args = []
         if self._record:
             args.append("record=True")
         if self._module is not _self:
             args.append("module=" + repr(self._module))
-        var name = type(self).__name__
+        name = type(self).__name__
         return name + "(" + ", ".join(args) + ")"
 
     def __enter__(self):
@@ -592,10 +592,10 @@ class catch_warnings:
         self._showwarning = self._module.showwarning
         self._showwarnmsg_impl = self._module._showwarnmsg_impl
         if self._filter is not None:
-            var f = self._filter
+            f = self._filter
             self._module.simplefilter(f[0], f[1], f[2], f[3])
         if self._record:
-            var log = []
+            log = []
             self._module._showwarnmsg_impl = log.append
             # Reset showwarning() to the default implementation to make sure
             # that _showwarnmsg() calls _showwarnmsg_impl()
@@ -650,16 +650,16 @@ class deprecated:
         self.stacklevel = stacklevel
 
     def __call__(self, arg):
-        var msg = self.message
-        var category = self.category
-        var stacklevel = self.stacklevel
+        msg = self.message
+        category = self.category
+        stacklevel = self.stacklevel
         if category is None:
             arg.__deprecated__ = msg
             return arg
         if _is_class(arg):
             # instantiating it warns: a subclass made here whose __init__
             # (or __new__) warns first, standing in for the class
-            var original_init = getattr(arg, "__init__", None)
+            original_init = getattr(arg, "__init__", None)
 
             def wrapped_init(self, *args, **kwargs):
                 if type(self) is arg:
@@ -706,7 +706,7 @@ def _deprecated(name, message=_DEPRECATED_MSG, *, remove, _version=sys.version_i
 
 
 def _warn_unawaited_coroutine(coro):
-    var msg = "coroutine '" + str(getattr(coro, "__qualname__", coro)) + "' was never awaited"
+    msg = "coroutine '" + str(getattr(coro, "__qualname__", coro)) + "' was never awaited"
     warn(msg, category=RuntimeWarning, stacklevel=2, source=coro)
 
 
@@ -738,8 +738,8 @@ filters.append(("ignore", None, ResourceWarning, None, 0))
 
 # -W options and PYTHONWARNINGS, as Python processes them at startup
 def _startup_options():
-    var opts = []
-    var env = None
+    opts = []
+    env = None
     try:
         env = os_getenv("PYTHONWARNINGS")
     except Exception:
@@ -756,7 +756,7 @@ def _startup_options():
 def _init_options():
     # filterwarnings works on the module's own list while the namespace is
     # not yet built
-    var opts = _startup_options()
+    opts = _startup_options()
     for arg in opts:
         try:
             _setoption(arg)

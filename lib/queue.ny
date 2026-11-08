@@ -70,7 +70,7 @@ class Queue:
         placed in the queue.
         """
         with self.all_tasks_done:
-            var unfinished = self.unfinished_tasks - 1
+            unfinished = self.unfinished_tasks - 1
             if unfinished <= 0:
                 if unfinished < 0:
                     raise ValueError("task_done() called too many times")
@@ -127,9 +127,9 @@ class Queue:
                 elif timeout < 0:
                     raise ValueError("'timeout' must be a non-negative number")
                 else:
-                    var endtime = monotonic() + timeout
+                    endtime = monotonic() + timeout
                     while self._qsize() >= self.maxsize:
-                        var remaining = endtime - monotonic()
+                        remaining = endtime - monotonic()
                         if remaining <= 0.0:
                             raise Full()
                         self.not_full.wait(remaining)
@@ -158,13 +158,13 @@ class Queue:
             elif timeout < 0:
                 raise ValueError("'timeout' must be a non-negative number")
             else:
-                var endtime = monotonic() + timeout
+                endtime = monotonic() + timeout
                 while not self._qsize():
-                    var remaining = endtime - monotonic()
+                    remaining = endtime - monotonic()
                     if remaining <= 0.0:
                         raise Empty()
                     self.not_empty.wait(remaining)
-            var item = self._get()
+            item = self._get()
             self.not_full.notify()
             return item
 
@@ -205,12 +205,12 @@ class Queue:
 
 
 def _siftdown(heap, startpos, pos):
-    var newitem = heap[pos]
+    newitem = heap[pos]
     # Follow the path to the root, moving parents down until finding a place
     # newitem fits.
     while pos > startpos:
-        var parentpos = (pos - 1) >> 1
-        var parent = heap[parentpos]
+        parentpos = (pos - 1) >> 1
+        parent = heap[parentpos]
         if newitem < parent:
             heap[pos] = parent
             pos = parentpos
@@ -220,14 +220,14 @@ def _siftdown(heap, startpos, pos):
 
 
 def _siftup(heap, pos):
-    var endpos = len(heap)
-    var startpos = pos
-    var newitem = heap[pos]
+    endpos = len(heap)
+    startpos = pos
+    newitem = heap[pos]
     # Bubble up the smaller child until hitting a leaf.
-    var childpos = 2 * pos + 1    # leftmost child position
+    childpos = 2 * pos + 1    # leftmost child position
     while childpos < endpos:
         # Set childpos to index of smaller child.
-        var rightpos = childpos + 1
+        rightpos = childpos + 1
         if rightpos < endpos and not heap[childpos] < heap[rightpos]:
             childpos = rightpos
         # Move the smaller child up.
@@ -246,9 +246,9 @@ def _heappush(heap, item):
 
 
 def _heappop(heap):
-    var lastelt = heap.pop()
+    lastelt = heap.pop()
     if heap:
-        var returnitem = heap[0]
+        returnitem = heap[0]
         heap[0] = lastelt
         _siftup(heap, 0)
         return returnitem
@@ -327,9 +327,9 @@ class SimpleQueue:
                 while not len(self._queue):
                     self._not_empty.wait()
             else:
-                var endtime = monotonic() + timeout
+                endtime = monotonic() + timeout
                 while not len(self._queue):
-                    var remaining = endtime - monotonic()
+                    remaining = endtime - monotonic()
                     if remaining <= 0.0:
                         raise Empty()
                     self._not_empty.wait(remaining)

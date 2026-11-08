@@ -43,7 +43,7 @@ def register(func, *args, **kwargs):
 def unregister(func):
     """Unregister an exit function which was previously registered using
     atexit.register"""
-    var keep = []
+    keep = []
     for h in _ny_atexit_handlers:
         if not (h[0] == func):
             keep.append(h)

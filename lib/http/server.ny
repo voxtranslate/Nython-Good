@@ -40,13 +40,13 @@ def formatdate(timestamp=None):
     # RFC 9110 IMF-fixdate: "Sun, 06 Nov 1994 08:49:37 GMT"
     if timestamp == None:
         timestamp = time()
-    var t = time_gmtime(timestamp)
+    t = time_gmtime(timestamp)
     return _WEEKDAYS[t["weekday"]] + ", " + _two(t["day"]) + " " + _MONTHS[t["month"] - 1] + " " + str(t["year"]) + " " + _two(t["hour"]) + ":" + _two(t["minute"]) + ":" + _two(t["second"]) + " GMT"
 
 def parsedate(text):
     # The three HTTP date forms (IMF-fixdate, RFC 850, asctime) -> seconds
     # since the epoch, or none.
-    var s = text.strip()
+    s = text.strip()
     for fmt in ["%a, %d %b %Y %H:%M:%S GMT", "%A, %d-%b-%y %H:%M:%S GMT", "%a %b %d %H:%M:%S %Y"]:
         try:
             return time_timegm(time_strptime(s, fmt))
@@ -112,7 +112,7 @@ _DESCRIPTIONS = {
 }
 
 def _server_responses():
-    var out = {}
+    out = {}
     for code in http.responses:
         out[code] = [http.responses[code], _DESCRIPTIONS.get(code, http.responses[code])]
     return out
@@ -122,7 +122,7 @@ class HTTPServer(socketserver.TCPServer):
 
     def server_bind(self):
         socketserver.TCPServer.server_bind(self)
-        var a = self.server_address
+        a = self.server_address
         self.server_name = a[0]
         try:
             self.server_name = socket.getfqdn(a[0])
@@ -158,24 +158,24 @@ class BaseHTTPRequestHandler(socketserver.StreamRequestHandler):
     def parse_request(self):
         self.command = None
         self.request_version = self.default_request_version
-        var version = self.default_request_version
+        version = self.default_request_version
         self.close_connection = True
-        var requestline = self.raw_requestline.decode("iso-8859-1").rstrip("\r\n")
+        requestline = self.raw_requestline.decode("iso-8859-1").rstrip("\r\n")
         self.requestline = requestline
-        var words = requestline.split()
+        words = requestline.split()
         if len(words) == 0:
             return False
         if len(words) >= 3:
             version = words[-1]
-            var ok = version.startswith("HTTP/")
-            var nums = []
+            ok = version.startswith("HTTP/")
+            nums = []
             if ok:
                 nums = version[5:].split(".")
                 ok = len(nums) == 2 and nums[0].isdigit() and nums[1].isdigit() and len(nums[0]) <= 10 and len(nums[1]) <= 10
             if not ok:
                 self.send_error(http.HTTPStatus.BAD_REQUEST, "Bad request version (" + repr(version) + ")")
                 return False
-            var vn = [int(nums[0]), int(nums[1])]
+            vn = [int(nums[0]), int(nums[1])]
             if (vn[0] > 1 or (vn[0] == 1 and vn[1] >= 1)) and self.protocol_version >= "HTTP/1.1":
                 self.close_connection = False
             if vn[0] >= 2:
@@ -185,8 +185,8 @@ class BaseHTTPRequestHandler(socketserver.StreamRequestHandler):
         if not (len(words) >= 2 and len(words) <= 3):
             self.send_error(http.HTTPStatus.BAD_REQUEST, "Bad request syntax (" + repr(requestline) + ")")
             return False
-        var command = words[0]
-        var path = words[1]
+        command = words[0]
+        path = words[1]
         if len(words) == 2:
             self.close_connection = True
             if command != "GET":
@@ -205,12 +205,12 @@ class BaseHTTPRequestHandler(socketserver.StreamRequestHandler):
         except http.client.HTTPException as e:
             self.send_error(http.HTTPStatus.REQUEST_HEADER_FIELDS_TOO_LARGE, "Too many headers", str(e))
             return False
-        var conntype = self.headers.get("Connection", "")
+        conntype = self.headers.get("Connection", "")
         if conntype.lower() == "close":
             self.close_connection = True
         elif conntype.lower() == "keep-alive" and self.protocol_version >= "HTTP/1.1":
             self.close_connection = False
-        var expect = self.headers.get("Expect", "")
+        expect = self.headers.get("Expect", "")
         if expect.lower() == "100-continue" and self.protocol_version >= "HTTP/1.1" and self.request_version >= "HTTP/1.1":
             if not self.handle_expect_100():
                 return False
@@ -235,7 +235,7 @@ class BaseHTTPRequestHandler(socketserver.StreamRequestHandler):
                 return
             if not self.parse_request():
                 return
-            var mname = "do_" + self.command
+            mname = "do_" + self.command
             if not hasattr(self, mname):
                 self.send_error(http.HTTPStatus.NOT_IMPLEMENTED, "Unsupported method (" + repr(self.command) + ")")
                 return
@@ -253,7 +253,7 @@ class BaseHTTPRequestHandler(socketserver.StreamRequestHandler):
 
     def send_error(self, code, message=None, explain=None):
         code = int(code)
-        var pair = self.responses.get(code, ["???", "???"])
+        pair = self.responses.get(code, ["???", "???"])
         if message == None:
             message = pair[0]
         if explain == None:
@@ -261,9 +261,9 @@ class BaseHTTPRequestHandler(socketserver.StreamRequestHandler):
         self.log_error("code " + str(code) + ", message " + str(message))
         self.send_response(code, message)
         self.send_header("Connection", "close")
-        var body = None
+        body = None
         if code >= 200 and code != 204 and code != 205 and code != 304:
-            var content = self.error_message_format % {"code": code, "message": html_escape(str(message), False), "explain": html_escape(str(explain), False)}
+            content = self.error_message_format % {"code": code, "message": html_escape(str(message), False), "explain": html_escape(str(explain), False)}
             body = content.encode("utf-8", "replace")
             self.send_header("Content-Type", self.error_content_type)
             self.send_header("Content-Length", str(len(body)))
@@ -281,7 +281,7 @@ class BaseHTTPRequestHandler(socketserver.StreamRequestHandler):
         code = int(code)
         if self.request_version != "HTTP/0.9":
             if message == None:
-                var pair = self.responses.get(code)
+                pair = self.responses.get(code)
                 message = ""
                 if pair != None:
                     message = pair[0]
@@ -313,7 +313,7 @@ class BaseHTTPRequestHandler(socketserver.StreamRequestHandler):
         self.log_message(format, *args)
 
     def log_message(self, format, *args):
-        var text = format
+        text = format
         if len(args) > 0:
             text = format % tuple(args)
         eprint(self.address_string() + " - - [" + self.log_date_time_string() + "] " + text)
@@ -325,7 +325,7 @@ class BaseHTTPRequestHandler(socketserver.StreamRequestHandler):
         return formatdate(timestamp)
 
     def log_date_time_string(self):
-        var t = time_localtime(time())
+        t = time_localtime(time())
         return _two(t["day"]) + "/" + _MONTHS[t["month"] - 1] + "/" + str(t["year"]) + " " + _two(t["hour"]) + ":" + _two(t["minute"]) + ":" + _two(t["second"])
 
     def address_string(self):
@@ -345,7 +345,7 @@ _TYPES = {
 }
 
 def guess_type(path):
-    var dot = path.rfind(".")
+    dot = path.rfind(".")
     if dot < 0 or dot < path.rfind("/"):
         return "application/octet-stream"
     return _TYPES.get(path[dot:].lower(), "application/octet-stream")
@@ -365,7 +365,7 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
         BaseHTTPRequestHandler.__init__(self, request, client_address, server)
 
     def do_GET(self):
-        var f = self.send_head()
+        f = self.send_head()
         if f != None:
             try:
                 self.copyfile(f, self.wfile)
@@ -373,24 +373,24 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
                 f.close()
 
     def do_HEAD(self):
-        var f = self.send_head()
+        f = self.send_head()
         if f != None:
             f.close()
 
     def send_head(self):
-        var path = self.translate_path(self.path)
+        path = self.translate_path(self.path)
         if os_isdir(path):
-            var parts = urllib.parse.urlsplit(self.path)
+            parts = urllib.parse.urlsplit(self.path)
             if not parts.path.endswith("/"):
                 self.send_response(http.HTTPStatus.MOVED_PERMANENTLY)
-                var new_url = urllib.parse.urlunsplit((parts[0], parts[1], parts[2] + "/", parts[3], parts[4]))
+                new_url = urllib.parse.urlunsplit((parts[0], parts[1], parts[2] + "/", parts[3], parts[4]))
                 self.send_header("Location", new_url)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return None
-            var found = False
+            found = False
             for index in self.index_pages:
-                var ip = os_path_join(path, index)
+                ip = os_path_join(path, index)
                 if os_isfile(ip):
                     path = ip
                     found = True
@@ -400,17 +400,17 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
         if path.endswith("/") or not os_isfile(path):
             self.send_error(http.HTTPStatus.NOT_FOUND, "File not found")
             return None
-        var f = None
+        f = None
         try:
             f = open(path, "rb")
         except OSError:
             self.send_error(http.HTTPStatus.NOT_FOUND, "File not found")
             return None
         try:
-            var mtime = int(file_mtime(path) / 1000)
-            var ims = self.headers.get("If-Modified-Since")
+            mtime = int(file_mtime(path) / 1000)
+            ims = self.headers.get("If-Modified-Since")
             if ims != None and self.headers.get("If-None-Match") == None:
-                var since = parsedate(ims)
+                since = parsedate(ims)
                 if since != None and mtime <= since:
                     self.send_response(http.HTTPStatus.NOT_MODIFIED)
                     self.end_headers()
@@ -427,22 +427,22 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
             raise
 
     def list_directory(self, path):
-        var names = None
+        names = None
         try:
             names = os_listdir(path)
         except OSError:
             self.send_error(http.HTTPStatus.NOT_FOUND, "No permission to list directory")
             return None
         names = sorted(names, key=lambda a: a.lower())
-        var displaypath = urllib.parse.unquote(self.path)
+        displaypath = urllib.parse.unquote(self.path)
         displaypath = html_escape(displaypath, False)
-        var title = "Directory listing for " + displaypath
-        var r = ["<!DOCTYPE HTML>", "<html lang=\"en\">", "<head>", "<meta charset=\"utf-8\">",
+        title = "Directory listing for " + displaypath
+        r = ["<!DOCTYPE HTML>", "<html lang=\"en\">", "<head>", "<meta charset=\"utf-8\">",
                  "<title>" + title + "</title>", "</head>", "<body>", "<h1>" + title + "</h1>", "<hr>", "<ul>"]
         for name in names:
-            var fullname = os_path_join(path, name)
-            var shown = name
-            var link = name
+            fullname = os_path_join(path, name)
+            shown = name
+            link = name
             if os_isdir(fullname):
                 shown = name + "/"
                 link = name + "/"
@@ -451,7 +451,7 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
         r.append("<hr>")
         r.append("</body>")
         r.append("</html>\n")
-        var encoded = "\n".join(r).encode("utf-8")
+        encoded = "\n".join(r).encode("utf-8")
         self.send_response(http.HTTPStatus.OK)
         self.send_header("Content-type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(encoded)))
@@ -463,10 +463,10 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
         # dropped, so a request never leaves the directory.
         path = path.split("?", 1)[0]
         path = path.split("#", 1)[0]
-        var trailing = path.rstrip().endswith("/")
+        trailing = path.rstrip().endswith("/")
         path = urllib.parse.unquote(path)
-        var words = [w for w in path.split("/") if w != ""]
-        var out = self.directory
+        words = [w for w in path.split("/") if w != ""]
+        out = self.directory
         for word in words:
             if word == "." or word == ".." or word.find("\\") >= 0 or (len(word) >= 2 and word[1] == ":"):
                 continue
@@ -476,7 +476,7 @@ class SimpleHTTPRequestHandler(BaseHTTPRequestHandler):
         return out
 
     def copyfile(self, source, outputfile):
-        var chunk = source.read(65536)
+        chunk = source.read(65536)
         while len(chunk) > 0:
             outputfile.write(chunk)
             chunk = source.read(65536)
@@ -492,7 +492,7 @@ class _BytesFile:
     def read(self, n=-1):
         if n < 0:
             n = len(self.data) - self.pos
-        var out = self.data[self.pos:self.pos + n]
+        out = self.data[self.pos:self.pos + n]
         self.pos = self.pos + len(out)
         return out
 
@@ -501,8 +501,8 @@ class _BytesFile:
 
 def test(HandlerClass=SimpleHTTPRequestHandler, ServerClass=ThreadingHTTPServer, protocol="HTTP/1.0", port=8000, bind="127.0.0.1"):
     HandlerClass.protocol_version = protocol
-    var httpd = ServerClass((bind, port), HandlerClass)
-    var sa = httpd.socket.getsockname()
+    httpd = ServerClass((bind, port), HandlerClass)
+    sa = httpd.socket.getsockname()
     print("Serving HTTP on " + str(sa[0]) + " port " + str(sa[1]) + " (http://" + str(sa[0]) + ":" + str(sa[1]) + "/) ...")
     try:
         httpd.serve_forever()
@@ -515,12 +515,12 @@ def test(HandlerClass=SimpleHTTPRequestHandler, ServerClass=ThreadingHTTPServer,
 if __name__ == "__main__":
     import sys
     import argparse
-    var ap = argparse.ArgumentParser(prog="nython -m http.server", description="Serve a directory over HTTP.")
+    ap = argparse.ArgumentParser(prog="nython -m http.server", description="Serve a directory over HTTP.")
     ap.add_argument("port", nargs="?", type=int, default=8000, help="the port to listen on (default: 8000)")
     ap.add_argument("-b", "--bind", default="127.0.0.1", metavar="ADDRESS", help="the address to bind (default: 127.0.0.1)")
     ap.add_argument("-d", "--directory", default=os_getcwd(), help="the directory to serve (default: the working directory)")
     ap.add_argument("-p", "--protocol", default="HTTP/1.0", help="HTTP/1.0 or HTTP/1.1 (default: HTTP/1.0)")
-    var opts = ap.parse_args()
+    opts = ap.parse_args()
     class _DirHandler(SimpleHTTPRequestHandler):
         def __init__(self, *a):
             SimpleHTTPRequestHandler.__init__(self, *a, directory=opts.directory)

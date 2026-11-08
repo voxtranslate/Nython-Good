@@ -43,14 +43,14 @@ class BaseContext(object):
 
     def cpu_count(self):
         """Returns the number of CPUs in the system"""
-        var num = os.cpu_count()
+        num = os.cpu_count()
         if num is None:
             raise NotImplementedError('cannot determine number of cpus')
         return num
 
     def Manager(self):
         from multiprocessing.managers import SyncManager
-        var m = SyncManager()
+        m = SyncManager()
         m.start()
         return m
 
@@ -127,8 +127,8 @@ class BaseContext(object):
 
     def log_to_stderr(self, level=None):
         import logging
-        var logger = logging.getLogger("multiprocessing")
-        var handler = logging.StreamHandler()
+        logger = logging.getLogger("multiprocessing")
+        handler = logging.StreamHandler()
         handler.setFormatter(logging.Formatter('[%(levelname)s/%(processName)s] %(message)s'))
         logger.addHandler(handler)
         if level:

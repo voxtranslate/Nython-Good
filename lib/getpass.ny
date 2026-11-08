@@ -38,10 +38,10 @@ def getuser():
     Any failure to find a username raises OSError.
     """
     for name in ["LOGNAME", "USER", "LNAME", "USERNAME"]:
-        var user = os_getenv(name)
+        user = os_getenv(name)
         if user:
             return user
-    var u = os_username()
+    u = os_username()
     if u:
         return u
     raise OSError("No username set in the environment")
@@ -56,7 +56,7 @@ def _write_prompt(prompt, stream):
 
 
 def _readline():
-    var line = sys.stdin.readline()
+    line = sys.stdin.readline()
     if not line:
         raise EOFError()
     if line[-1] == "\n":
@@ -90,8 +90,8 @@ def unix_getpass(prompt="Password: ", stream=None):
     """
     if not stream_isatty(0) or os_system("stty -echo 2>/dev/null") != 0:
         return fallback_getpass(prompt, stream)
-    var out = _write_prompt(prompt, stream)
-    var line = None
+    out = _write_prompt(prompt, stream)
+    line = None
     try:
         line = _readline()
     finally:

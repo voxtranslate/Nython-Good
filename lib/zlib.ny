@@ -75,7 +75,7 @@ class error(Exception):
 
 # The natives raise ValueError("[zlib] ...") for zlib.error.
 def _reraise(e):
-    var m = str(e)
+    m = str(e)
     if m.startswith("[zlib] "):
         raise error(m[7:]) from None
     raise e
@@ -103,7 +103,7 @@ def adler32(data, value=1):
 
 
 def compress(data, level=-1, wbits=MAX_WBITS, nython_optimal=False):
-    var d = _data(data)
+    d = _data(data)
     if nython_optimal:
         return compress_optimal(d, 15, wbits)
     try:
@@ -113,7 +113,7 @@ def compress(data, level=-1, wbits=MAX_WBITS, nython_optimal=False):
 
 
 def compress_optimal(data, iterations=15, wbits=MAX_WBITS, block_splitting=True):
-    var d = _data(data)
+    d = _data(data)
     try:
         return _zlib_optimal(d, _int(iterations, "iterations"), _int(wbits, "wbits"), bool(block_splitting))
     except ValueError as e:
@@ -121,7 +121,7 @@ def compress_optimal(data, iterations=15, wbits=MAX_WBITS, block_splitting=True)
 
 
 def decompress(data, wbits=MAX_WBITS, bufsize=DEF_BUF_SIZE):
-    var d = _data(data)
+    d = _data(data)
     try:
         return _zlib_decompress(d, _int(wbits, "wbits"), _int(bufsize, "bufsize"))
     except ValueError as e:
@@ -133,7 +133,7 @@ class Compress:
         self._h = handle
 
     def compress(self, data):
-        var d = _data(data)
+        d = _data(data)
         try:
             return _zlib_ccompress(self._h, d)
         except ValueError as e:
@@ -177,7 +177,7 @@ class Decompress:
         return r[0]
 
     def decompress(self, data, max_length=0):
-        var d = _data(data)
+        d = _data(data)
         try:
             return self._take(_zlib_ddecompress(self._h, d, _int(max_length, "max_length")))
         except ValueError as e:
@@ -190,7 +190,7 @@ class Decompress:
             _reraise(e)
 
     def copy(self):
-        var c = Decompress(_zlib_copy(self._h))
+        c = Decompress(_zlib_copy(self._h))
         c.unused_data = self.unused_data
         c.unconsumed_tail = self.unconsumed_tail
         c.eof = self.eof
@@ -218,7 +218,7 @@ def compressobj(level=Z_DEFAULT_COMPRESSION, method=DEFLATED, wbits=MAX_WBITS, m
 
 
 def decompressobj(wbits=MAX_WBITS, zdict=b""):
-    var zd = None
+    zd = None
     if zdict is not None and len(zdict):
         zd = _data(zdict)
     return Decompress(_zlib_dnew(_int(wbits, "wbits"), zd))

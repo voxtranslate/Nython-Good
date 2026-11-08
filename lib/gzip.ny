@@ -53,13 +53,13 @@ class BadGzipFile(OSError):
 
 
 def _u32(v):
-    var x = int(v) & 0xffffffff
+    x = int(v) & 0xffffffff
     return bytes([x & 255, (x >> 8) & 255, (x >> 16) & 255, (x >> 24) & 255])
 
 
 def _le(b, off, n):
-    var v = 0
-    var i = n - 1
+    v = 0
+    i = n - 1
     while i >= 0:
         v = (v << 8) | b[off + i]
         i = i - 1
@@ -77,8 +77,8 @@ def open(filename, mode="rb", compresslevel=_COMPRESS_LEVEL_BEST, encoding=None,
             raise ValueError("Argument 'errors' not supported in binary mode")
         if newline is not None:
             raise ValueError("Argument 'newline' not supported in binary mode")
-    var gz_mode = mode.replace("t", "")
-    var binary_file = None
+    gz_mode = mode.replace("t", "")
+    binary_file = None
     if isinstance(filename, str) or isinstance(filename, bytes) or hasattr(filename, "__fspath__"):
         binary_file = GzipFile(filename, gz_mode, compresslevel)
     elif hasattr(filename, "read") or hasattr(filename, "write"):
@@ -113,10 +113,10 @@ class _PaddedFile:
         if self._read is None:
             return self.file.read(size)
         if self._read + size <= self._length:
-            var r = self._read
+            r = self._read
             self._read = self._read + size
             return self._buffer[r:self._read]
-        var r = self._read
+        r = self._read
         self._read = None
         return self._buffer[r:] + self.file.read(size - self._length + r)
 
@@ -139,9 +139,9 @@ class _PaddedFile:
 
 
 def _read_exact(fp, n):
-    var data = fp.read(n)
+    data = fp.read(n)
     while len(data) < n:
-        var b = fp.read(n - len(data))
+        b = fp.read(n - len(data))
         if not b:
             raise EOFError("Compressed file ended before the end-of-stream marker was reached")
         data = data + b
@@ -149,28 +149,28 @@ def _read_exact(fp, n):
 
 
 def _read_gzip_header(fp):
-    var magic = fp.read(2)
+    magic = fp.read(2)
     if magic == b"":
         return None
     if magic != b"\x1f\x8b":
         raise BadGzipFile("Not a gzipped file (" + repr(magic) + ")")
-    var h = _read_exact(fp, 8)
-    var method = h[0]
-    var flag = h[1]
-    var last_mtime = _le(h, 2, 4)
+    h = _read_exact(fp, 8)
+    method = h[0]
+    flag = h[1]
+    last_mtime = _le(h, 2, 4)
     if method != 8:
         raise BadGzipFile("Unknown compression method")
     if flag & FEXTRA:
-        var xl = _read_exact(fp, 2)
+        xl = _read_exact(fp, 2)
         _read_exact(fp, xl[0] | (xl[1] << 8))
     if flag & FNAME:
         while True:
-            var s = fp.read(1)
+            s = fp.read(1)
             if not s or s == b"\x00":
                 break
     if flag & FCOMMENT:
         while True:
-            var s = fp.read(1)
+            s = fp.read(1)
             if not s or s == b"\x00":
                 break
     if flag & FHCRC:
@@ -199,16 +199,16 @@ class _GzipReader:
 
     def read(self, size=-1):
         if size < 0:
-            var chunks = []
+            chunks = []
             while True:
-                var d = self.read(1 << 30)
+                d = self.read(1 << 30)
                 if not d:
                     break
                 chunks.append(d)
             return b"".join(chunks)
         if not size or self._eof:
             return b""
-        var uncompress = b""
+        uncompress = b""
         while True:
             if self._decompressor.eof:
                 self._read_eof()
@@ -216,14 +216,14 @@ class _GzipReader:
                 self._decompressor = zlib.decompressobj(-zlib.MAX_WBITS)
             if self._new_member:
                 self._init_read()
-                var m = _read_gzip_header(self._fp)
+                m = _read_gzip_header(self._fp)
                 if m is None:
                     self._size = self._pos
                     self._eof = True
                     return b""
                 self._last_mtime = m
                 self._new_member = False
-            var buf = self._fp.read(io.DEFAULT_BUFFER_SIZE)
+            buf = self._fp.read(io.DEFAULT_BUFFER_SIZE)
             uncompress = self._decompressor.decompress(buf, size)
             if self._decompressor.unconsumed_tail != b"":
                 self._fp.prepend(self._decompressor.unconsumed_tail)
@@ -239,15 +239,15 @@ class _GzipReader:
         return uncompress
 
     def _read_eof(self):
-        var t = _read_exact(self._fp, 8)
-        var crc32 = _le(t, 0, 4)
-        var isize = _le(t, 4, 4)
+        t = _read_exact(self._fp, 8)
+        crc32 = _le(t, 0, 4)
+        isize = _le(t, 4, 4)
         if crc32 != self._crc:
             raise BadGzipFile("CRC check failed " + hex(crc32) + " != " + hex(self._crc))
         elif isize != (self._stream_size & 0xffffffff):
             raise BadGzipFile("Incorrect length of data produced")
         # members may be followed by zero padding
-        var c = b"\x00"
+        c = b"\x00"
         while c == b"\x00":
             c = self._fp.read(1)
         if c:
@@ -281,7 +281,7 @@ class GzipFile(io.BufferedIOBase):
                 filename = ""
         else:
             filename = _fspath(filename)
-        var origmode = mode
+        origmode = mode
         if mode is None:
             mode = getattr(fileobj, "mode", "rb")
         self._rbuf = b""
@@ -313,23 +313,23 @@ class GzipFile(io.BufferedIOBase):
         return self._reader._last_mtime
 
     def __repr__(self):
-        var s = repr(self.fileobj)
+        s = repr(self.fileobj)
         return "<gzip " + s[1:-1] + " " + hex(id(self)) + ">"
 
     def _write_gzip_header(self, compresslevel):
-        var f = self.fileobj
+        f = self.fileobj
         f.write(b"\x1f\x8b\x08")
-        var fname = b""
+        fname = b""
         try:
-            var bn = os.path.basename(self.name)
+            bn = os.path.basename(self.name)
             fname = bn if isinstance(bn, bytes) else bn.encode("latin-1")
             if fname.endswith(b".gz"):
                 fname = fname[:-3]
         except UnicodeEncodeError:
             fname = b""
-        var flags = FNAME if fname else 0
+        flags = FNAME if fname else 0
         f.write(bytes([flags]))
-        var mtime = self._write_mtime
+        mtime = self._write_mtime
         if mtime is None:
             mtime = time.time()
         f.write(_u32(int(mtime)))
@@ -351,7 +351,7 @@ class GzipFile(io.BufferedIOBase):
         self._check_not_closed()
         if self.mode != WRITE:
             raise OSError(_EBADF, "write() on read-only GzipFile object")
-        var length = 0
+        length = 0
         if isinstance(data, bytes) or isinstance(data, bytearray):
             length = len(data)
         else:
@@ -369,7 +369,7 @@ class GzipFile(io.BufferedIOBase):
     def _fill(self, n):
         # at least n bytes buffered (fewer at the end)
         while len(self._rbuf) - self._rpos < n:
-            var d = self._reader.read(max(n, READ_BUFFER_SIZE))
+            d = self._reader.read(max(n, READ_BUFFER_SIZE))
             if not d:
                 break
             self._rbuf = self._rbuf[self._rpos:] + d
@@ -383,13 +383,13 @@ class GzipFile(io.BufferedIOBase):
     def read(self, size=-1):
         self._check_read("read")
         if size is None or size < 0:
-            var rest = self._rbuf[self._rpos:] + self._reader.read()
+            rest = self._rbuf[self._rpos:] + self._reader.read()
             self._rbuf = b""
             self._rpos = 0
             self._offset_r = self._offset_r + len(rest)
             return rest
         self._fill(size)
-        var out = self._rbuf[self._rpos:self._rpos + size]
+        out = self._rbuf[self._rpos:self._rpos + size]
         self._rpos = self._rpos + len(out)
         self._offset_r = self._offset_r + len(out)
         return out
@@ -400,13 +400,13 @@ class GzipFile(io.BufferedIOBase):
             size = io.DEFAULT_BUFFER_SIZE
         if self._rpos >= len(self._rbuf):
             self._fill(1)
-        var out = self._rbuf[self._rpos:self._rpos + size]
+        out = self._rbuf[self._rpos:self._rpos + size]
         self._rpos = self._rpos + len(out)
         self._offset_r = self._offset_r + len(out)
         return out
 
     def readinto(self, b):
-        var d = self.read(len(b))
+        d = self.read(len(b))
         b[0:len(d)] = d
         return len(d)
 
@@ -418,19 +418,19 @@ class GzipFile(io.BufferedIOBase):
 
     def readline(self, size=-1):
         self._check_not_closed()
-        var out = b""
+        out = b""
         while True:
-            var avail = self._rbuf[self._rpos:]
-            var nl = avail.find(b"\n")
+            avail = self._rbuf[self._rpos:]
+            nl = avail.find(b"\n")
             if nl >= 0:
-                var take = nl + 1
+                take = nl + 1
                 if size is not None and size >= 0 and len(out) + take > size:
                     take = size - len(out)
                 out = out + avail[:take]
                 self._rpos = self._rpos + take
                 break
             if size is not None and size >= 0 and len(out) + len(avail) >= size:
-                var take = size - len(out)
+                take = size - len(out)
                 out = out + avail[:take]
                 self._rpos = self._rpos + take
                 break
@@ -443,10 +443,10 @@ class GzipFile(io.BufferedIOBase):
         return out
 
     def readlines(self, hint=-1):
-        var lines = []
-        var total = 0
+        lines = []
+        total = 0
         while True:
-            var line = self.readline()
+            line = self.readline()
             if not line:
                 break
             lines.append(line)
@@ -459,7 +459,7 @@ class GzipFile(io.BufferedIOBase):
         return self
 
     def __next__(self):
-        var line = self.readline()
+        line = self.readline()
         if not line:
             raise StopIteration
         return line
@@ -469,7 +469,7 @@ class GzipFile(io.BufferedIOBase):
         return self.fileobj is None
 
     def close(self):
-        var fileobj = self.fileobj
+        fileobj = self.fileobj
         if fileobj is None:
             return
         self.fileobj = None
@@ -479,7 +479,7 @@ class GzipFile(io.BufferedIOBase):
                 fileobj.write(_u32(self.crc))
                 fileobj.write(_u32(self.size & 0xffffffff))
         finally:
-            var myfileobj = self.myfileobj
+            myfileobj = self.myfileobj
             if myfileobj:
                 self.myfileobj = None
                 myfileobj.close()
@@ -525,8 +525,8 @@ class GzipFile(io.BufferedIOBase):
                     raise ValueError("Seek from end not supported")
             if offset < self.offset:
                 raise OSError("Negative seek in write mode")
-            var count = offset - self.offset
-            var chunk = b"\x00" * 1024
+            count = offset - self.offset
+            chunk = b"\x00" * 1024
             for i in range(count // 1024):
                 self.write(chunk)
             self.write(b"\x00" * (count % 1024))
@@ -542,9 +542,9 @@ class GzipFile(io.BufferedIOBase):
             raise ValueError("Invalid value for whence: " + str(whence))
         if offset < self._offset_r:
             self.rewind()
-        var left = offset - self._offset_r
+        left = offset - self._offset_r
         while left > 0:
-            var d = self.read(min(io.DEFAULT_BUFFER_SIZE, left))
+            d = self.read(min(io.DEFAULT_BUFFER_SIZE, left))
             if not d:
                 break
             left = left - len(d)
@@ -569,7 +569,7 @@ class GzipFile(io.BufferedIOBase):
 def _create_simple_gzip_header(compresslevel, mtime=None):
     if mtime is None:
         mtime = time.time()
-    var xfl = 0
+    xfl = 0
     if compresslevel == _COMPRESS_LEVEL_BEST:
         xfl = 2
     elif compresslevel == _COMPRESS_LEVEL_FAST:
@@ -578,28 +578,28 @@ def _create_simple_gzip_header(compresslevel, mtime=None):
 
 
 def compress(data, compresslevel=_COMPRESS_LEVEL_BEST, mtime=None):
-    var d = zlib._data(data)
+    d = zlib._data(data)
     if mtime == 0:
         # (3.11: zlib's own gzip header - OS 3, its XFL - when mtime is 0)
         return zlib.compress(d, compresslevel, 31)
-    var header = _create_simple_gzip_header(compresslevel, mtime)
-    var trailer = _u32(zlib.crc32(d)) + _u32(len(d) & 0xffffffff)
+    header = _create_simple_gzip_header(compresslevel, mtime)
+    trailer = _u32(zlib.crc32(d)) + _u32(len(d) & 0xffffffff)
     return header + zlib.compress(d, compresslevel, -15) + trailer
 
 
 def decompress(data):
-    var members = []
+    members = []
     data = bytes(zlib._data(data))
     while True:
-        var fp = io.BytesIO(data)
+        fp = io.BytesIO(data)
         if _read_gzip_header(fp) is None:
             return b"".join(members)
-        var do = zlib.decompressobj(-zlib.MAX_WBITS)
-        var decompressed = do.decompress(data[fp.tell():])
+        do = zlib.decompressobj(-zlib.MAX_WBITS)
+        decompressed = do.decompress(data[fp.tell():])
         if not do.eof or len(do.unused_data) < 8:
             raise EOFError("Compressed file ended before the end-of-stream marker was reached")
-        var crc = _le(do.unused_data, 0, 4)
-        var length = _le(do.unused_data, 4, 4)
+        crc = _le(do.unused_data, 0, 4)
+        length = _le(do.unused_data, 4, 4)
         if crc != zlib.crc32(decompressed):
             raise BadGzipFile("CRC check failed")
         if length != (len(decompressed) & 0xffffffff):

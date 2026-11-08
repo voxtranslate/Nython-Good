@@ -109,7 +109,7 @@ def update_wrapper(wrapper, wrapped, assigned=WRAPPER_ASSIGNMENTS, updated=WRAPP
        function (defaults to functools.WRAPPER_UPDATES)
     """
     for attr in assigned:
-        var value = _MISSING
+        value = _MISSING
         try:
             value = getattr(wrapped, attr)
         except AttributeError:
@@ -117,7 +117,7 @@ def update_wrapper(wrapper, wrapped, assigned=WRAPPER_ASSIGNMENTS, updated=WRAPP
         if not _missing(value):
             setattr(wrapper, attr, value)
     for attr in updated:
-        var target = _MISSING
+        target = _MISSING
         try:
             target = getattr(wrapper, attr)
         except AttributeError:
@@ -145,84 +145,84 @@ def wraps(wrapped, assigned=WRAPPER_ASSIGNMENTS, updated=WRAPPER_UPDATES):
 # NotImplemented on.
 def _gt_from_lt(self, other):
     "Return a > b.  Computed by @total_ordering from (not a < b) and (a != b)."
-    var op_result = self.__class__.__lt__(self, other)
+    op_result = self.__class__.__lt__(self, other)
     if _is_notimpl(op_result):
         return op_result
     return not op_result and self != other
 
 def _le_from_lt(self, other):
     "Return a <= b.  Computed by @total_ordering from (a < b) or (a == b)."
-    var op_result = self.__class__.__lt__(self, other)
+    op_result = self.__class__.__lt__(self, other)
     if _is_notimpl(op_result):
         return op_result
     return op_result or self == other
 
 def _ge_from_lt(self, other):
     "Return a >= b.  Computed by @total_ordering from (not a < b)."
-    var op_result = self.__class__.__lt__(self, other)
+    op_result = self.__class__.__lt__(self, other)
     if _is_notimpl(op_result):
         return op_result
     return not op_result
 
 def _ge_from_le(self, other):
     "Return a >= b.  Computed by @total_ordering from (not a <= b) or (a == b)."
-    var op_result = self.__class__.__le__(self, other)
+    op_result = self.__class__.__le__(self, other)
     if _is_notimpl(op_result):
         return op_result
     return not op_result or self == other
 
 def _lt_from_le(self, other):
     "Return a < b.  Computed by @total_ordering from (a <= b) and (a != b)."
-    var op_result = self.__class__.__le__(self, other)
+    op_result = self.__class__.__le__(self, other)
     if _is_notimpl(op_result):
         return op_result
     return op_result and self != other
 
 def _gt_from_le(self, other):
     "Return a > b.  Computed by @total_ordering from (not a <= b)."
-    var op_result = self.__class__.__le__(self, other)
+    op_result = self.__class__.__le__(self, other)
     if _is_notimpl(op_result):
         return op_result
     return not op_result
 
 def _lt_from_gt(self, other):
     "Return a < b.  Computed by @total_ordering from (not a > b) and (a != b)."
-    var op_result = self.__class__.__gt__(self, other)
+    op_result = self.__class__.__gt__(self, other)
     if _is_notimpl(op_result):
         return op_result
     return not op_result and self != other
 
 def _ge_from_gt(self, other):
     "Return a >= b.  Computed by @total_ordering from (a > b) or (a == b)."
-    var op_result = self.__class__.__gt__(self, other)
+    op_result = self.__class__.__gt__(self, other)
     if _is_notimpl(op_result):
         return op_result
     return op_result or self == other
 
 def _le_from_gt(self, other):
     "Return a <= b.  Computed by @total_ordering from (not a > b)."
-    var op_result = self.__class__.__gt__(self, other)
+    op_result = self.__class__.__gt__(self, other)
     if _is_notimpl(op_result):
         return op_result
     return not op_result
 
 def _le_from_ge(self, other):
     "Return a <= b.  Computed by @total_ordering from (not a >= b) or (a == b)."
-    var op_result = self.__class__.__ge__(self, other)
+    op_result = self.__class__.__ge__(self, other)
     if _is_notimpl(op_result):
         return op_result
     return not op_result or self == other
 
 def _gt_from_ge(self, other):
     "Return a > b.  Computed by @total_ordering from (a >= b) and (a != b)."
-    var op_result = self.__class__.__ge__(self, other)
+    op_result = self.__class__.__ge__(self, other)
     if _is_notimpl(op_result):
         return op_result
     return op_result and self != other
 
 def _lt_from_ge(self, other):
     "Return a < b.  Computed by @total_ordering from (not a >= b)."
-    var op_result = self.__class__.__ge__(self, other)
+    op_result = self.__class__.__ge__(self, other)
     if _is_notimpl(op_result):
         return op_result
     return not op_result
@@ -244,14 +244,14 @@ def _user_defined(cls, op):
 
 def total_ordering(cls):
     "Class decorator that fills in missing ordering methods"
-    var roots = [op for op in ["__lt__", "__le__", "__gt__", "__ge__"] if _user_defined(cls, op)]
+    roots = [op for op in ["__lt__", "__le__", "__gt__", "__ge__"] if _user_defined(cls, op)]
     if len(roots) == 0:
         raise ValueError("must define at least one ordering operation: < > <= >=")
-    var root = max(roots)       # prefer __lt__ to __le__ to __gt__ to __ge__
+    root = max(roots)       # prefer __lt__ to __le__ to __gt__ to __ge__
     for pair in _convert[root]:
-        var opname = pair[0]
+        opname = pair[0]
         if not (opname in roots):
-            var opfunc = pair[1]
+            opfunc = pair[1]
             opfunc.__name__ = opname
             setattr(cls, opname, opfunc)
     return cls
@@ -317,18 +317,18 @@ def reduce(*args):
     For example, reduce(lambda x, y: x+y, [1, 2, 3, 4, 5])
     calculates ((((1 + 2) + 3) + 4) + 5).
     """
-    var n = len(args)
+    n = len(args)
     if n < 2:
         raise TypeError("reduce expected at least 2 arguments, got " + str(n))
     if n > 3:
         raise TypeError("reduce expected at most 3 arguments, got " + str(n))
-    var function = args[0]
-    var it = None
+    function = args[0]
+    it = None
     try:
         it = _iter(args[1])
     except TypeError:
         raise TypeError("reduce() arg 2 must support iteration")
-    var value = None
+    value = None
     if n == 3:
         value = args[2]
     else:
@@ -345,9 +345,9 @@ def reduce(*args):
 def _class_label(obj, default_module):
     # "functools.partial" for this module's classes, "Sub" for a subclass
     # defined elsewhere (Python's repr rule)
-    var cls = obj.__class__
-    var name = cls.__name__
-    var mod = getattr(cls, "__module__", default_module)
+    cls = obj.__class__
+    name = cls.__name__
+    mod = getattr(cls, "__module__", default_module)
     if mod == default_module:
         return default_module + "." + name
     return name
@@ -360,13 +360,13 @@ class partial:
     def __init__(self, *args, **keywords):
         if len(args) == 0:
             raise TypeError("type 'partial' takes at least one argument")
-        var func = args[0]
-        var pargs = tuple(args[1:])
+        func = args[0]
+        pargs = tuple(args[1:])
         if not callable(func):
             raise TypeError("the first argument must be callable")
         if isinstance(func, partial):
             pargs = func.args + pargs
-            var kw = {}
+            kw = {}
             for k in func.keywords:
                 kw[k] = func.keywords[k]
             for k in keywords:
@@ -378,7 +378,7 @@ class partial:
         self.keywords = keywords
 
     def __call__(self, *args, **keywords):
-        var kw = {}
+        kw = {}
         for k in self.keywords:
             kw[k] = self.keywords[k]
         for k in keywords:
@@ -386,7 +386,7 @@ class partial:
         return self.func(*self.args, *args, **kw)
 
     def __repr__(self):
-        var parts = [repr(self.func)]
+        parts = [repr(self.func)]
         for a in self.args:
             parts.append(repr(a))
         for k in self.keywords:
@@ -402,9 +402,9 @@ class partial:
             raise TypeError("argument to __setstate__ must be a tuple")
         if len(state) != 4:
             raise TypeError("expected 4 items in state, got " + str(len(state)))
-        var func = state[0]
-        var fargs = state[1]
-        var kwds = state[2]
+        func = state[0]
+        fargs = state[1]
+        kwds = state[2]
         if not callable(func) or not isinstance(fargs, tuple) or (kwds is not None and not isinstance(kwds, dict)):
             raise TypeError("invalid partial state")
         self.func = func
@@ -425,14 +425,14 @@ class partialmethod:
     def __init__(self, *args, **keywords):
         if len(args) == 0:
             raise TypeError("partialmethod expected at least 1 argument, got 0")
-        var func = args[0]
-        var pargs = tuple(args[1:])
+        func = args[0]
+        pargs = tuple(args[1:])
         if not callable(func) and not hasattr(func, "__get__"):
             raise TypeError(repr(func) + " is not callable or a descriptor")
         if isinstance(func, partialmethod):
             self.func = func.func
             self.args = func.args + pargs
-            var kw = {}
+            kw = {}
             for k in func.keywords:
                 kw[k] = func.keywords[k]
             for k in keywords:
@@ -444,14 +444,14 @@ class partialmethod:
             self.keywords = keywords
 
     def __repr__(self):
-        var a = ", ".join([repr(x) for x in self.args])
-        var kw = ", ".join([str(k) + "=" + repr(self.keywords[k]) for k in self.keywords])
+        a = ", ".join([repr(x) for x in self.args])
+        kw = ", ".join([str(k) + "=" + repr(self.keywords[k]) for k in self.keywords])
         return _class_label(self, "functools") + "(" + repr(self.func) + ", " + a + ", " + kw + ")"
 
     def _make_unbound_method(self):
-        var pm = self
+        pm = self
         def _method(cls_or_self, *args, **keywords):
-            var kw = {}
+            kw = {}
             for k in pm.keywords:
                 kw[k] = pm.keywords[k]
             for k in keywords:
@@ -466,8 +466,8 @@ class partialmethod:
         # Python's: a partial of func bound to obj (func.__get__(obj, cls)),
         # so .args are the partial's own; a callable that does not bind
         # gets obj as its first argument instead
-        var bound = _bound_to(self.func, obj)
-        var result = None
+        bound = _bound_to(self.func, obj)
+        result = None
         if bound is None:
             result = partial(self.func, obj, *self.args, **self.keywords)
         else:
@@ -479,10 +479,10 @@ class partialmethod:
 def _bound_to(func, obj):
     # func bound to obj when it is a method of obj's class (the runtime's
     # functions have no __get__), else None
-    var name = getattr(func, "__name__", None)
+    name = getattr(func, "__name__", None)
     if not isinstance(name, str) or not hasattr(obj, "__class__"):
         return None
-    var cls = obj.__class__
+    cls = obj.__class__
     if not hasattr(cls, name) or id(getattr(cls, name)) != id(func):
         return None
     if name in vars(obj):
@@ -546,7 +546,7 @@ def _make_key(args, kwds, typed):
     # The key of one call: the positional arguments, then a marker and the
     # keyword items, then (typed) the argument types. A single int or str
     # argument is its own key, as in CPython.
-    var key = list(args)
+    key = list(args)
     if len(kwds) > 0:
         key.append(_kwd_mark)
         for k in kwds:
@@ -565,19 +565,19 @@ def _make_key(args, kwds, typed):
 def _lru_cache_wrapper(user_function, maxsize, typed):
     # The cache: key -> link; links form a circular doubly linked list in
     # use order, root's PREV the most recent, root's NEXT the oldest.
-    var PREV = 0
-    var NEXT = 1
-    var KEY = 2
-    var RESULT = 3
-    var cache = {}
-    var hits = 0
-    var misses = 0
-    var full = False
-    var lock = rmutex_create()
-    var root = [None, None, None, None]
+    PREV = 0
+    NEXT = 1
+    KEY = 2
+    RESULT = 3
+    cache = {}
+    hits = 0
+    misses = 0
+    full = False
+    lock = rmutex_create()
+    root = [None, None, None, None]
     root[PREV] = root
     root[NEXT] = root
-    var wrapper = None
+    wrapper = None
 
     if maxsize == 0:
         def _nocache(*args, **kwds):
@@ -590,8 +590,8 @@ def _lru_cache_wrapper(user_function, maxsize, typed):
         def _unbounded(*args, **kwds):
             # unlimited size: no ordering to keep
             nonlocal hits, misses
-            var key = _make_key(args, kwds, typed)
-            var result = cache.get(key, _MISSING)
+            key = _make_key(args, kwds, typed)
+            result = cache.get(key, _MISSING)
             if not _missing(result):
                 hits += 1
                 return result
@@ -604,18 +604,18 @@ def _lru_cache_wrapper(user_function, maxsize, typed):
         def _bounded(*args, **kwds):
             # size limited: the least recently used entry goes first
             nonlocal root, hits, misses, full
-            var key = _make_key(args, kwds, typed)
+            key = _make_key(args, kwds, typed)
             mutex_lock(lock)
             try:
-                var link = cache.get(key)
+                link = cache.get(key)
                 if link is not None:
                     # move the link to the most recent end
-                    var link_prev = link[PREV]
-                    var link_next = link[NEXT]
-                    var result = link[RESULT]
+                    link_prev = link[PREV]
+                    link_next = link[NEXT]
+                    result = link[RESULT]
                     link_prev[NEXT] = link_next
                     link_next[PREV] = link_prev
-                    var last = root[PREV]
+                    last = root[PREV]
                     last[NEXT] = link
                     root[PREV] = link
                     link[PREV] = last
@@ -625,7 +625,7 @@ def _lru_cache_wrapper(user_function, maxsize, typed):
                 misses += 1
             finally:
                 mutex_unlock(lock)
-            var value = user_function(*args, **kwds)
+            value = user_function(*args, **kwds)
             mutex_lock(lock)
             try:
                 if key in cache:
@@ -634,18 +634,18 @@ def _lru_cache_wrapper(user_function, maxsize, typed):
                 elif full:
                     # reuse the old root for the new entry; the oldest
                     # entry becomes the root
-                    var oldroot = root
+                    oldroot = root
                     oldroot[KEY] = key
                     oldroot[RESULT] = value
                     root = oldroot[NEXT]
-                    var oldkey = root[KEY]
+                    oldkey = root[KEY]
                     root[KEY] = None
                     root[RESULT] = None
                     del cache[oldkey]
                     cache[key] = oldroot
                 else:
-                    var last2 = root[PREV]
-                    var newlink = [last2, root, key, value]
+                    last2 = root[PREV]
+                    newlink = [last2, root, key, value]
                     last2[NEXT] = newlink
                     root[PREV] = newlink
                     cache[key] = newlink
@@ -702,16 +702,16 @@ def lru_cache(maxsize=128, typed=False):
             maxsize = 0
     elif callable(maxsize) and isinstance(typed, bool):
         # the user function was passed in directly via the maxsize argument
-        var user_function = maxsize
-        var wrapper = _lru_cache_wrapper(user_function, 128, typed)
+        user_function = maxsize
+        wrapper = _lru_cache_wrapper(user_function, 128, typed)
         wrapper.cache_parameters = _cache_parameters(128, typed)
         return update_wrapper(wrapper, user_function)
     elif maxsize is not None:
         raise TypeError("Expected first argument to be an integer, a callable, or None")
-    var size = maxsize
+    size = maxsize
 
     def decorating_function(user_function):
-        var w = _lru_cache_wrapper(user_function, size, typed)
+        w = _lru_cache_wrapper(user_function, size, typed)
         w.cache_parameters = _cache_parameters(size, typed)
         return update_wrapper(w, user_function)
     return decorating_function
@@ -750,10 +750,10 @@ class cached_property:
     def __get__(self, instance, owner=None):
         if instance is None:
             return self
-        var name = self.attrname
+        name = self.attrname
         if name is None:
             raise TypeError("Cannot use cached_property instance without calling __set_name__ on it.")
-        var val = self.func(instance)
+        val = self.func(instance)
         object.__setattr__(instance, name, val)
         return val
 
@@ -768,7 +768,7 @@ _builtin_types = [bool, int, float, complex, str, bytes, bytearray, list, tuple,
 _kind_names = ["none", "function", "builtin", "generator"]
 
 def _class_of(x):
-    var t = type(x)
+    t = type(x)
     if isinstance(t, str) and not (t in _kind_names):
         # another legacy name: a bound method (the VM's), a typed map (its
         # tag) - a function, a dict, or object
@@ -784,7 +784,7 @@ def _is_builtin_type(x):
     return False
 
 def _mro_of(cls):
-    var mro = None
+    mro = None
     if isinstance(cls, str):
         return [cls, object]
     try:
@@ -794,7 +794,7 @@ def _mro_of(cls):
             mro = [bool, int]
         else:
             mro = [cls]
-    var has_object = False
+    has_object = False
     for c in mro:
         if c is object:
             has_object = True
@@ -848,12 +848,12 @@ def _c3_merge(sequences):
     Adapted from https://www.python.org/download/releases/2.3/mro/.
 
     """
-    var result = []
+    result = []
     while True:
         sequences = [s for s in sequences if s]   # purge empty sequences
         if not sequences:
             return result
-        var candidate = None
+        candidate = None
         for s1 in sequences:   # find merge candidates among seq heads
             candidate = s1[0]
             for s2 in sequences:
@@ -888,17 +888,17 @@ def _c3_mro(cls, abcs=None):
     resulting MRO, their ordering depends on the order of types in *abcs*.
 
     """
-    var bases = _bases_of(cls)
-    var boundary = 0
-    var n = len(bases)
+    bases = _bases_of(cls)
+    boundary = 0
+    n = len(bases)
     for i in range(n):
         if _has_abstracts(bases[n - 1 - i]):
             boundary = n - i
             break   # Bases up to the last explicit ABC are considered first.
     abcs = list(abcs) if abcs else []
-    var explicit_bases = list(bases[0:boundary])
-    var abstract_bases = []
-    var other_bases = list(bases[boundary:])
+    explicit_bases = list(bases[0:boundary])
+    abstract_bases = []
+    other_bases = list(bases[boundary:])
     for base in abcs:
         if _issub(cls, base) and not any([_issub(b, base) for b in bases]):
             # If *cls* is the class that introduces behaviour described by
@@ -906,9 +906,9 @@ def _c3_mro(cls, abcs=None):
             abstract_bases.append(base)
     for base in abstract_bases:
         abcs = [a for a in abcs if not (a is base)]
-    var explicit_c3_mros = [_c3_mro(base, abcs=abcs) for base in explicit_bases]
-    var abstract_c3_mros = [_c3_mro(base, abcs=abcs) for base in abstract_bases]
-    var other_c3_mros = [_c3_mro(base, abcs=abcs) for base in other_bases]
+    explicit_c3_mros = [_c3_mro(base, abcs=abcs) for base in explicit_bases]
+    abstract_c3_mros = [_c3_mro(base, abcs=abcs) for base in abstract_bases]
+    other_c3_mros = [_c3_mro(base, abcs=abcs) for base in other_bases]
     return _c3_merge(
         [[cls]] +
         explicit_c3_mros + abstract_c3_mros + other_c3_mros +
@@ -923,7 +923,7 @@ def _compose_mro(cls, types):
     the *types* iterable. Uses a modified C3 linearization algorithm.
 
     """
-    var bases = _mro_of(cls)
+    bases = _mro_of(cls)
     # Remove entries which are already present in the __mro__ or unrelated.
     def is_related(typ):
         return (not _in(typ, bases) and _is_class(typ) and not isinstance(typ, str)
@@ -939,10 +939,10 @@ def _compose_mro(cls, types):
     types = [n for n in types if not is_strict_base(n)]
     # Subclasses of the ABCs in *types* which are also implemented by
     # *cls* can be used to stabilize ABC ordering.
-    var mro = []
+    mro = []
     for typ in types:
-        var found = []
-        var subs = []
+        found = []
+        subs = []
         try:
             subs = typ.__subclasses__()
         except AttributeError:
@@ -972,9 +972,9 @@ def _find_impl(cls, registry):
     *object* type, this function may return None.
 
     """
-    var mro = _compose_mro(cls, registry.keys())
-    var cls_mro = _mro_of(cls)
-    var best = None
+    mro = _compose_mro(cls, registry.keys())
+    cls_mro = _mro_of(cls)
+    best = None
     for t in mro:
         if best is not None:
             # If *best* is an implicit ABC but there is another unrelated,
@@ -1010,13 +1010,13 @@ class _DispatchRegistry:
         return None
 
     def __getitem__(self, cls):
-        var p = self._find(cls)
+        p = self._find(cls)
         if p is None:
             raise KeyError(cls)
         return p[1]
 
     def get(self, cls, default=None):
-        var p = self._find(cls)
+        p = self._find(cls)
         return default if p is None else p[1]
 
     def __contains__(self, cls):
@@ -1047,7 +1047,7 @@ def _is_union_type(cls):
         return False
     if type(cls).__name__ in ["_NyUnionType", "UnionType"]:
         return True
-    var origin = getattr(cls, "__origin__", None)
+    origin = getattr(cls, "__origin__", None)
     return origin is not None and repr(origin) == "typing.Union"
 
 def _union_args(cls):
@@ -1063,11 +1063,11 @@ def _first_annotation(func):
     # next(iter(get_type_hints(func).items())): an annotation kept as text
     # (from __future__ import annotations, a forward reference) is
     # evaluated here, which finds the builtin types and NoneType
-    var ann = getattr(func, "__annotations__", {})
+    ann = getattr(func, "__annotations__", {})
     for name in ann:
         if name == "return":
             continue
-        var t = ann[name]
+        t = ann[name]
         if isinstance(t, str):
             if t == "None" or t == "NoneType":
                 t = type(None)
@@ -1077,7 +1077,7 @@ def _first_annotation(func):
                 except Exception:
                     pass
         return (name, t)
-    var names = list(ann.keys())
+    names = list(ann.keys())
     if len(names) > 0:
         return (names[0], ann[names[0]])
     return None
@@ -1092,10 +1092,10 @@ def singledispatch(func):
     implementations can be registered using the register() attribute of the
     generic function.
     """
-    var registry = _DispatchRegistry()
-    var dispatch_cache = {}
-    var cache_token = None
-    var funcname = getattr(func, "__name__", "singledispatch function")
+    registry = _DispatchRegistry()
+    dispatch_cache = {}
+    cache_token = None
+    funcname = getattr(func, "__name__", "singledispatch function")
 
     def dispatch(cls):
         """generic_func.dispatch(cls) -> <function implementation>
@@ -1105,14 +1105,14 @@ def singledispatch(func):
         """
         nonlocal cache_token
         if cache_token is not None:
-            var current_token = _abc_cache_token()
+            current_token = _abc_cache_token()
             if cache_token != current_token:
                 dispatch_cache.clear()
                 cache_token = current_token
         if cls in dispatch_cache:
             return dispatch_cache[cls]
-        var p = registry._find(cls)
-        var impl = None
+        p = registry._find(cls)
+        impl = None
         if p is not None:
             impl = p[1]
         else:
@@ -1134,20 +1134,20 @@ def singledispatch(func):
         else:
             if func is not None:
                 raise TypeError("Invalid first argument to `register()`. " + repr(cls) + " is not a class or union type.")
-            var ann = getattr(cls, "__annotations__", {})
+            ann = getattr(cls, "__annotations__", {})
             if not ann:
                 raise TypeError("Invalid first argument to `register()`: " + repr(cls) +
                                 ". Use either `@register(some_class)` or plain `@register` on an annotated function.")
             func = cls
-            var first = _first_annotation(func)
-            var argname = first[0]
+            first = _first_annotation(func)
+            argname = first[0]
             cls = first[1]
             if not _is_valid_dispatch_type(cls):
                 if _is_union_type(cls):
                     raise TypeError("Invalid annotation for " + repr(argname) + ". " + repr(cls) + " not all arguments are classes.")
                 else:
                     raise TypeError("Invalid annotation for " + repr(argname) + ". " + repr(cls) + " is not a class.")
-        var members = _union_args(cls) if _is_union_type(cls) else (cls,)
+        members = _union_args(cls) if _is_union_type(cls) else (cls,)
         for arg in members:
             registry._set(arg, func)
             if cache_token is None and _has_abstracts(arg):
@@ -1195,12 +1195,12 @@ class singledispatchmethod:
         return self.dispatcher.register(cls, func=method)
 
     def __get__(self, obj, cls=None):
-        var dispatcher = self.dispatcher
-        var funcname = getattr(self.func, "__name__", "singledispatchmethod method")
+        dispatcher = self.dispatcher
+        funcname = getattr(self.func, "__name__", "singledispatchmethod method")
         def _method(*args, **kwargs):
             if len(args) == 0:
                 raise TypeError(funcname + " requires at least 1 positional argument")
-            var method = dispatcher.dispatch(_class_of(args[0]))
+            method = dispatcher.dispatch(_class_of(args[0]))
             if obj is None:
                 return method(*args, **kwargs)
             return method(obj, *args, **kwargs)
@@ -1219,6 +1219,6 @@ def __getattr__(name):
     raise AttributeError("module 'functools' has no attribute '" + name + "'")
 
 def __dir__():
-    var names = list(globals())
+    names = list(globals())
     names.append("get_cache_token")
     return sorted(names)

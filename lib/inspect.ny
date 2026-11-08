@@ -148,7 +148,7 @@ def _dget(d, k, default=None):
 
 
 def _dpop(d, k):
-    var v = d[k]
+    v = d[k]
     del d[k]
     return v
 
@@ -203,7 +203,7 @@ def isroutine(object):
 def ismethoddescriptor(object):
     if isclass(object) or ismethod(object) or isfunction(object):
         return False
-    var tp = type(object)
+    tp = type(object)
     return hasattr(tp, "__get__") and not hasattr(tp, "__set__") and not hasattr(tp, "__delete__") and not isinstance(object, (int, float, str, list, tuple, dict))
 
 
@@ -212,7 +212,7 @@ def isdatadescriptor(object):
         return False
     if isinstance(object, property):
         return True
-    var tp = type(object)
+    tp = type(object)
     return hasattr(tp, "__set__") or hasattr(tp, "__delete__")
 
 
@@ -229,7 +229,7 @@ def _fn_flags(f):
     while ismethod(f):
         f = f.__func__
     try:
-        var info = _ny_fn_info(f)
+        info = _ny_fn_info(f)
     except Exception:
         return 0
     if info is None:
@@ -248,7 +248,7 @@ def isgeneratorfunction(obj):
 
 
 def iscoroutinefunction(obj):
-    var f = _unwrap_partial(obj)
+    f = _unwrap_partial(obj)
     if getattr(f, "_is_coroutine_marker", None) is _is_coroutine_mark:
         return True
     if ismethod(f) and getattr(f.__func__, "_is_coroutine_marker", None) is _is_coroutine_mark:
@@ -320,10 +320,10 @@ def getmro(cls):
 
 
 def _getmembers(object, predicate, getter):
-    var results = []
-    var processed = set()
-    var names = list(dir(object))
-    var mro = ()
+    results = []
+    processed = set()
+    names = list(dir(object))
+    mro = ()
     if not isclass(object) and isclass(type(object)):
         # an instance's class attributes (dir() of an instance may list only
         # its own attributes here)
@@ -334,15 +334,15 @@ def _getmembers(object, predicate, getter):
         mro = (object,) + tuple(getmro(object))
         try:
             for base in object.__bases__:
-                var bd = base.__dict__
+                bd = base.__dict__
                 for k in bd:
                     if isinstance(bd[k], types.DynamicClassAttribute):
                         names.append(k)
         except AttributeError:
             pass
     for key in names:
-        var found = False
-        var value = None
+        found = False
+        value = None
         try:
             value = getter(object, key)
             found = key not in processed
@@ -350,7 +350,7 @@ def _getmembers(object, predicate, getter):
             found = False
         if not found:
             for base in mro:
-                var d = base.__dict__
+                d = base.__dict__
                 if key in d:
                     value = d[key]
                     found = True
@@ -374,18 +374,18 @@ def getmembers_static(object, predicate=None):
 
 
 def _findclass(func):
-    var qn = getattr(func, "__qualname__", "")
-    var parts = qn.split(".")
+    qn = getattr(func, "__qualname__", "")
+    parts = qn.split(".")
     if len(parts) < 2 or "<locals>" in parts:
         return None
-    var g = None
+    g = None
     try:
         g = func.__globals__
     except Exception:
         return None
     if parts[0] not in g:
         return None
-    var cls = g[parts[0]]
+    cls = g[parts[0]]
     for name in parts[1:-1]:
         cls = getattr(cls, name, None)
         if cls is None:
@@ -396,18 +396,18 @@ def _findclass(func):
 
 
 def _finddoc(obj):
-    var name = None
-    var cls = None
+    name = None
+    cls = None
     if isclass(obj):
         for base in obj.__mro__:
             if base is not object:
-                var doc = getattr(base, "__doc__", None)
+                doc = getattr(base, "__doc__", None)
                 if doc is not None:
                     return doc
         return None
     if ismethod(obj):
         name = obj.__func__.__name__
-        var owner = obj.__self__
+        owner = obj.__self__
         if isclass(owner) and getattr(getattr(owner, name, None), "__func__", None) is obj.__func__:
             cls = owner
         else:
@@ -421,7 +421,7 @@ def _finddoc(obj):
         return None
     for base in cls.__mro__:
         try:
-            var d = getattr(base, name).__doc__
+            d = getattr(base, name).__doc__
         except AttributeError:
             continue
         if d is not None:
@@ -432,7 +432,7 @@ def _finddoc(obj):
 def getdoc(object):
     # The documentation string, cleaned up; an undocumented method's
     # comes from the class it overrides
-    var doc = None
+    doc = None
     try:
         doc = object.__doc__
     except AttributeError:
@@ -450,12 +450,12 @@ def getdoc(object):
 def cleandoc(doc):
     # Remove the indentation uniformly removable from the second line on,
     # and leading/trailing blank lines
-    var lines = doc.expandtabs().split("\n")
-    var margin = None
+    lines = doc.expandtabs().split("\n")
+    margin = None
     for line in lines[1:]:
-        var content = len(line.lstrip())
+        content = len(line.lstrip())
         if content:
-            var indent = len(line) - content
+            indent = len(line) - content
             if margin is None or indent < margin:
                 margin = indent
     if lines:
@@ -487,13 +487,13 @@ def _class_dict(klass):
 def getattr_static(obj, attr, default=_sentinel):
     # The attribute without running descriptors, properties or __getattr__:
     # the instance's own __dict__, then the classes of the MRO
-    var klass_result = _sentinel
-    var instance_result = _sentinel
-    var mro = ()
+    klass_result = _sentinel
+    instance_result = _sentinel
+    mro = ()
     if not isclass(obj):
-        var klass = type(obj)
+        klass = type(obj)
         try:
-            var d = obj.__dict__
+            d = obj.__dict__
             if attr in d:
                 instance_result = d[attr]
         except Exception:
@@ -503,7 +503,7 @@ def getattr_static(obj, attr, default=_sentinel):
     else:
         mro = (obj,) + tuple(getattr(obj, "__mro__", ())[1:])
     for entry in mro:
-        var cd = _class_dict(entry)
+        cd = _class_dict(entry)
         if attr in cd:
             klass_result = cd[attr]
             break
@@ -514,7 +514,7 @@ def getattr_static(obj, attr, default=_sentinel):
     if isclass(obj):
         # the metaclass's attributes
         for entry in getattr(type(obj), "__mro__", ()):
-            var md = _class_dict(entry)
+            md = _class_dict(entry)
             if attr in md:
                 return md[attr]
     if default is not _sentinel:
@@ -524,8 +524,8 @@ def getattr_static(obj, attr, default=_sentinel):
 
 def unwrap(func, *, stop=None):
     # Follows the __wrapped__ chain from func to the innermost callable
-    var f = func
-    var memo = [f]
+    f = func
+    memo = [f]
     while hasattr(f, "__wrapped__"):
         if stop is not None and stop(f):
             break
@@ -543,12 +543,12 @@ def unwrap(func, *, stop=None):
 def get_annotations(obj, *, globals=None, locals=None, eval_str=False):
     # obj's annotations as a new dict; eval_str evaluates the ones kept as
     # strings (from __future__ import annotations, forward references)
-    var ann = None
-    var obj_globals = None
-    var obj_locals = None
-    var unwrap_obj = None
+    ann = None
+    obj_globals = None
+    obj_locals = None
+    unwrap_obj = None
     if isclass(obj):
-        var d = obj.__dict__
+        d = obj.__dict__
         ann = _dget(d, "__annotations__") if isinstance(d, dict) else None
         obj_globals = _class_globals(obj)
         obj_locals = dict(d)
@@ -586,9 +586,9 @@ def get_annotations(obj, *, globals=None, locals=None, eval_str=False):
         globals = obj_globals
     if locals is None:
         locals = obj_locals
-    var out = {}
+    out = {}
     for key in ann:
-        var value = ann[key]
+        value = ann[key]
         out[key] = eval(value, globals, locals) if isinstance(value, str) else value
     return out
 
@@ -596,7 +596,7 @@ def get_annotations(obj, *, globals=None, locals=None, eval_str=False):
 def _class_globals(cls):
     # The names of the module a class was defined in: its methods know them
     for k in cls.__dict__:
-        var v = cls.__dict__[k]
+        v = cls.__dict__[k]
         if isfunction(v):
             try:
                 return v.__globals__
@@ -613,7 +613,7 @@ def _type_repr_of(annotation):
     if isinstance(annotation, types.GenericAlias):
         return repr(annotation)
     if isclass(annotation):
-        var m = getattr(annotation, "__module__", "builtins")
+        m = getattr(annotation, "__module__", "builtins")
         if m == "builtins":
             return annotation.__qualname__
         return m + "." + annotation.__qualname__
@@ -628,7 +628,7 @@ def formatannotation(annotation, base_module=None):
     if isinstance(annotation, types.GenericAlias):
         return str(annotation)
     if isclass(annotation):
-        var m = getattr(annotation, "__module__", "builtins")
+        m = getattr(annotation, "__module__", "builtins")
         if m == "builtins" or m == base_module:
             return annotation.__qualname__
         return m + "." + annotation.__qualname__
@@ -662,37 +662,37 @@ class _ParameterKind:
         return None
 
     def __eq__(self, other):
-        var o = self._other(other)
+        o = self._other(other)
         if o is None:
             return NotImplemented
         return self.value == o
 
     def __ne__(self, other):
-        var o = self._other(other)
+        o = self._other(other)
         if o is None:
             return NotImplemented
         return self.value != o
 
     def __lt__(self, other):
-        var o = self._other(other)
+        o = self._other(other)
         if o is None:
             return NotImplemented
         return self.value < o
 
     def __le__(self, other):
-        var o = self._other(other)
+        o = self._other(other)
         if o is None:
             return NotImplemented
         return self.value <= o
 
     def __gt__(self, other):
-        var o = self._other(other)
+        o = self._other(other)
         if o is None:
             return NotImplemented
         return self.value > o
 
     def __ge__(self, other):
-        var o = self._other(other)
+        o = self._other(other)
         if o is None:
             return NotImplemented
         return self.value >= o
@@ -757,7 +757,7 @@ class Parameter:
                 raise ValueError("implicit arguments must be passed as positional or keyword arguments, not " + self._kind.description)
             self._kind = _POSITIONAL_ONLY
             name = "implicit" + name[1:]
-        var is_keyword = name in _kwlist and self._kind is not _POSITIONAL_ONLY
+        is_keyword = name in _kwlist and self._kind is not _POSITIONAL_ONLY
         if is_keyword or not name.isidentifier():
             raise ValueError(repr(name) + " is not a valid parameter name")
         self._name = name
@@ -790,8 +790,8 @@ class Parameter:
         return type(self)(name, kind, default=default, annotation=annotation)
 
     def __str__(self):
-        var kind = self._kind
-        var formatted = self._name
+        kind = self._kind
+        formatted = self._name
         if self._annotation is not _empty:
             formatted = formatted + ": " + formatannotation(self._annotation)
         if self._default is not _empty:
@@ -820,7 +820,7 @@ class Parameter:
                 and self._default == other._default and self._annotation == other._annotation)
 
     def __ne__(self, other):
-        var r = self.__eq__(other)
+        r = self.__eq__(other)
         if r is NotImplemented:
             return r
         return not r
@@ -840,15 +840,15 @@ class BoundArguments:
 
     @property
     def args(self):
-        var args = []
-        var params = self._signature.parameters
+        args = []
+        params = self._signature.parameters
         for param_name in params:
-            var param = params[param_name]
+            param = params[param_name]
             if param.kind is _VAR_KEYWORD or param.kind is _KEYWORD_ONLY:
                 break
             if param_name not in self.arguments:
                 break
-            var arg = self.arguments[param_name]
+            arg = self.arguments[param_name]
             if param.kind is _VAR_POSITIONAL:
                 args.extend(arg)
             else:
@@ -857,11 +857,11 @@ class BoundArguments:
 
     @property
     def kwargs(self):
-        var kwargs = {}
-        var kwargs_started = False
-        var params = self._signature.parameters
+        kwargs = {}
+        kwargs_started = False
+        params = self._signature.parameters
         for param_name in params:
-            var param = params[param_name]
+            param = params[param_name]
             if not kwargs_started:
                 if param.kind is _VAR_KEYWORD or param.kind is _KEYWORD_ONLY:
                     kwargs_started = True
@@ -871,7 +871,7 @@ class BoundArguments:
             if not kwargs_started:
                 continue
             if param_name in self.arguments:
-                var arg = self.arguments[param_name]
+                arg = self.arguments[param_name]
                 if param.kind is _VAR_KEYWORD:
                     for k in arg:
                         kwargs[k] = arg[k]
@@ -882,11 +882,11 @@ class BoundArguments:
     def apply_defaults(self):
         # Fill in the defaults of the parameters not bound (() for *args,
         # {} for **kwargs)
-        var arguments = self.arguments
-        var new_arguments = {}
-        var params = self._signature.parameters
+        arguments = self.arguments
+        new_arguments = {}
+        params = self._signature.parameters
         for name in params:
-            var param = params[name]
+            param = params[name]
             if name in arguments:
                 new_arguments[name] = arguments[name]
             elif param.default is not _empty:
@@ -905,13 +905,13 @@ class BoundArguments:
         return self.signature == other.signature and self.arguments == other.arguments
 
     def __ne__(self, other):
-        var r = self.__eq__(other)
+        r = self.__eq__(other)
         if r is NotImplemented:
             return r
         return not r
 
     def __repr__(self):
-        var args = []
+        args = []
         for arg in self.arguments:
             args.append(arg + "=" + _pyrepr(self.arguments[arg]))
         return "<" + type(self).__name__ + " (" + ", ".join(args) + ")>"
@@ -923,14 +923,14 @@ class Signature:
     empty = _empty
 
     def __init__(self, parameters=None, *, return_annotation=_empty, __validate_parameters__=True):
-        var params = {}
+        params = {}
         if parameters is not None:
             if __validate_parameters__:
-                var top_kind = _POSITIONAL_ONLY
-                var seen_default = False
+                top_kind = _POSITIONAL_ONLY
+                seen_default = False
                 for param in parameters:
-                    var kind = param.kind
-                    var name = param.name
+                    kind = param.kind
+                    name = param.name
                     if kind < top_kind:
                         raise ValueError("wrong parameter order: " + top_kind.description
                                          + " parameter before " + kind.description + " parameter")
@@ -971,16 +971,16 @@ class Signature:
         return type(self)(parameters, return_annotation=return_annotation)
 
     def _hash_basis(self):
-        var params = tuple([p for p in self._parameters.values() if p.kind is not _KEYWORD_ONLY])
-        var kwo = {}
+        params = tuple([p for p in self._parameters.values() if p.kind is not _KEYWORD_ONLY])
+        kwo = {}
         for p in self._parameters.values():
             if p.kind is _KEYWORD_ONLY:
                 kwo[p.name] = p
         return (params, kwo, self._return_annotation)
 
     def __hash__(self):
-        var b = self._hash_basis()
-        var kw_names = sorted(list(b[1]))
+        b = self._hash_basis()
+        kw_names = sorted(list(b[1]))
         return hash((tuple([hash(p) for p in b[0]]), tuple([hash(b[1][k]) for k in kw_names]), repr(b[2])))
 
     def __eq__(self, other):
@@ -988,30 +988,30 @@ class Signature:
             return True
         if not isinstance(other, Signature):
             return NotImplemented
-        var a = self._hash_basis()
-        var b = other._hash_basis()
+        a = self._hash_basis()
+        b = other._hash_basis()
         return a[0] == b[0] and a[1] == b[1] and a[2] == b[2]
 
     def __ne__(self, other):
-        var r = self.__eq__(other)
+        r = self.__eq__(other)
         if r is NotImplemented:
             return r
         return not r
 
     def _bind(self, args, kwargs, partial=False):
         # CPython 3.11's algorithm and messages (inspect.Signature._bind)
-        var arguments = {}
-        var plist = list(self._parameters.values())
-        var pi = 0
-        var ai = 0
-        var start_ex = -1
+        arguments = {}
+        plist = list(self._parameters.values())
+        pi = 0
+        ai = 0
+        start_ex = -1
         kwargs = dict(kwargs)
         while True:
             if ai >= len(args):
                 # no more positional arguments
                 if pi >= len(plist):
                     break
-                var param = plist[pi]
+                param = plist[pi]
                 pi = pi + 1
                 if param.kind is _VAR_POSITIONAL:
                     break
@@ -1029,16 +1029,16 @@ class Signature:
                         break
                     raise TypeError("missing a required argument: " + repr(param.name))
             else:
-                var arg_val = args[ai]
+                arg_val = args[ai]
                 ai = ai + 1
                 if pi >= len(plist):
                     raise TypeError("too many positional arguments")
-                var param = plist[pi]
+                param = plist[pi]
                 pi = pi + 1
                 if param.kind is _VAR_KEYWORD or param.kind is _KEYWORD_ONLY:
                     raise TypeError("too many positional arguments")
                 if param.kind is _VAR_POSITIONAL:
-                    var values = [arg_val]
+                    values = [arg_val]
                     while ai < len(args):
                         values.append(args[ai])
                         ai = ai + 1
@@ -1047,15 +1047,15 @@ class Signature:
                 if param.name in kwargs and param.kind is not _POSITIONAL_ONLY:
                     raise TypeError("multiple values for argument " + repr(param.name))
                 arguments[param.name] = arg_val
-        var kwargs_param = None
-        var rest = plist[start_ex:] if start_ex >= 0 else plist[pi:]
+        kwargs_param = None
+        rest = plist[start_ex:] if start_ex >= 0 else plist[pi:]
         for param in rest:
             if param.kind is _VAR_KEYWORD:
                 kwargs_param = param
                 continue
             if param.kind is _VAR_POSITIONAL:
                 continue
-            var param_name = param.name
+            param_name = param.name
             if param_name not in kwargs:
                 if not partial and param.default is _empty:
                     raise TypeError("missing a required argument: " + repr(param_name))
@@ -1079,12 +1079,12 @@ class Signature:
         return self._bind(args, kwargs, True)
 
     def __str__(self):
-        var result = []
-        var render_pos_only_separator = False
-        var render_kw_only_separator = True
+        result = []
+        render_pos_only_separator = False
+        render_kw_only_separator = True
         for param in self._parameters.values():
-            var formatted = str(param)
-            var kind = param.kind
+            formatted = str(param)
+            kind = param.kind
             if kind is _POSITIONAL_ONLY:
                 render_pos_only_separator = True
             elif render_pos_only_separator:
@@ -1098,7 +1098,7 @@ class Signature:
             result.append(formatted)
         if render_pos_only_separator:
             result.append("/")
-        var rendered = "(" + ", ".join(result) + ")"
+        rendered = "(" + ", ".join(result) + ")"
         if self._return_annotation is not _empty:
             rendered = rendered + " -> " + formatannotation(self._return_annotation)
         return rendered
@@ -1109,25 +1109,25 @@ class Signature:
 
 # ── signature() ──────────────────────────────────────────────────────────────
 def _signature_bound_method(sig):
-    var params = list(sig.parameters.values())
+    params = list(sig.parameters.values())
     if not params or params[0].kind is _VAR_KEYWORD or params[0].kind is _KEYWORD_ONLY:
         raise ValueError("invalid method signature")
-    var kind = params[0].kind
+    kind = params[0].kind
     if kind is _POSITIONAL_OR_KEYWORD or kind is _POSITIONAL_ONLY:
         params = params[1:]
     return sig.replace(parameters=params)
 
 
 def _signature_from_function(cls, func, globals=None, locals=None, eval_str=False):
-    var info = _ny_fn_info(func)
+    info = _ny_fn_info(func)
     if info is None:
         raise TypeError(repr(func) + " is not a Python function")
-    var annotations = get_annotations(func, globals=globals, locals=locals, eval_str=eval_str)
-    var ret = _dget(annotations, "return", _empty)
-    var params = []
+    annotations = get_annotations(func, globals=globals, locals=locals, eval_str=eval_str)
+    ret = _dget(annotations, "return", _empty)
+    params = []
     for p in info[3]:
-        var name = p[0]
-        var default = p[3] if p[2] else _empty
+        name = p[0]
+        default = p[3] if p[2] else _empty
         params.append(Parameter(name, _KINDS[p[1]], default=default, annotation=_dget(annotations, name, _empty)))
     return cls(params, return_annotation=ret, __validate_parameters__=False)
 
@@ -1137,25 +1137,25 @@ def _is_partial(obj):
 
 
 def _signature_get_partial(wrapped_sig, partial, extra_args=()):
-    var old_params = wrapped_sig.parameters
-    var new_params = {}
+    old_params = wrapped_sig.parameters
+    new_params = {}
     for k in old_params:
         new_params[k] = old_params[k]
-    var partial_args = tuple(partial.args or ())
-    var partial_keywords = partial.keywords or {}
+    partial_args = tuple(partial.args or ())
+    partial_keywords = partial.keywords or {}
     if extra_args:
         partial_args = tuple(extra_args) + partial_args
-    var ba = None
+    ba = None
     try:
         ba = wrapped_sig.bind_partial(*partial_args, **partial_keywords)
     except TypeError:
         raise ValueError("partial object " + repr(partial) + " has incorrect arguments")
-    var transform_to_kwonly = False
-    var moved = []
+    transform_to_kwonly = False
+    moved = []
     for param_name in old_params:
-        var param = old_params[param_name]
+        param = old_params[param_name]
         if param_name in ba.arguments:
-            var arg_value = ba.arguments[param_name]
+            arg_value = ba.arguments[param_name]
             if param.kind is _POSITIONAL_ONLY:
                 _dpop(new_params, param_name)
                 continue
@@ -1170,10 +1170,10 @@ def _signature_get_partial(wrapped_sig, partial, extra_args=()):
                 new_params[param_name] = param.replace(default=arg_value)
         if transform_to_kwonly:
             if param.kind is _POSITIONAL_OR_KEYWORD:
-                var np = _dpop(new_params, param_name).replace(kind=_KEYWORD_ONLY)
+                np = _dpop(new_params, param_name).replace(kind=_KEYWORD_ONLY)
                 new_params[param_name] = np
             elif param.kind is _KEYWORD_ONLY or param.kind is _VAR_KEYWORD:
-                var keep = _dpop(new_params, param_name)
+                keep = _dpop(new_params, param_name)
                 new_params[param_name] = keep
             elif param.kind is _VAR_POSITIONAL:
                 _dpop(new_params, param_name)
@@ -1199,13 +1199,13 @@ _BUILTIN_SIGS = {
 
 def _split_top(text):
     # the comma-separated pieces of text, not split inside brackets or strings
-    var out = []
-    var cur = ""
-    var depth = 0
-    var quote = ""
-    var i = 0
+    out = []
+    cur = ""
+    depth = 0
+    quote = ""
+    i = 0
     while i < len(text):
-        var c = text[i]
+        c = text[i]
         if quote:
             cur = cur + c
             if c == "\\" and i + 1 < len(text):
@@ -1236,9 +1236,9 @@ def _split_top(text):
 
 def _signature_fromstr(cls, text):
     # A Signature from a text signature such as "(obj, /, *, key=None)"
-    var pieces = _split_top(text.strip()[1:-1])
-    var params = []
-    var kind = _POSITIONAL_OR_KEYWORD
+    pieces = _split_top(text.strip()[1:-1])
+    params = []
+    kind = _POSITIONAL_OR_KEYWORD
     for piece in pieces:
         if piece == "/":
             params = [p.replace(kind=_POSITIONAL_ONLY) for p in params]
@@ -1254,7 +1254,7 @@ def _signature_fromstr(cls, text):
             kind = _KEYWORD_ONLY
             continue
         if "=" in piece:
-            var at = piece.index("=")
+            at = piece.index("=")
             params.append(Parameter(piece[:at].strip(), kind, default=eval(piece[at + 1:].strip())))
         else:
             params.append(Parameter(piece, kind))
@@ -1273,7 +1273,7 @@ def _builtin_signature(cls, obj):
     # C - time.sleep, operator.add) has its def's signature
     if _ny_fn_info(obj) is not None:
         return _signature_from_function(cls, obj)
-    var name = getattr(obj, "__name__", None)
+    name = getattr(obj, "__name__", None)
     if isinstance(name, str) and name in _BUILTIN_SIGS:
         for b in _BUILTIN_OBJS:
             if b is obj:
@@ -1284,9 +1284,9 @@ def _builtin_signature(cls, obj):
 def _user_method(cls, name):
     # a user-defined (Python) function `name` of a class, through its MRO
     for base in getattr(cls, "__mro__", (cls,)):
-        var d = _class_dict(base)
+        d = _class_dict(base)
         if name in d:
-            var m = d[name]
+            m = d[name]
             if _ny_fn_info(m) is not None or isinstance(m, (staticmethod, classmethod)):
                 return m
             return None
@@ -1300,7 +1300,7 @@ def _signature_from_callable(obj, follow_wrapped=True, skip_bound_arg=True, glob
     if not callable(obj):
         raise TypeError(repr(obj) + " is not a callable object")
     if ismethod(obj):
-        var msig = _signature_from_callable(obj.__func__, follow_wrapped, skip_bound_arg, globals, locals, eval_str, sigcls)
+        msig = _signature_from_callable(obj.__func__, follow_wrapped, skip_bound_arg, globals, locals, eval_str, sigcls)
         if skip_bound_arg:
             return _signature_bound_method(msig)
         return msig
@@ -1308,7 +1308,7 @@ def _signature_from_callable(obj, follow_wrapped=True, skip_bound_arg=True, glob
         obj = unwrap(obj, stop=lambda f: hasattr(f, "__signature__") or ismethod(f))
         if ismethod(obj):
             return _signature_from_callable(obj, follow_wrapped, skip_bound_arg, globals, locals, eval_str, sigcls)
-    var sig = getattr(obj, "__signature__", None) if not isclass(obj) or "__signature__" in _class_dict(obj) else None
+    sig = getattr(obj, "__signature__", None) if not isclass(obj) or "__signature__" in _class_dict(obj) else None
     if sig is not None:
         if not isinstance(sig, Signature):
             raise TypeError("unexpected object " + repr(sig) + " in __signature__ attribute")
@@ -1318,30 +1318,30 @@ def _signature_from_callable(obj, follow_wrapped=True, skip_bound_arg=True, glob
     if isbuiltin(obj):
         return _builtin_signature(sigcls, obj)
     if _is_partial(obj):
-        var wrapped_sig = _signature_from_callable(obj.func, follow_wrapped, skip_bound_arg, globals, locals, eval_str, sigcls)
+        wrapped_sig = _signature_from_callable(obj.func, follow_wrapped, skip_bound_arg, globals, locals, eval_str, sigcls)
         return _signature_get_partial(wrapped_sig, obj)
     if isclass(obj):
         if not hasattr(obj, "__mro__") or type(obj) == "builtin":
             raise ValueError("no signature found for builtin type " + repr(obj))
         # a metaclass's __call__
-        var meta = type(obj)
+        meta = type(obj)
         if meta is not type and isclass(meta):
-            var call = _user_method(meta, "__call__")
+            call = _user_method(meta, "__call__")
             if call is not None:
                 return _signature_bound_method(_signature_from_callable(call, follow_wrapped, skip_bound_arg, globals, locals, eval_str, sigcls))
         for base in obj.__mro__:
-            var d = _class_dict(base)
+            d = _class_dict(base)
             # a class's __new__ is a staticmethod in its __dict__, as in CPython
-            var new_fn = d["__new__"] if "__new__" in d else None
+            new_fn = d["__new__"] if "__new__" in d else None
             if isinstance(new_fn, staticmethod):
                 new_fn = new_fn.__func__
             if new_fn is not None and _ny_fn_info(new_fn) is not None and _tname(base) != "builtin" and base.__name__ != "object":
-                var nsig = _signature_from_callable(new_fn, follow_wrapped, skip_bound_arg, globals, locals, eval_str, sigcls)
+                nsig = _signature_from_callable(new_fn, follow_wrapped, skip_bound_arg, globals, locals, eval_str, sigcls)
                 if skip_bound_arg:
                     nsig = _signature_bound_method(nsig)
                 return nsig
             if "__init__" in d and _ny_fn_info(d["__init__"]) is not None and base.__name__ != "object":
-                var isig = _signature_from_callable(d["__init__"], follow_wrapped, skip_bound_arg, globals, locals, eval_str, sigcls)
+                isig = _signature_from_callable(d["__init__"], follow_wrapped, skip_bound_arg, globals, locals, eval_str, sigcls)
                 if skip_bound_arg:
                     isig = _signature_bound_method(isig)
                 return isig
@@ -1350,7 +1350,7 @@ def _signature_from_callable(obj, follow_wrapped=True, skip_bound_arg=True, glob
                 raise ValueError("no signature found for builtin type " + repr(base))
         return sigcls([])
     # an object with __call__
-    var call = _user_method(type(obj), "__call__")
+    call = _user_method(type(obj), "__call__")
     if call is not None:
         return _signature_bound_method(_signature_from_callable(call, follow_wrapped, skip_bound_arg, globals, locals, eval_str, sigcls))
     raise ValueError("callable " + repr(obj) + " is not supported by signature")
@@ -1392,7 +1392,7 @@ class FullArgSpec:
         return self._values == other
 
     def __repr__(self):
-        var parts = []
+        parts = []
         for i in range(7):
             parts.append(self._fields[i] + "=" + repr(self._values[i]))
         return "FullArgSpec(" + ", ".join(parts) + ")"
@@ -1401,24 +1401,24 @@ class FullArgSpec:
 def getfullargspec(func):
     # CPython's FullArgSpec, from the signature (bound methods keep self,
     # as CPython's does)
-    var sig = None
+    sig = None
     try:
         sig = _signature_from_callable(func, False, False)
     except Exception:
         raise TypeError("unsupported callable")
-    var args = []
-    var varargs = None
-    var varkw = None
-    var posonlyargs = []
-    var kwonlyargs = []
-    var annotations = {}
-    var defaults = ()
-    var kwdefaults = {}
+    args = []
+    varargs = None
+    varkw = None
+    posonlyargs = []
+    kwonlyargs = []
+    annotations = {}
+    defaults = ()
+    kwdefaults = {}
     if sig.return_annotation is not _empty:
         annotations["return"] = sig.return_annotation
     for param in sig.parameters.values():
-        var kind = param.kind
-        var name = param.name
+        kind = param.kind
+        name = param.name
         if kind is _POSITIONAL_ONLY:
             posonlyargs.append(name)
             if param.default is not _empty:
@@ -1445,9 +1445,9 @@ def getfullargspec(func):
 
 
 def _missing_arguments(f_name, argnames, pos, values):
-    var names = [repr(name) for name in argnames if name not in values]
-    var missing = len(names)
-    var s = ""
+    names = [repr(name) for name in argnames if name not in values]
+    missing = len(names)
+    s = ""
     if missing == 1:
         s = names[0]
     elif missing == 2:
@@ -1459,10 +1459,10 @@ def _missing_arguments(f_name, argnames, pos, values):
 
 
 def _too_many(f_name, args, kwonly, varargs, defcount, given, values):
-    var atleast = len(args) - defcount
-    var kwonly_given = len([arg for arg in kwonly if arg in values])
-    var plural = False
-    var sig = ""
+    atleast = len(args) - defcount
+    kwonly_given = len([arg for arg in kwonly if arg in values])
+    plural = False
+    sig = ""
     if varargs:
         plural = atleast != 1
         sig = "at least " + str(atleast)
@@ -1472,7 +1472,7 @@ def _too_many(f_name, args, kwonly, varargs, defcount, given, values):
     else:
         plural = len(args) != 1
         sig = str(len(args))
-    var kwonly_sig = ""
+    kwonly_sig = ""
     if kwonly_given:
         kwonly_sig = (" positional argument" + ("s" if given != 1 else "") + " (and " + str(kwonly_given)
                       + " keyword-only argument" + ("s" if kwonly_given != 1 else "") + ")")
@@ -1483,30 +1483,30 @@ def _too_many(f_name, args, kwonly, varargs, defcount, given, values):
 def getcallargs(func, /, *positional, **named):
     # {parameter: value} for a call, as CPython's (its algorithm, the order
     # of the dict and its TypeErrors)
-    var spec = getfullargspec(func)
-    var args = spec.args
-    var varargs = spec.varargs
-    var varkw = spec.varkw
-    var defaults = spec.defaults
-    var kwonlyargs = spec.kwonlyargs
-    var kwonlydefaults = spec.kwonlydefaults
-    var f_name = func.__name__
-    var arg2value = {}
+    spec = getfullargspec(func)
+    args = spec.args
+    varargs = spec.varargs
+    varkw = spec.varkw
+    defaults = spec.defaults
+    kwonlyargs = spec.kwonlyargs
+    kwonlydefaults = spec.kwonlydefaults
+    f_name = func.__name__
+    arg2value = {}
     if ismethod(func) and func.__self__ is not None:
         positional = (func.__self__,) + tuple(positional)
-    var num_pos = len(positional)
-    var num_args = len(args)
-    var num_defaults = len(defaults) if defaults else 0
-    var n = min(num_pos, num_args)
+    num_pos = len(positional)
+    num_args = len(args)
+    num_defaults = len(defaults) if defaults else 0
+    n = min(num_pos, num_args)
     for i in range(n):
         arg2value[args[i]] = positional[i]
     if varargs:
         arg2value[varargs] = tuple(positional[n:])
-    var possible_kwargs = set(args + kwonlyargs)
+    possible_kwargs = set(args + kwonlyargs)
     if varkw:
         arg2value[varkw] = {}
     for kw in named:
-        var value = named[kw]
+        value = named[kw]
         if kw not in possible_kwargs:
             if not varkw:
                 raise TypeError(f_name + "() got an unexpected keyword argument " + repr(kw))
@@ -1518,15 +1518,15 @@ def getcallargs(func, /, *positional, **named):
     if num_pos > num_args and not varargs:
         _too_many(f_name, args, kwonlyargs, varargs, num_defaults, num_pos, arg2value)
     if num_pos < num_args:
-        var req = args[:num_args - num_defaults]
+        req = args[:num_args - num_defaults]
         for arg in req:
             if arg not in arg2value:
                 _missing_arguments(f_name, req, True, arg2value)
-        var rest = args[num_args - num_defaults:]
+        rest = args[num_args - num_defaults:]
         for i in range(len(rest)):
             if rest[i] not in arg2value:
                 arg2value[rest[i]] = defaults[i]
-    var missing = 0
+    missing = 0
     for kwarg in kwonlyargs:
         if kwarg not in arg2value:
             if kwonlydefaults and kwarg in kwonlydefaults:
@@ -1542,17 +1542,17 @@ def getcallargs(func, /, *positional, **named):
 def getfile(object):
     # The file an object was defined in
     if ismodule(object):
-        var f = getattr(object, "__file__", None)
+        f = getattr(object, "__file__", None)
         if f:
             return f
         raise TypeError(repr(object) + " is a built-in module")
     if isclass(object):
         if hasattr(object, "__module__") and object.__module__ != "builtins":
             for k in _class_dict(object):
-                var v = _class_dict(object)[k]
+                v = _class_dict(object)[k]
                 if isfunction(v):
                     return v.__code__.co_filename
-            var g = _class_globals(object)
+            g = _class_globals(object)
             if g and "__file__" in g:
                 return g["__file__"]
             if object.__module__ == "__main__":
@@ -1572,14 +1572,14 @@ def getfile(object):
 
 
 def getsourcefile(object):
-    var filename = getfile(object)
+    filename = getfile(object)
     if filename.endswith(".ny") or filename.endswith(".py"):
         return filename
     return None
 
 
 def getmodulename(path):
-    var fname = path.replace("\\", "/").split("/")[-1]
+    fname = path.replace("\\", "/").split("/")[-1]
     for suffix in [".ny", ".py", ".pyc"]:
         if fname.endswith(suffix) and len(fname) > len(suffix):
             return fname[:len(fname) - len(suffix)]
@@ -1597,15 +1597,15 @@ def getmodule(object, _filename=None):
     # (functions, classes, methods and builtins: the objects whose
     # __module__ CPython reads - a property or another builtin object has
     # none there)
-    var modname = None
+    modname = None
     if isfunction(object) or isclass(object) or ismethod(object) or isbuiltin(object):
         modname = getattr(object, "__module__", None)
     if isinstance(modname, str):
-        var sysmod = __import__("sys")
-        var mod = sysmod.modules.get(modname)
+        sysmod = __import__("sys")
+        mod = sysmod.modules.get(modname)
         if mod is not None and ismodule(mod):
             return mod
-    var g = None
+    g = None
     if ismethod(object):
         object = object.__func__
     if isfunction(object):
@@ -1621,7 +1621,7 @@ def getmodule(object, _filename=None):
         g = _class_globals(type(object))
     if g is None:
         return None
-    var m = types.ModuleType(getattr(object, "__module__", "__main__"))
+    m = types.ModuleType(getattr(object, "__module__", "__main__"))
     for k in g:
         try:
             setattr(m, k, g[k])
@@ -1631,19 +1631,19 @@ def getmodule(object, _filename=None):
 
 
 def indentsize(line):
-    var expline = line.expandtabs()
+    expline = line.expandtabs()
     return len(expline) - len(expline.lstrip())
 
 
 def _read_lines(filename):
     try:
-        var f = open(filename)
+        f = open(filename)
     except Exception:
         raise OSError("could not get source code")
-    var text = f.read()
+    text = f.read()
     f.close()
-    var lines = text.split("\n")
-    var out = [ln + "\n" for ln in lines[:-1]]
+    lines = text.split("\n")
+    out = [ln + "\n" for ln in lines[:-1]]
     if lines[-1] != "":
         out.append(lines[-1])
     return out
@@ -1653,12 +1653,12 @@ def _scan_line(line, state):
     # Brackets still open and the string still open at the end of `line`
     # (state = [depth, quote]): enough of tokenize to know where a logical
     # line ends
-    var depth = state[0]
-    var quote = state[1]
-    var i = 0
-    var n = len(line)
+    depth = state[0]
+    quote = state[1]
+    i = 0
+    n = len(line)
     while i < n:
-        var c = line[i]
+        c = line[i]
         if quote:
             if c == "\\":
                 i = i + 2
@@ -1672,7 +1672,7 @@ def _scan_line(line, state):
         if c == "#":
             break
         if c == "\"" or c == "'":
-            var q3 = line[i:i + 3]
+            q3 = line[i:i + 3]
             if q3 == c * 3:
                 quote = q3
                 i = i + 3
@@ -1693,11 +1693,11 @@ def _scan_line(line, state):
 
 def _logical_end(lines, start):
     # the index of the last physical line of the logical line at `start`
-    var state = [0, ""]
-    var i = start
+    state = [0, ""]
+    i = start
     while i < len(lines):
         state = _scan_line(lines[i], state)
-        var cont = lines[i].rstrip("\n").endswith("\\") and not state[1]
+        cont = lines[i].rstrip("\n").endswith("\\") and not state[1]
         if state[0] <= 0 and not state[1] and not cont:
             return i
         i = i + 1
@@ -1709,27 +1709,27 @@ def getblock(lines):
     # lambda's logical line); decorators before it are part of it
     if not lines:
         return []
-    var i = 0
+    i = 0
     while i < len(lines) and lines[i].lstrip().startswith("@"):
         i = _logical_end(lines, i) + 1
     if i >= len(lines):
         return list(lines)
-    var head = lines[i].lstrip()
-    var is_def = head.startswith("def ") or head.startswith("class ") or head.startswith("async def ") or head.startswith("fn ")
-    var end = _logical_end(lines, i)
+    head = lines[i].lstrip()
+    is_def = head.startswith("def ") or head.startswith("class ") or head.startswith("async def ") or head.startswith("fn ")
+    end = _logical_end(lines, i)
     if not is_def:
         return list(lines[:end + 1])
     # a one-line body (`def f(): return 1`)
-    var header = "".join(lines[i:end + 1]).rstrip()
+    header = "".join(lines[i:end + 1]).rstrip()
     if not header.endswith(":") and ":" in header:
-        var tail = header.split("#")[0].rstrip()
+        tail = header.split("#")[0].rstrip()
         if not tail.endswith(":"):
             return list(lines[:end + 1])
-    var base = indentsize(lines[i])
-    var last = end
-    var j = end + 1
+    base = indentsize(lines[i])
+    last = end
+    j = end + 1
     while j < len(lines):
-        var stripped = lines[j].strip()
+        stripped = lines[j].strip()
         if stripped == "" or stripped.startswith("#"):
             j = j + 1
             continue
@@ -1742,17 +1742,17 @@ def getblock(lines):
 
 def _class_line(lines, qualname):
     # the line where class `qualname` ("Outer.Inner") is defined
-    var parts = qualname.split(".")
-    var start = 0
-    var indent = -1
-    var found = -1
+    parts = qualname.split(".")
+    start = 0
+    indent = -1
+    found = -1
     for name in parts:
         found = -1
-        var i = start
+        i = start
         while i < len(lines):
-            var line = lines[i]
-            var s = line.lstrip()
-            var ind = indentsize(line)
+            line = lines[i]
+            s = line.lstrip()
+            ind = indentsize(line)
             if s and not s.startswith("#") and indent >= 0 and ind <= indent and i > start:
                 break
             if (s.startswith("class " + name + "(") or s.startswith("class " + name + ":")
@@ -1769,16 +1769,16 @@ def _class_line(lines, qualname):
 
 def findsource(object):
     # (all the lines of the file, the index of the object's first line)
-    var file = getsourcefile(object)
+    file = getsourcefile(object)
     if file is None:
         raise OSError("source code not available")
-    var lines = _read_lines(file)
+    lines = _read_lines(file)
     if not lines:
         raise OSError("could not get source code")
     if ismodule(object):
         return (lines, 0)
     if isclass(object):
-        var at = _class_line(lines, object.__qualname__)
+        at = _class_line(lines, object.__qualname__)
         if at < 0:
             raise OSError("could not find class definition")
         while at > 0 and lines[at - 1].lstrip().startswith("@") and indentsize(lines[at - 1]) == indentsize(lines[at]):
@@ -1793,7 +1793,7 @@ def findsource(object):
     if isframe(object):
         object = object.f_code
     if iscode(object):
-        var lnum = object.co_firstlineno - 1
+        lnum = object.co_firstlineno - 1
         if lnum < 0 or lnum >= len(lines):
             raise OSError("lineno is out of bounds")
         return (lines, lnum)
@@ -1803,9 +1803,9 @@ def findsource(object):
 def getsourcelines(object):
     # (the source lines of the object, the line number of the first)
     object = unwrap(object)
-    var found = findsource(object)
-    var lines = found[0]
-    var lnum = found[1]
+    found = findsource(object)
+    lines = found[0]
+    lnum = found[1]
     if ismodule(object):
         return (lines, 0)
     return (getblock(lines[lnum:]), lnum + 1)
@@ -1818,30 +1818,30 @@ def getsource(object):
 def getcomments(object):
     # The comment lines just above an object's definition (or at the top
     # of a module's file), or None
-    var found = None
+    found = None
     try:
         found = findsource(object)
     except (OSError, TypeError):
         return None
-    var lines = found[0]
-    var lnum = found[1]
+    lines = found[0]
+    lnum = found[1]
     if ismodule(object):
-        var start = 0
+        start = 0
         if lines and lines[0][:2] == "#!":
             start = 1
         while start < len(lines) and lines[start].strip() in ("", "#"):
             start = start + 1
-        var comments = []
+        comments = []
         while start < len(lines) and lines[start].strip()[:1] == "#":
             comments.append(lines[start].expandtabs())
             start = start + 1
         return "".join(comments) if comments else None
     if lnum <= 0:
         return None
-    var indent = indentsize(lines[lnum])
-    var end = lnum - 1
+    indent = indentsize(lines[lnum])
+    end = lnum - 1
     if end >= 0 and lines[end].lstrip()[:1] == "#" and indentsize(lines[end]) == indent:
-        var comments = [lines[end].expandtabs().lstrip()]
+        comments = [lines[end].expandtabs().lstrip()]
         end = end - 1
         while end >= 0 and lines[end].lstrip()[:1] == "#" and indentsize(lines[end]) == indent:
             comments.insert(0, lines[end].expandtabs().lstrip())
@@ -1883,8 +1883,8 @@ class _InfoTuple:
         return hash(self._values)
 
     def _repr_fields(self):
-        var parts = []
-        var i = 0
+        parts = []
+        i = 0
         while i < len(self._fields):
             parts.append(self._fields[i] + "=" + _pyrepr_any(self._values[i]))
             i = i + 1
@@ -1977,7 +1977,7 @@ def getframeinfo(frame, context=1):
     the source code, and the index of the current line within that list.
     The optional second argument specifies the number of lines of context
     to return, which are centered around the current line."""
-    var lineno = 0
+    lineno = 0
     if istraceback(frame):
         lineno = frame.tb_lineno
         frame = frame.tb_frame
@@ -1985,18 +1985,18 @@ def getframeinfo(frame, context=1):
         lineno = frame.f_lineno
     if not isframe(frame):
         raise TypeError(repr(frame) + " is not a frame or traceback object")
-    var filename = getsourcefile(frame) or getfile(frame)
-    var lines = None
-    var index = None
+    filename = getsourcefile(frame) or getfile(frame)
+    lines = None
+    index = None
     if context > 0:
-        var start = lineno - 1 - context // 2
-        var src = None
+        start = lineno - 1 - context // 2
+        src = None
         try:
             src = findsource(frame)
         except OSError:
             src = None
         if src is not None:
-            var all_lines = src[0]
+            all_lines = src[0]
             start = max(0, min(start, len(all_lines) - context))
             lines = all_lines[start:start + context]
             index = lineno - 1 - start
@@ -2019,7 +2019,7 @@ def getouterframes(frame, context=1):
 
     Each record contains a frame object, filename, line number, function
     name, a list of lines of context, and index within the context."""
-    var framelist = []
+    framelist = []
     while frame:
         framelist.append(_frameinfo(frame, getframeinfo(frame, context)))
         frame = frame.f_back
@@ -2031,7 +2031,7 @@ def getinnerframes(tb, context=1):
 
     Each record contains a frame object, filename, line number, function
     name, a list of lines of context, and index within the context."""
-    var framelist = []
+    framelist = []
     while tb:
         framelist.append(_frameinfo(tb.tb_frame, getframeinfo(tb, context)))
         tb = tb.tb_next
@@ -2047,7 +2047,7 @@ def stack(context=1):
 def trace(context=1):
     """Return a list of records for the stack below the current exception."""
     import sys
-    var exc = sys.exc_info()[1]
+    exc = sys.exc_info()[1]
     if exc is None:
         return []
     return getinnerframes(exc.__traceback__, context)
@@ -2060,15 +2060,15 @@ def getargvalues(frame):
     'args' is a list of the argument names.
     'varargs' and 'varkw' are the names of the * and ** arguments or None.
     'locals' is the locals dictionary of the given frame."""
-    var code = frame.f_code
-    var nargs = code.co_argcount + code.co_kwonlyargcount
-    var names = list(code.co_varnames)
-    var args = names[:nargs]
-    var varargs = None
+    code = frame.f_code
+    nargs = code.co_argcount + code.co_kwonlyargcount
+    names = list(code.co_varnames)
+    args = names[:nargs]
+    varargs = None
     if code.co_flags & CO_VARARGS:
         varargs = names[nargs]
         nargs = nargs + 1
-    var varkw = None
+    varkw = None
     if code.co_flags & CO_VARKEYWORDS:
         varkw = names[nargs]
     return ArgInfo(args, varargs, varkw, frame.f_locals)
@@ -2090,7 +2090,7 @@ def formatargvalues(args, varargs, varkw, locals, formatarg=str,
                     formatvarargs=_fmt_star, formatvarkw=_fmt_star2,
                     formatvalue=_fmt_value):
     """Format an argument spec from the 4 values returned by getargvalues."""
-    var specs = []
+    specs = []
     for i in range(len(args)):
         specs.append(formatarg(args[i]) + formatvalue(locals[args[i]]))
     if varargs:
@@ -2141,7 +2141,7 @@ def getgeneratorlocals(generator):
     bound values."""
     if not isgenerator(generator):
         raise TypeError(repr(generator) + " is not a Python generator")
-    var frame = getattr(generator, "gi_frame", None)
+    frame = getattr(generator, "gi_frame", None)
     if frame is not None:
         return generator.gi_frame.f_locals
     return {}
@@ -2171,7 +2171,7 @@ def getcoroutinelocals(coroutine):
 
     A dict is returned, with the keys the local variable names and values the
     bound values."""
-    var frame = getattr(coroutine, "cr_frame", None)
+    frame = getattr(coroutine, "cr_frame", None)
     if frame is not None:
         return frame.f_locals
     return {}
@@ -2201,7 +2201,7 @@ def getasyncgenlocals(agen):
     values (3.12)."""
     if not isasyncgen(agen):
         raise TypeError(repr(agen) + " is not a Python async generator")
-    var frame = getattr(agen, "ag_frame", None)
+    frame = getattr(agen, "ag_frame", None)
     if frame is not None:
         return agen.ag_frame.f_locals
     return {}
@@ -2222,26 +2222,26 @@ def signature_diff(expected, actual):
         expected = signature(expected)
     if not isinstance(actual, Signature):
         actual = signature(actual)
-    var problems = []
-    var ep = _params_of(expected)
-    var ap = _params_of(actual)
-    var a_by_name = {}
+    problems = []
+    ep = _params_of(expected)
+    ap = _params_of(actual)
+    a_by_name = {}
     for p in ap:
         a_by_name[p.name] = p
-    var a_varpos = None
-    var a_varkw = None
+    a_varpos = None
+    a_varkw = None
     for p in ap:
         if p.kind is _VAR_POSITIONAL:
             a_varpos = p
         if p.kind is _VAR_KEYWORD:
             a_varkw = p
-    var a_positional = [p for p in ap if p.kind is _POSITIONAL_ONLY or p.kind is _POSITIONAL_OR_KEYWORD]
-    var e_positional = [p for p in ep if p.kind is _POSITIONAL_ONLY or p.kind is _POSITIONAL_OR_KEYWORD]
+    a_positional = [p for p in ap if p.kind is _POSITIONAL_ONLY or p.kind is _POSITIONAL_OR_KEYWORD]
+    e_positional = [p for p in ep if p.kind is _POSITIONAL_ONLY or p.kind is _POSITIONAL_OR_KEYWORD]
     # positional slots: expected's i-th positional argument lands on actual's i-th
     for i in range(len(e_positional)):
-        var e = e_positional[i]
+        e = e_positional[i]
         if i < len(a_positional):
-            var a = a_positional[i]
+            a = a_positional[i]
             if e.kind is _POSITIONAL_OR_KEYWORD and a.name != e.name and a_varkw is None:
                 problems.append("parameter " + repr(e.name) + " is called " + repr(a.name) + ": a call passing " + e.name + "= by keyword fails")
             if e.kind is _POSITIONAL_OR_KEYWORD and a.kind is _POSITIONAL_ONLY:
@@ -2251,7 +2251,7 @@ def signature_diff(expected, actual):
         elif a_varpos is None:
             problems.append("no parameter takes positional argument " + str(i + 1) + " (" + repr(e.name) + ")")
     for i in range(len(e_positional), len(a_positional)):
-        var a = a_positional[i]
+        a = a_positional[i]
         if a.default is _empty:
             problems.append("extra required parameter " + repr(a.name) + ": calls that " + "omit it fail")
     for e in ep:
@@ -2260,7 +2260,7 @@ def signature_diff(expected, actual):
         if e.kind is _VAR_KEYWORD and a_varkw is None:
             problems.append("no **" + e.name + ": calls with extra keyword arguments fail")
         if e.kind is _KEYWORD_ONLY:
-            var a = _dget(a_by_name, e.name)
+            a = _dget(a_by_name, e.name)
             if a is None or a.kind is _POSITIONAL_ONLY or a.kind is _VAR_POSITIONAL:
                 if a_varkw is None:
                     problems.append("no parameter takes keyword argument " + repr(e.name))
@@ -2268,7 +2268,7 @@ def signature_diff(expected, actual):
                 problems.append("parameter " + repr(a.name) + " has no default: a call omitting " + repr(e.name) + " fails")
     for a in ap:
         if a.kind is _KEYWORD_ONLY and a.default is _empty:
-            var e = None
+            e = None
             for x in ep:
                 if x.name == a.name and x.kind is not _POSITIONAL_ONLY and x.kind is not _VAR_POSITIONAL:
                     e = x
@@ -2300,15 +2300,15 @@ def classify_class_attrs(cls):
     the object as getattr gives it, the kind from the defining class's
     __dict__ entry).
     """
-    var mro = getmro(cls)
-    var class_bases = (cls,) + tuple(mro)
-    var names = list(dir(cls))
-    var result = []
-    var processed = set()
+    mro = getmro(cls)
+    class_bases = (cls,) + tuple(mro)
+    names = list(dir(cls))
+    result = []
+    processed = set()
     for name in names:
-        var homecls = None
-        var get_obj = None
-        var dict_obj = None
+        homecls = None
+        get_obj = None
+        dict_obj = None
         if name not in processed:
             try:
                 if name == "__dict__":
@@ -2320,23 +2320,23 @@ def classify_class_attrs(cls):
                 homecls = getattr(get_obj, "__objclass__", homecls)
                 if homecls not in class_bases:
                     homecls = None
-                    var last_cls = None
+                    last_cls = None
                     for srch_cls in class_bases:
-                        var srch_obj = getattr(srch_cls, name, None)
+                        srch_obj = getattr(srch_cls, name, None)
                         if srch_obj is get_obj:
                             last_cls = srch_cls
                     if last_cls is not None:
                         homecls = last_cls
         for base in class_bases:
-            var d = _class_dict(base)
+            d = _class_dict(base)
             if name in d:
                 dict_obj = d[name]
                 homecls = base
                 break
         if homecls is None:
             continue
-        var obj = get_obj if get_obj is not None else dict_obj
-        var kind = "data"
+        obj = get_obj if get_obj is not None else dict_obj
+        kind = "data"
         if isinstance(dict_obj, (staticmethod, types.BuiltinMethodType)):
             kind = "static method"
             obj = dict_obj
@@ -2355,7 +2355,7 @@ def classify_class_attrs(cls):
 
 def walktree(classes, children, parent):
     """Recursive helper function for getclasstree()."""
-    var results = []
+    results = []
     classes.sort(key=lambda c: (c.__module__, c.__name__))
     for c in classes:
         results.append((c, c.__bases__))
@@ -2373,8 +2373,8 @@ def getclasstree(classes, unique=False):
     argument is true, exactly one entry appears in the returned structure
     for each class in the given list.  Otherwise, classes using multiple
     inheritance and their descendants will appear multiple times."""
-    var children = {}
-    var roots = []
+    children = {}
+    roots = []
     for c in classes:
         if c.__bases__:
             for parent in c.__bases__:

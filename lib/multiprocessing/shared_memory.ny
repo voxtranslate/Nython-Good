@@ -31,7 +31,7 @@ _DIR = []
 
 def _shm_dir():
     if not _DIR:
-        var d = "/dev/shm"
+        d = "/dev/shm"
         if os.name == "nt" or not (os.path.isdir(d) and os.access(d, os.W_OK)):
             d = tempfile.gettempdir()
         _DIR.append(d)
@@ -62,8 +62,8 @@ class SharedMemory:
                 name = _make_filename()
                 if not os.path.exists(os.path.join(_shm_dir(), name)):
                     break
-        var stripped = name.lstrip("/")
-        var path = os.path.join(_shm_dir(), stripped)
+        stripped = name.lstrip("/")
+        path = os.path.join(_shm_dir(), stripped)
         self._path = path
         self._name = stripped
         if create:
@@ -72,7 +72,7 @@ class SharedMemory:
             self._h = _ny_os_call("shm_open", path, 0, False)
         self._size = _ny_os_call("shm_size", self._h)
         self._exports = 1
-        var me = self
+        me = self
         def gone():
             me._exports -= 1
         self._buf = _ny_memview_raw(self, _ny_os_call("shm_addr", self._h), self._size, False, release=gone)

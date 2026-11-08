@@ -151,7 +151,7 @@ class _CData:
     _align_ = 1
 
     def _ny_alloc(self):
-        var n = type(self)._size_
+        n = type(self)._size_
         object.__setattr__(self, "_b_addr", _ffi_alloc(n))
         object.__setattr__(self, "_b_base_", None)
         object.__setattr__(self, "_b_needsfree_", True)
@@ -165,7 +165,7 @@ class _CData:
 
     def _ny_keep(self, key, obj):
         # keep obj alive as long as this object's memory (CPython's _objects)
-        var root = self
+        root = self
         while root._b_base_ is not None:
             root = root._b_base_
         if root._objects is None:
@@ -177,7 +177,7 @@ class _CData:
 
     def __del__(self):
         if getattr(self, "_b_needsfree_", False):
-            var a = self._b_addr
+            a = self._b_addr
             object.__setattr__(self, "_b_needsfree_", False)
             _ffi_free(a)
 
@@ -186,8 +186,8 @@ class _CData:
     # strings: "<i", "T{<i:x:4x<d:y:}", "&<i"), arrays shaped by their
     # lengths, the innermost element's size as itemsize
     def __buffer__(self, flags):
-        var t = type(self)
-        var info = _pep3118(t)
+        t = type(self)
+        info = _pep3118(t)
         return _ny_memview_raw(self, self._b_addr, t._size_, False, info[0], info[1], info[2])
 
     def __release_buffer__(self, view):
@@ -202,7 +202,7 @@ class _CData:
     @classmethod
     def from_address(cls, address):
         _ny_sys_audit("ctypes.cdata", address)   # round 86
-        var o = cls.__new__(cls)
+        o = cls.__new__(cls)
         o._ny_view(address, None)
         return o
 
@@ -212,7 +212,7 @@ class _CData:
         # ctypes object, a memoryview: the object is a view of that memory,
         # keeping the export alive (the bytearray cannot be resized while it
         # lives), as CPython's
-        var mv = memoryview(source)
+        mv = memoryview(source)
         if mv.readonly:
             mv.release()
             raise TypeError("underlying buffer is not writable")
@@ -223,13 +223,13 @@ class _CData:
             mv.release()
             raise ValueError("offset cannot be negative")
         if cls._size_ > mv.nbytes - offset:
-            var n = mv.nbytes
+            n = mv.nbytes
             mv.release()
             raise ValueError("Buffer size too small (" + str(n) + " instead of at least " +
                              str(offset + cls._size_) + " bytes)")
         _ny_sys_audit("ctypes.cdata/buffer", mv._ny_a, mv.nbytes, offset)
         _ny_sys_audit("ctypes.cdata", mv._ny_a + offset)   # (round 86: as CPython's PyCData_AtAddress)
-        var o = cls.__new__(cls)
+        o = cls.__new__(cls)
         o._ny_view(mv._ny_a + offset, None)
         object.__setattr__(o, "_objects", mv)
         return o
@@ -238,25 +238,25 @@ class _CData:
     def from_buffer_copy(cls, source, offset=0):
         if _ny_audit_hooks:
             # (round 86) the source buffer's address and size, as CPython's
-            var smv = memoryview(source)
-            var at = smv._ny_a
-            var nb = smv.nbytes
+            smv = memoryview(source)
+            at = smv._ny_a
+            nb = smv.nbytes
             smv.release()
             _ny_audit_fire("ctypes.cdata/buffer", (at, nb, offset))
-        var data = _ny_bytes_like(source)
+        data = _ny_bytes_like(source)
         if offset < 0:
             raise ValueError("offset cannot be negative")
         if len(data) < offset + cls._size_:
             raise ValueError("Buffer size too small (" + str(len(data)) + " instead of at least " +
                              str(offset + cls._size_) + " bytes)")
-        var o = cls.__new__(cls)
+        o = cls.__new__(cls)
         o._ny_alloc()
         _ffi_write(o._b_addr, data[offset:offset + cls._size_])
         return o
 
     @classmethod
     def in_dll(cls, dll, name):
-        var a = _ffi_dlsym(dll._handle, name)
+        a = _ffi_dlsym(dll._handle, name)
         if a is None:
             raise ValueError("symbol '" + name + "' not found")
         return cls.from_address(a)
@@ -267,7 +267,7 @@ class _CData:
 # fields ("<fmt>:<name>:", arrays "(n)", padding "Nx" - trailing padding too),
 # a union "B".
 def _simple_fmt(code, big):
-    var pep = code
+    pep = code
     if code == "l":
         pep = "q" if _SIZES["l"] == 8 else "l"
     elif code == "L":
@@ -282,8 +282,8 @@ def _fmt_of(t, big=None):
     if big is None:
         big = _BIG
     if issubclass(t, Array):
-        var dims = []
-        var e = t
+        dims = []
+        e = t
         while issubclass(e, Array):
             dims.append(str(e._length_))
             e = e._type_
@@ -295,17 +295,17 @@ def _fmt_of(t, big=None):
     if issubclass(t, Union):
         return "B"
     if issubclass(t, Structure):
-        var sw = getattr(t, "_ny_swapped_", False)
-        var fbig = (not _BIG) if sw else _BIG
-        var out = "T{"
-        var end = 0
+        sw = getattr(t, "_ny_swapped_", False)
+        fbig = (not _BIG) if sw else _BIG
+        out = "T{"
+        end = 0
         for f in getattr(t, "_ny_fields_all_", []):
-            var pad = f.offset - end
+            pad = f.offset - end
             if pad > 0:
                 out = out + ("x" if pad == 1 else str(pad) + "x")
             out = out + _fmt_of(f.type, fbig) + ":" + f.name + ":"
             end = max(end, f.offset + f.type._size_)
-        var tail = t._size_ - end
+        tail = t._size_ - end
         if tail > 0:
             out = out + ("x" if tail == 1 else str(tail) + "x")
         return out + "}"
@@ -314,8 +314,8 @@ def _fmt_of(t, big=None):
 def _pep3118(t):
     # (format, itemsize, shape) of a type's buffer
     if issubclass(t, Array):
-        var shape = []
-        var e = t
+        shape = []
+        e = t
         while issubclass(e, Array):
             shape.append(e._length_)
             e = e._type_
@@ -327,7 +327,7 @@ def _pep3118(t):
 def _value_at(typ, addr, base):
     if _is_plain_simple(typ):
         return typ._ny_get(addr)
-    var o = typ.__new__(typ)
+    o = typ.__new__(typ)
     o._ny_view(addr, base)
     return o
 
@@ -345,7 +345,7 @@ class _SimpleCData(_CData, metaclass=PyCSimpleType):
             self.value = value
 
     def __init_subclass__(cls, **kw):
-        var code = cls.__dict__.get("_type_", None)
+        code = cls.__dict__.get("_type_", None)
         if code is not None:
             if not isinstance(code, str) or len(code) != 1 or code not in "bBhHiIlLqQnNtfdg?cuPzZ":
                 raise AttributeError("class must define a '_type_' attribute which must be\n"
@@ -359,22 +359,22 @@ class _SimpleCData(_CData, metaclass=PyCSimpleType):
 
     @classmethod
     def _ny_get(cls, addr):
-        var c = cls._type_
-        var v = _ffi_get(addr, c)
+        c = cls._type_
+        v = _ffi_get(addr, c)
         if c in _INT_CODES or c == "P":
             return _u(v)
         return v
 
     @classmethod
     def _ny_set(cls, addr, value, owner):
-        var c = cls._type_
+        c = cls._type_
         if c == "z":
             if value is None:
                 _ffi_set(addr, "P", 0)
             elif isinstance(value, int):
                 _ffi_set(addr, "P", _s64(value))
             elif isinstance(value, (bytes, bytearray)):
-                var buf = _cstr_cached(bytes(value))
+                buf = _cstr_cached(bytes(value))
                 _ffi_set(addr, "P", buf._b_addr)
                 if owner is not None:
                     owner._ny_keep(addr, buf)
@@ -386,7 +386,7 @@ class _SimpleCData(_CData, metaclass=PyCSimpleType):
             elif isinstance(value, int):
                 _ffi_set(addr, "P", _s64(value))
             elif isinstance(value, str):
-                var wb = _cstr_cached(_ffi_wencode(value), _SIZES["u"])
+                wb = _cstr_cached(_ffi_wencode(value), _SIZES["u"])
                 _ffi_set(addr, "P", wb._b_addr)
                 if owner is not None:
                     owner._ny_keep(addr, wb)
@@ -398,7 +398,7 @@ class _SimpleCData(_CData, metaclass=PyCSimpleType):
             elif isinstance(value, int):
                 _ffi_set(addr, "P", _s64(value))
             else:
-                var p = _address_of_param(value)
+                p = _address_of_param(value)
                 if p is None:
                     raise TypeError("cannot be converted to pointer")
                 _ffi_set(addr, "P", p[0])
@@ -441,13 +441,13 @@ class _SimpleCData(_CData, metaclass=PyCSimpleType):
         return bool(self.value)
 
     def __repr__(self):
-        var cls = type(self)
-        var name = cls.__name__
+        cls = type(self)
+        name = cls.__name__
         if cls.__dict__.get("_ny_simple_", False) is not True:
             return "<" + name + " object at " + hex(id(self)) + ">"
-        var c = cls._type_
+        c = cls._type_
         if c == "z" or c == "Z":
-            var p = _u(_ffi_get(self._b_addr, "P"))
+            p = _u(_ffi_get(self._b_addr, "P"))
             return name + "(" + (str(p) if p else "None") + ")"
         return name + "(" + _pyrepr(self.value) + ")"
 
@@ -470,7 +470,7 @@ def _pyrepr(v):
     return repr(v)
 
 def _simple_type(name, code):
-    var cls = PyCSimpleType(name, (_SimpleCData,), {"_type_": code, "__module__": "ctypes"})
+    cls = PyCSimpleType(name, (_SimpleCData,), {"_type_": code, "__module__": "ctypes"})
     return cls
 
 c_byte = _simple_type("c_byte", "b")
@@ -533,15 +533,15 @@ _cstr_cache = {}
 _cstr_order = []
 
 def _cstr_cached(data, unit=1):
-    var key = (unit, data)
-    var got = _cstr_cache.get(key, None)
+    key = (unit, data)
+    got = _cstr_cache.get(key, None)
     if got is not None:
         return got
     got = _CString(data, unit)
     _cstr_cache[key] = got
     _cstr_order.append(key)
     if len(_cstr_order) > 512:
-        var old = _cstr_order.pop(0)
+        old = _cstr_order.pop(0)
         _cstr_cache.pop(old, None)
     return got
 
@@ -556,7 +556,7 @@ class _CString:
             self._b_addr = 0
 
 def _simple_from_param(cls, obj):
-    var c = cls._type_
+    c = cls._type_
     if isinstance(obj, cls):
         return obj
     if hasattr(obj, "_as_parameter_") and not isinstance(obj, _CData):
@@ -662,7 +662,7 @@ class CField:
     def __get__(self, obj, owner=None):
         if obj is None:
             return self
-        var addr = obj._b_addr + self.offset
+        addr = obj._b_addr + self.offset
         if self._bits:
             return _u(_ffi_getbits(addr, self.type._type_, self._bitofs, self._bits))
         if self._swapped:
@@ -670,7 +670,7 @@ class CField:
         return _value_at(self.type, addr, obj)
 
     def __set__(self, obj, value):
-        var addr = obj._b_addr + self.offset
+        addr = obj._b_addr + self.offset
         if self._bits:
             _ffi_setbits(addr, self.type._type_, self._bitofs, self._bits, _s64(int(value)))
             return
@@ -695,16 +695,16 @@ def _store_value(typ, addr, value, owner):
             _ffi_set(addr, "P", 0)
             return
         if isinstance(value, Array) and value._type_ is typ._type_ or isinstance(value, _CArgObject):
-            var a = value._b_addr if isinstance(value, Array) else value._addr
+            a = value._b_addr if isinstance(value, Array) else value._addr
             _ffi_set(addr, "P", a)
             owner._ny_keep(addr, value)
             return
         raise TypeError("incompatible types, " + type(value).__name__ + " instance instead of " + typ.__name__ + " instance")
     if issubclass(typ, Array) and isinstance(value, (bytes, str, tuple, list)):
-        var view = typ.__new__(typ)
+        view = typ.__new__(typ)
         view._ny_view(addr, owner)
         if isinstance(value, (tuple, list)):
-            var i = 0
+            i = 0
             for v in value:
                 view[i] = v
                 i = i + 1
@@ -712,7 +712,7 @@ def _store_value(typ, addr, value, owner):
             view.value = value
         return
     if issubclass(typ, (Structure, Union)) and isinstance(value, tuple):
-        var s = typ.__new__(typ)
+        s = typ.__new__(typ)
         s._ny_view(addr, owner)
         s.__init__(*value)
         return
@@ -725,15 +725,15 @@ def _store_value(typ, addr, value, owner):
     raise TypeError("incompatible types, " + type(value).__name__ + " instance instead of " + typ.__name__ + " instance")
 
 def _swapped_get(typ, addr):
-    var raw = _ffi_read(addr, typ._size_)
-    var tmp = _ffi_alloc(typ._size_)
+    raw = _ffi_read(addr, typ._size_)
+    tmp = _ffi_alloc(typ._size_)
     _ffi_write(tmp, raw[::-1])
-    var v = typ._ny_get(tmp)
+    v = typ._ny_get(tmp)
     _ffi_free(tmp)
     return v
 
 def _swapped_set(typ, addr, value):
-    var tmp = _ffi_alloc(typ._size_)
+    tmp = _ffi_alloc(typ._size_)
     typ._ny_set(tmp, value, None)
     _ffi_write(addr, _ffi_read(tmp, typ._size_)[::-1])
     _ffi_free(tmp)
@@ -744,46 +744,46 @@ def _align_up(n, a):
 def _layout(cls, fields, is_union):
     if not isinstance(fields, (list, tuple)):
         raise TypeError("_fields_ must be a sequence of pairs")
-    var base = None
+    base = None
     for b in cls.__mro__[1:]:
         if isinstance(b, (PyCStructType, UnionType)) and "_ny_fields_all_" in b.__dict__:
             base = b
             break
-    var pack = getattr(cls, "_pack_", 0)
+    pack = getattr(cls, "_pack_", 0)
     if pack and (not isinstance(pack, int) or pack < 0):
         raise ValueError("_pack_ must be a non-negative integer")
-    var swapped = getattr(cls, "_ny_swapped_", False)
-    var offset = base._size_ if base is not None and not is_union else 0
-    var align = base._align_ if base is not None else 1
-    var size = 0
-    var allf = list(base._ny_fields_all_) if base is not None else []
-    var bitpos = -1          # bit position inside the current bit-field run
-    var unit_ofs = 0
-    var unit_size = 0
-    var spec = list(base._ny_spec_parts_) if base is not None else []
-    var has_bits = base is not None and base.__dict__.get("_ny_has_bits_", False)
-    var index = len(allf)
+    swapped = getattr(cls, "_ny_swapped_", False)
+    offset = base._size_ if base is not None and not is_union else 0
+    align = base._align_ if base is not None else 1
+    size = 0
+    allf = list(base._ny_fields_all_) if base is not None else []
+    bitpos = -1          # bit position inside the current bit-field run
+    unit_ofs = 0
+    unit_size = 0
+    spec = list(base._ny_spec_parts_) if base is not None else []
+    has_bits = base is not None and base.__dict__.get("_ny_has_bits_", False)
+    index = len(allf)
     for f in fields:
         if not isinstance(f, (tuple, list)) or len(f) < 2:
             raise TypeError("'_fields_' must be a sequence of (name, C type) pairs")
-        var name = f[0]
-        var typ = f[1]
+        name = f[0]
+        typ = f[1]
         if not isinstance(typ, type) or not issubclass(typ, _CData):
             raise TypeError("second item in _fields_ tuple (index " + str(index) + ") must be a C type")
-        var fsize = typ._size_
-        var falign = typ._align_
+        fsize = typ._size_
+        falign = typ._align_
         if pack:
             falign = min(falign, pack)
         if len(f) > 2:
             has_bits = True
-            var bits = f[2]
+            bits = f[2]
             if not _is_plain_simple(typ) or typ._type_ not in "bBhHiIlLqQ?":
                 raise TypeError("bit fields not allowed for type " + typ.__name__)
             if bits <= 0 or bits > fsize * 8:
                 raise ValueError("number of bits invalid for bit field '" + name + "'")
-            var unit_bits = fsize * 8
+            unit_bits = fsize * 8
             if is_union:
-                var cf = CField(name, typ, 0, fsize, 0, bits, index)
+                cf = CField(name, typ, 0, fsize, 0, bits, index)
                 size = max(size, fsize)
             else:
                 if _WIN:
@@ -794,26 +794,26 @@ def _layout(cls, fields, is_union):
                         unit_size = fsize
                         bitpos = 0
                         offset = unit_ofs + fsize
-                    var cf = CField(name, typ, unit_ofs, fsize, bitpos, bits, index)
+                    cf = CField(name, typ, unit_ofs, fsize, bitpos, bits, index)
                     bitpos = bitpos + bits
                 else:
                     # GCC/Clang: placed at the next free bit unless it would
                     # cross a boundary of its type's alignment unit
-                    var curbit = offset * 8 if bitpos < 0 else unit_ofs * 8 + bitpos
-                    var ubytes = falign
-                    var start = (curbit // (ubytes * 8)) * ubytes
+                    curbit = offset * 8 if bitpos < 0 else unit_ofs * 8 + bitpos
+                    ubytes = falign
+                    start = (curbit // (ubytes * 8)) * ubytes
                     if curbit + bits > start * 8 + unit_bits:
                         start = _align_up((curbit + 7) // 8, ubytes)
                         curbit = start * 8
                     unit_ofs = start
                     bitpos = curbit - start * 8
-                    var cf = CField(name, typ, unit_ofs, fsize, bitpos, bits, index)
+                    cf = CField(name, typ, unit_ofs, fsize, bitpos, bits, index)
                     bitpos = bitpos + bits
                     offset = max(offset, (unit_ofs * 8 + bitpos + 7) // 8)
                     unit_size = fsize
         else:
             if is_union:
-                var cf = CField(name, typ, 0, fsize, -1, 0, index, swapped)
+                cf = CField(name, typ, 0, fsize, -1, 0, index, swapped)
                 size = max(size, fsize)
             else:
                 if bitpos >= 0:
@@ -821,7 +821,7 @@ def _layout(cls, fields, is_union):
                         offset = unit_ofs + unit_size
                     bitpos = -1
                 offset = _align_up(offset, falign)
-                var cf = CField(name, typ, offset, fsize, -1, 0, index, swapped)
+                cf = CField(name, typ, offset, fsize, -1, 0, index, swapped)
                 offset = offset + fsize
         align = max(align, falign)
         type.__setattr__(cls, name, cf)
@@ -837,18 +837,18 @@ def _layout(cls, fields, is_union):
     if has_bits or pack:
         # libffi cannot express bit fields or packing: the struct as words
         # of its alignment (classified as integers, as such a struct is)
-        var al = cls._align_
-        var unit = {1: "B", 2: "H", 4: "I", 8: "Q"}.get(al, "B")
+        al = cls._align_
+        unit = {1: "B", 2: "H", 4: "I", 8: "Q"}.get(al, "B")
         if unit == "B":
             al = 1
         spec = ["[" + str(cls._size_ // al) + unit + "]"]
     type.__setattr__(cls, "_ny_spec_parts_", spec)
     type.__setattr__(cls, "_ny_has_bits_", has_bits)
     type.__setattr__(cls, "_ny_final_", True)
-    var anon = cls.__dict__.get("_anonymous_", None)
+    anon = cls.__dict__.get("_anonymous_", None)
     if anon:
         for an in anon:
-            var af = cls.__dict__.get(an, None)
+            af = cls.__dict__.get(an, None)
             if not isinstance(af, CField):
                 raise AttributeError("'" + an + "' is specified in _anonymous_ but not in _fields_")
             for sub in af.type._ny_fields_all_:
@@ -870,17 +870,17 @@ class _AnonField:
 class _StructBase(_CData):
     def __init__(self, *args, **kwargs):
         self._ny_alloc()
-        var fields = type(self).__dict__.get("_ny_fields_all_", None)
+        fields = type(self).__dict__.get("_ny_fields_all_", None)
         if fields is None:
             fields = getattr(type(self), "_ny_fields_all_", [])
         if len(args) > len(fields):
             raise TypeError("too many initializers")
-        var i = 0
+        i = 0
         for a in args:
             setattr(self, fields[i].name, a)
             i = i + 1
         for k in kwargs:
-            var j = 0
+            j = 0
             while j < len(args):
                 if fields[j].name == k:
                     raise TypeError("duplicate values for field '" + k + "'")
@@ -888,7 +888,7 @@ class _StructBase(_CData):
             setattr(self, k, kwargs[k])
 
     def __init_subclass__(cls, **kw):
-        var f = cls.__dict__.get("_fields_", None)
+        f = cls.__dict__.get("_fields_", None)
         if f is not None:
             _layout(cls, f, isinstance(cls, UnionType))
         else:
@@ -911,14 +911,14 @@ class _StructBase(_CData):
     def _ny_spec(cls):
         if isinstance(cls, UnionType):
             # a union by value: its largest member (libffi has no unions)
-            var best = None
+            best = None
             for f in getattr(cls, "_ny_fields_all_", []):
                 if best is None or f.type._size_ > best.type._size_:
                     best = f
             if best is None:
                 return "{}"
-            var s = best.type._ny_spec()
-            var pad = cls._size_ - best.type._size_
+            s = best.type._ny_spec()
+            pad = cls._size_ - best.type._size_
             return "{" + s + ("[" + str(pad) + "B]" if pad > 0 else "") + "}"
         return "{" + "".join(getattr(cls, "_ny_spec_parts_", [])) + "}"
 
@@ -960,7 +960,7 @@ class Array(_CData, metaclass=PyCArrayType):
         self._ny_alloc()
         if len(args) > type(self)._length_:
             raise IndexError("invalid index")
-        var i = 0
+        i = 0
         for a in args:
             self[i] = a
             i = i + 1
@@ -969,7 +969,7 @@ class Array(_CData, metaclass=PyCArrayType):
         return type(self)._length_
 
     def _ny_index(self, i):
-        var n = type(self)._length_
+        n = type(self)._length_
         if not isinstance(i, int):
             raise TypeError("indices must be integers")
         if i < 0:
@@ -979,9 +979,9 @@ class Array(_CData, metaclass=PyCArrayType):
         return i
 
     def __getitem__(self, i):
-        var t = type(self)._type_
+        t = type(self)._type_
         if isinstance(i, slice):
-            var items = [self[k] for k in range(*i.indices(len(self)))]
+            items = [self[k] for k in range(*i.indices(len(self)))]
             if t is c_char:
                 return b"".join(items)
             if t is c_wchar:
@@ -991,12 +991,12 @@ class Array(_CData, metaclass=PyCArrayType):
         return _value_at(t, self._b_addr + i * t._size_, self)
 
     def __setitem__(self, i, v):
-        var t = type(self)._type_
+        t = type(self)._type_
         if isinstance(i, slice):
-            var ks = list(range(*i.indices(len(self))))
+            ks = list(range(*i.indices(len(self))))
             if len(ks) != len(v):
                 raise ValueError("Can only assign sequence of same size")
-            var j = 0
+            j = 0
             for k in ks:
                 self[k] = v[j]
                 j = j + 1
@@ -1005,28 +1005,28 @@ class Array(_CData, metaclass=PyCArrayType):
         _store_value(t, self._b_addr + i * t._size_, v, self)
 
     def __iter__(self):
-        var i = 0
-        var n = len(self)
+        i = 0
+        n = len(self)
         while i < n:
             yield self[i]
             i = i + 1
 
     @property
     def value(self):
-        var t = type(self)._type_
+        t = type(self)._type_
         if t is c_char:
-            var raw = _ffi_read(self._b_addr, len(self))
-            var z = raw.find(b"\x00")
+            raw = _ffi_read(self._b_addr, len(self))
+            z = raw.find(b"\x00")
             return raw if z < 0 else raw[:z]
         if t is c_wchar:
-            var s = _ffi_wdecode(_ffi_read(self._b_addr, len(self) * t._size_))
-            var z = s.find("\x00")
+            s = _ffi_wdecode(_ffi_read(self._b_addr, len(self) * t._size_))
+            z = s.find("\x00")
             return s if z < 0 else s[:z]
         raise AttributeError("'" + type(self).__name__ + "' object has no attribute 'value'")
 
     @value.setter
     def value(self, v):
-        var t = type(self)._type_
+        t = type(self)._type_
         if t is c_char:
             if not isinstance(v, (bytes, bytearray)):
                 raise TypeError("bytes expected instead of " + type(v).__name__ + " instance")
@@ -1078,11 +1078,11 @@ def _array_type(typ, n):
         raise TypeError("can't multiply sequence by non-int of type '" + type(n).__name__ + "'")
     if n < 0:
         raise ValueError("Array length must be >= 0, not " + str(n))
-    var key = (id(typ), n)
-    var got = _array_types.get(key, None)
+    key = (id(typ), n)
+    got = _array_types.get(key, None)
     if got is not None:
         return got
-    var cls = PyCArrayType(typ.__name__ + "_Array_" + str(n), (Array,),
+    cls = PyCArrayType(typ.__name__ + "_Array_" + str(n), (Array,),
                            {"_type_": typ, "_length_": n, "__module__": "ctypes"})
     type.__setattr__(cls, "_size_", typ._size_ * n)
     type.__setattr__(cls, "_align_", typ._align_)
@@ -1111,30 +1111,30 @@ class _Pointer(_CData, metaclass=PyCPointerType):
 
     @property
     def contents(self):
-        var a = self._ny_target()
+        a = self._ny_target()
         if not a:
             raise ValueError("NULL pointer access")
-        var t = type(self)._type_
-        var o = t.__new__(t)
+        t = type(self)._type_
+        o = t.__new__(t)
         o._ny_view(a, None)
         object.__setattr__(o, "_objects", self._objects)
         return o
 
     @contents.setter
     def contents(self, obj):
-        var t = type(self)._type_
+        t = type(self)._type_
         if not isinstance(obj, t):
             raise TypeError("expected " + t.__name__ + " instead of " + type(obj).__name__)
         _ffi_set(self._b_addr, "P", obj._b_addr)
         self._ny_keep("contents", obj)
 
     def __getitem__(self, i):
-        var t = type(self)._type_
-        var a = self._ny_target()
+        t = type(self)._type_
+        a = self._ny_target()
         if isinstance(i, slice):
             if i.stop is None:
                 raise ValueError("slice stop is required")
-            var items = [self[k] for k in range(i.start or 0, i.stop, i.step or 1)]
+            items = [self[k] for k in range(i.start or 0, i.stop, i.step or 1)]
             if t is c_char:
                 return b"".join(items)
             if t is c_wchar:
@@ -1145,8 +1145,8 @@ class _Pointer(_CData, metaclass=PyCPointerType):
         return _value_at(t, a + i * t._size_, self)
 
     def __setitem__(self, i, v):
-        var t = type(self)._type_
-        var a = self._ny_target()
+        t = type(self)._type_
+        a = self._ny_target()
         if not a:
             raise ValueError("NULL pointer access")
         _store_value(t, a + i * t._size_, v, self)
@@ -1180,15 +1180,15 @@ _pointer_types = {}
 def POINTER(typ):
     if typ is None:
         return c_void_p
-    var key = id(typ)
-    var got = _pointer_types.get(key, None)
+    key = id(typ)
+    got = _pointer_types.get(key, None)
     if got is not None:
         return got
     if isinstance(typ, str):
-        var cls = PyCPointerType("LP_" + typ, (_Pointer,), {"__module__": "ctypes"})
+        cls = PyCPointerType("LP_" + typ, (_Pointer,), {"__module__": "ctypes"})
         _pointer_types[key] = cls
         return cls
-    var cls = PyCPointerType("LP_" + typ.__name__, (_Pointer,), {"_type_": typ, "__module__": "ctypes"})
+    cls = PyCPointerType("LP_" + typ.__name__, (_Pointer,), {"_type_": typ, "__module__": "ctypes"})
     _pointer_types[key] = cls
     _keepalive_types.append(typ)
     return cls
@@ -1200,13 +1200,13 @@ def SetPointerType(pointer_cls, cls):
     type.__setattr__(pointer_cls, "_type_", cls)
 
 def cast(obj, typ):
-    var a = _address_of_param(obj)
+    a = _address_of_param(obj)
     if a is None:
         raise ArgumentError("argument 1: TypeError: wrong type")
     if not (isinstance(typ, type) and (issubclass(typ, (_Pointer, _CFuncPtr)) or
                                        issubclass(typ, _SimpleCData) and typ._type_ in "zZP")):
         raise TypeError("cast() argument 2 must be a pointer type, not " + type(typ).__name__)
-    var r = typ.__new__(typ)
+    r = typ.__new__(typ)
     r._ny_alloc()
     _ffi_set(r._b_addr, "P", a[0])
     if a[1] is not None:
@@ -1230,10 +1230,10 @@ def _address_of_param(obj):
             return (_u(_ffi_get(obj._b_addr, "P")) or 0, obj)
         return (obj._b_addr, obj)
     if isinstance(obj, bytes):
-        var b = _CString(obj)
+        b = _CString(obj)
         return (b._b_addr, b)
     if isinstance(obj, str):
-        var w = _CString(_ffi_wencode(obj), _SIZES["u"])
+        w = _CString(_ffi_wencode(obj), _SIZES["u"])
         return (w._b_addr, w)
     return None
 
@@ -1243,7 +1243,7 @@ def create_string_buffer(init, size=None):
         if size is None:
             size = len(init) + 1
         _ny_sys_audit("ctypes.create_string_buffer", init, size)   # round 86
-        var buf = (c_char * size)()
+        buf = (c_char * size)()
         buf.raw = bytes(init)[:size]
         return buf
     if isinstance(init, int):
@@ -1258,7 +1258,7 @@ def create_unicode_buffer(init, size=None):
         if size is None:
             size = len(_ffi_wencode(init)) // _SIZES["u"] + 1
         _ny_sys_audit("ctypes.create_unicode_buffer", init, size)   # round 86
-        var buf = (c_wchar * size)()
+        buf = (c_wchar * size)()
         buf.value = init
         return buf
     if isinstance(init, int):
@@ -1267,14 +1267,14 @@ def create_unicode_buffer(init, size=None):
     raise TypeError(repr(init))
 
 def string_at(ptr, size=-1):
-    var a = _address_of_param(ptr)[0]
+    a = _address_of_param(ptr)[0]
     _ny_sys_audit("ctypes.string_at", a, size)   # round 86
     if size < 0:
         size = _ffi_strlen(a)
     return _ffi_read(a, size)
 
 def wstring_at(ptr, size=-1):
-    var a = _address_of_param(ptr)[0]
+    a = _address_of_param(ptr)[0]
     _ny_sys_audit("ctypes.wstring_at", a, size)   # round 86
     if size < 0:
         size = _ffi_wcslen(a)
@@ -1325,7 +1325,7 @@ def _argspec(conv, i):
     if isinstance(conv, _CArgObject):
         return ("P", conv._addr, conv._obj)
     if isinstance(conv, _SimpleCData):
-        var c = type(conv)._type_
+        c = type(conv)._type_
         if c in "zZP":
             return ("P", _u(_ffi_get(conv._b_addr, "P")) or 0, conv)
         return (c, conv.value, None)
@@ -1348,10 +1348,10 @@ def _default_conv(a, i):
     if isinstance(a, int):
         return ("i", _s64(a), None)
     if isinstance(a, bytes):
-        var b = _cstr_cached(a)
+        b = _cstr_cached(a)
         return ("P", b._b_addr, b)
     if isinstance(a, str):
-        var w = _cstr_cached(_ffi_wencode(a), _SIZES["u"])
+        w = _cstr_cached(_ffi_wencode(a), _SIZES["u"])
         return ("P", w._b_addr, w)
     if isinstance(a, (_CData, _CArgObject)):
         return _argspec(a, i)
@@ -1371,19 +1371,19 @@ def _convert_result(rt, raw, func, args):
         return None
     if isinstance(rt, type) and issubclass(rt, _CData):
         if _is_plain_simple(rt):
-            var c = rt._type_
+            c = rt._type_
             if c in _INT_CODES or c == "P":
                 return _u(raw)
             return raw
         if issubclass(rt, _SimpleCData):
-            var o = rt()
+            o = rt()
             if rt._type_ in "zZP":
                 _ffi_set(o._b_addr, "P", _s64(_u(raw) or 0) if isinstance(raw, (int, str)) else 0)
             else:
                 o.value = _u(raw) if rt._type_ in _INT_CODES else raw
             return o
         if issubclass(rt, (_Pointer, _CFuncPtr)):
-            var p = rt.__new__(rt)
+            p = rt.__new__(rt)
             p._ny_alloc()
             _ffi_set(p._b_addr, "P", _s64(_u(raw) or 0))
             return p
@@ -1409,14 +1409,14 @@ class _CFuncPtr(_CData, metaclass=PyCFuncPtrType):
         object.__setattr__(self, "__name__", "")
         if len(args) == 0:
             return
-        var a = args[0]
+        a = args[0]
         if isinstance(a, int) and not isinstance(a, bool):
             _ffi_set(self._b_addr, "P", _s64(a))
         elif isinstance(a, tuple):
-            var name = a[0]
-            var dll = a[1]
+            name = a[0]
+            dll = a[1]
             _ny_sys_audit("ctypes.dlsym", dll, name)   # round 86
-            var addr = _ffi_dlsym(dll._handle, name) if isinstance(name, str) else None
+            addr = _ffi_dlsym(dll._handle, name) if isinstance(name, str) else None
             if addr is None:
                 raise AttributeError("function '" + str(name) + "' not found")
             _ffi_set(self._b_addr, "P", addr)
@@ -1427,17 +1427,17 @@ class _CFuncPtr(_CData, metaclass=PyCFuncPtrType):
             raise TypeError("argument must be callable or integer function address")
 
     def _ny_make_callback(self, fn):
-        var cls = type(self)
-        var argtypes = list(cls._argtypes_ or [])
-        var rt = getattr(cls, "_restype_", c_int)
+        cls = type(self)
+        argtypes = list(cls._argtypes_ or [])
+        rt = getattr(cls, "_restype_", c_int)
         for t in argtypes:
             if not (isinstance(t, type) and issubclass(t, _CData)):
                 raise TypeError("item in _argtypes_ has no from_param method")
         def wrapper(*cargs):
-            var pyargs = []
-            var i = 0
+            pyargs = []
+            i = 0
             for v in cargs:
-                var t = argtypes[i]
+                t = argtypes[i]
                 if _is_plain_simple(t):
                     if t._type_ in _INT_CODES or t._type_ == "P":
                         v = _u(v)
@@ -1445,7 +1445,7 @@ class _CFuncPtr(_CData, metaclass=PyCFuncPtrType):
                 elif issubclass(t, _StructBase):
                     pyargs.append(t.from_buffer_copy(v))
                 elif issubclass(t, (_Pointer, _CFuncPtr)) or issubclass(t, _SimpleCData):
-                    var o = t.__new__(t)
+                    o = t.__new__(t)
                     o._ny_alloc()
                     if issubclass(t, _SimpleCData) and t._type_ not in "zZP":
                         o.value = v
@@ -1455,7 +1455,7 @@ class _CFuncPtr(_CData, metaclass=PyCFuncPtrType):
                 else:
                     pyargs.append(v)
                 i = i + 1
-            var r = fn(*pyargs)
+            r = fn(*pyargs)
             if rt is None:
                 return None
             if isinstance(r, _SimpleCData):
@@ -1463,14 +1463,14 @@ class _CFuncPtr(_CData, metaclass=PyCFuncPtrType):
             if isinstance(r, bool):
                 r = int(r)
             return r
-        var specs = [t._ny_spec() for t in argtypes]
-        var got = _ffi_callback(wrapper, cls._ny_native_flags(), _restype_spec(rt), specs)
+        specs = [t._ny_spec() for t in argtypes]
+        got = _ffi_callback(wrapper, cls._ny_native_flags(), _restype_spec(rt), specs)
         _ffi_set(self._b_addr, "P", got[0])
         object.__setattr__(self, "_ny_cb", got[1])
         object.__setattr__(self, "_ny_cbfn", fn)
 
     def __del__(self):
-        var cb = getattr(self, "_ny_cb", 0)
+        cb = getattr(self, "_ny_cb", 0)
         if cb:
             object.__setattr__(self, "_ny_cb", 0)
             _ffi_callback_free(cb)
@@ -1478,7 +1478,7 @@ class _CFuncPtr(_CData, metaclass=PyCFuncPtrType):
 
     @classmethod
     def _ny_native_flags(cls):
-        var f = 0
+        f = 0
         if cls._flags_ & FUNCFLAG_USE_ERRNO:
             f = f | _FLAG_ERRNO
         if cls._flags_ & FUNCFLAG_USE_LASTERROR:
@@ -1508,8 +1508,8 @@ class _CFuncPtr(_CData, metaclass=PyCFuncPtrType):
         if ts is None:
             object.__setattr__(self, "_ny_argtypes", None)
             return
-        var out = []
-        var i = 0
+        out = []
+        i = 0
         for t in ts:
             if not hasattr(t, "from_param"):
                 raise TypeError("item " + str(i + 1) + " in _argtypes_ has no from_param method")
@@ -1538,15 +1538,15 @@ class _CFuncPtr(_CData, metaclass=PyCFuncPtrType):
     def __call__(self, *args, **kwargs):
         if kwargs:
             raise TypeError("this function takes no keyword arguments")
-        var fn = _u(_ffi_get(self._b_addr, "P")) or 0
+        fn = _u(_ffi_get(self._b_addr, "P")) or 0
         if not fn:
             raise ValueError("NULL function pointer")
-        var argtypes = self._ny_argtypes
-        var specs = []
-        var vals = []
-        var keep = []
-        var nfixed = len(args)
-        var flags = type(self)._ny_native_flags()
+        argtypes = self._ny_argtypes
+        specs = []
+        vals = []
+        keep = []
+        nfixed = len(args)
+        flags = type(self)._ny_native_flags()
         if argtypes is not None:
             if len(args) < len(argtypes):
                 raise TypeError("this function takes at least " + str(len(argtypes)) + " argument" +
@@ -1557,11 +1557,11 @@ class _CFuncPtr(_CData, metaclass=PyCFuncPtrType):
             nfixed = len(argtypes)
             if len(args) > len(argtypes):
                 flags = flags | _FLAG_VARIADIC
-        var i = 0
+        i = 0
         for a in args:
-            var sp = None
+            sp = None
             if argtypes is not None and i < len(argtypes):
-                var conv = None
+                conv = None
                 try:
                     conv = argtypes[i].from_param(a)
                 except ArgumentError:
@@ -1579,15 +1579,15 @@ class _CFuncPtr(_CData, metaclass=PyCFuncPtrType):
                 if flags & _FLAG_VARIADIC and sp[0] == "f":
                     sp = ("d", sp[1], sp[2])
             specs.append(sp[0])
-            var v = sp[1]
+            v = sp[1]
             if isinstance(v, int) and not isinstance(v, bool):
                 v = _s64(v)
             vals.append(v)
             keep.append(sp[2])
             i = i + 1
-        var rt = self._ny_restype
-        var raw = _ffi_call(fn, flags, nfixed, _restype_spec(rt), specs, vals)
-        var result = _convert_result(rt, raw, self, args)
+        rt = self._ny_restype
+        raw = _ffi_call(fn, flags, nfixed, _restype_spec(rt), specs, vals)
+        result = _convert_result(rt, raw, self, args)
         if self._ny_errcheck is not None:
             result = self._ny_errcheck(result, self, args)
         return result
@@ -1609,16 +1609,16 @@ class _CFuncPtr(_CData, metaclass=PyCFuncPtrType):
 _c_functype_cache = {}
 
 def CFUNCTYPE(restype, *argtypes, use_errno=False, use_last_error=False):
-    var flags = FUNCFLAG_CDECL
+    flags = FUNCFLAG_CDECL
     if use_errno:
         flags = flags | FUNCFLAG_USE_ERRNO
     if use_last_error:
         flags = flags | FUNCFLAG_USE_LASTERROR
-    var key = (id(restype), tuple(id(t) for t in argtypes), flags)
-    var got = _c_functype_cache.get(key, None)
+    key = (id(restype), tuple(id(t) for t in argtypes), flags)
+    got = _c_functype_cache.get(key, None)
     if got is not None:
         return got
-    var cls = PyCFuncPtrType("CFunctionType", (_CFuncPtr,),
+    cls = PyCFuncPtrType("CFunctionType", (_CFuncPtr,),
                              {"_argtypes_": argtypes, "_restype_": restype, "_flags_": flags, "__module__": "ctypes"})
     _c_functype_cache[key] = cls
     _keepalive_types.append([restype, argtypes])
@@ -1631,7 +1631,7 @@ def PYFUNCTYPE(restype, *argtypes):
 
 if _WIN:
     def WINFUNCTYPE(restype, *argtypes, use_errno=False, use_last_error=False):
-        var flags = FUNCFLAG_STDCALL
+        flags = FUNCFLAG_STDCALL
         if use_errno:
             flags = flags | FUNCFLAG_USE_ERRNO
         if use_last_error:
@@ -1650,18 +1650,18 @@ class CDLL:
         if name is not None and hasattr(name, "__fspath__"):
             name = name.__fspath__()
         self._name = name
-        var flags = self._func_flags_
+        flags = self._func_flags_
         if use_errno:
             flags = flags | FUNCFLAG_USE_ERRNO
         if use_last_error:
             flags = flags | FUNCFLAG_USE_LASTERROR
-        var restype = self._func_restype_
+        restype = self._func_restype_
         class _FuncPtr(_CFuncPtr):
             _flags_ = flags
             _restype_ = restype
         self._FuncPtr = _FuncPtr
         if handle is None:
-            var m = mode
+            m = mode
             if not _WIN and mode == 0:
                 m = RTLD_LOCAL | 2
             elif not _WIN:
@@ -1677,7 +1677,7 @@ class CDLL:
     def __getattr__(self, name):
         if name.startswith("__") and name.endswith("__"):
             raise AttributeError(name)
-        var func = self.__getitem__(name)
+        func = self.__getitem__(name)
         object.__setattr__(self, name, func)
         return func
 
@@ -1685,8 +1685,8 @@ class CDLL:
         _ny_sys_audit("ctypes.dlsym", self, name_or_ordinal)   # round 86
         if isinstance(name_or_ordinal, int):
             raise AttributeError("function ordinal " + str(name_or_ordinal) + " not found")
-        var addr = _ffi_dlsym(self._handle, name_or_ordinal, True)
-        var func = self._FuncPtr(addr)
+        addr = _ffi_dlsym(self._handle, name_or_ordinal, True)
+        func = self._FuncPtr(addr)
         object.__setattr__(func, "__name__", name_or_ordinal)
         return func
 
@@ -1718,7 +1718,7 @@ class LibraryLoader:
         if name[0] == "_":
             raise AttributeError(name)
         try:
-            var dll = self._dlltype(name)
+            dll = self._dlltype(name)
         except OSError:
             raise AttributeError(name)
         object.__setattr__(self, name, dll)

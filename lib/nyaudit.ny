@@ -168,9 +168,9 @@ ANY = _AnyType()
 
 
 def _short_args(args):
-    var parts = []
+    parts = []
     for a in tuple(args)[:3]:
-        var r = _text(a)
+        r = _text(a)
         if len(r) > 60:
             r = r[:57] + "..."
         parts.append(r)
@@ -185,7 +185,7 @@ def _text(a):
         return bytes(a).decode("utf-8", "surrogateescape")
     if isinstance(a, tuple) and len(a) >= 2 and isinstance(a[0], str) and isinstance(a[1], int):
         return a[0] + ":" + str(a[1])
-    var fs = getattr(type(a), "__fspath__", None)
+    fs = getattr(type(a), "__fspath__", None)
     if fs is not None:
         try:
             return _text(fs(a))
@@ -236,7 +236,7 @@ def _match_value(pat, a):
                 return False
         return True
     if isinstance(pat, str):
-        var t = _text(a)
+        t = _text(a)
         if _is_path_pattern(pat):
             if t.startswith("<"):
                 return False
@@ -270,17 +270,17 @@ class Rule:
             if i >= len(args) or not _match_value(p, args[i]):
                 return False
         if self.named:
-            var names = _EVENT_ARGS.get(event, ())
+            names = _EVENT_ARGS.get(event, ())
             for k, p in self.named.items():
                 if k not in names:
                     return False
-                var i = names.index(k)
+                i = names.index(k)
                 if i >= len(args) or not _match_value(p, args[i]):
                     return False
         return True
 
     def text(self):
-        var out = [self.action.ljust(5), self.event]
+        out = [self.action.ljust(5), self.event]
         for p in self.args:
             out.append(_pat_text(p))
         for k, p in self.named.items():
@@ -326,7 +326,7 @@ class Policy:
 
     def _add(self, action, event, args, named):
         self._check_open()
-        var message = named.pop("message", None) if action == "deny" else None
+        message = named.pop("message", None) if action == "deny" else None
         self.rules.append(Rule(action, event, args, named, message))
         return self
 
@@ -367,13 +367,13 @@ class Policy:
         return False
 
     def __call__(self, event, args):
-        var me = _thread.get_ident()
+        me = _thread.get_ident()
         if me in self._busy:
             return        # the policy's own work (its log's writes) is not judged
         self._busy.add(me)
-        var decision = None
+        decision = None
         try:
-            var d = self.decide(event, args)
+            d = self.decide(event, args)
             decision = d
             if self._log is not None:
                 self._write(self._log, event, args, d[0])
@@ -387,11 +387,11 @@ class Policy:
             self._busy.discard(me)
         if decision[0] == "deny":
             self.denied += 1
-            var rule = decision[1]
+            rule = decision[1]
             raise AuditDenied(event, args, rule, rule.message if rule is not None else None)
 
     def _write(self, out, event, args, decision):
-        var rec = {"event": event, "args": [_jsonable(a) for a in args], "decision": decision}
+        rec = {"event": event, "args": [_jsonable(a) for a in args], "decision": decision}
         out.write(json.dumps(rec) + "\n")
         try:
             out.flush()
@@ -415,7 +415,7 @@ class Policy:
 
     def text(self):
         """The policy in the policy-file format."""
-        var out = ["default " + self.default]
+        out = ["default " + self.default]
         if self._log_path:
             out.append("log " + self._log_path)
         for r in self.rules:
@@ -454,11 +454,11 @@ def _jsonable(a, depth=0):
     if depth < 3 and isinstance(a, (tuple, list)):
         return [_jsonable(x, depth + 1) for x in a]
     if depth < 3 and type(a) is dict and len(a) <= 64:
-        var d = {}
+        d = {}
         for k in a:
             d[str(k)] = _jsonable(a[k], depth + 1)
         return d
-    var fs = getattr(type(a), "__fspath__", None)
+    fs = getattr(type(a), "__fspath__", None)
     if fs is not None:
         try:
             return _jsonable(fs(a), depth + 1)
@@ -470,21 +470,21 @@ def _jsonable(a, depth=0):
 # ── the policy file ─────────────────────────────────────────────────────
 def _split_words(line):
     # words, with "..." quoted (JSON string syntax) as one
-    var out = []
-    var i = 0
-    var n = len(line)
+    out = []
+    i = 0
+    n = len(line)
     while i < n:
-        var c = line[i]
+        c = line[i]
         if c == " " or c == "\t":
             i += 1
             continue
         if c == "#":
             break
-        var j = i
-        var word = ""
+        j = i
+        word = ""
         while j < n and line[j] not in " \t":
             if line[j] == '"':
-                var k = j + 1
+                k = j + 1
                 while k < n and line[k] != '"':
                     if line[k] == "\\":
                         k += 1
@@ -505,23 +505,23 @@ def _pattern_of(word):
 
 def parse(text):
     """A Policy from the policy-file format (or its JSON form)."""
-    var t = text.lstrip()
+    t = text.lstrip()
     if t.startswith("{"):
-        var d = json.loads(t)
-        var p = Policy(default=d.get("default", "allow"), log=d.get("log"), freeze=d.get("freeze", True))
+        d = json.loads(t)
+        p = Policy(default=d.get("default", "allow"), log=d.get("log"), freeze=d.get("freeze", True))
         for r in d.get("rules", []):
-            var named = dict(r[2]) if len(r) > 2 and r[2] else {}
+            named = dict(r[2]) if len(r) > 2 and r[2] else {}
             for k in list(named):
                 named[k] = _pattern_of(named[k])
-            var args = [_pattern_of(x) for x in (r[3] if len(r) > 3 else [])]
+            args = [_pattern_of(x) for x in (r[3] if len(r) > 3 else [])]
             p._add(r[0], r[1], args, named)
         return p
-    var p = Policy()
+    p = Policy()
     for lineno, line in enumerate(text.splitlines(), 1):
-        var words = _split_words(line)
+        words = _split_words(line)
         if not words:
             continue
-        var head = words[0]
+        head = words[0]
         if head == "default":
             if len(words) != 2 or words[1] not in ("allow", "deny"):
                 raise ValueError("policy line " + str(lineno) + ": default allow|deny")
@@ -534,10 +534,10 @@ def parse(text):
             raise ValueError("policy line " + str(lineno) + ": unknown directive " + repr(head))
         if len(words) < 2:
             raise ValueError("policy line " + str(lineno) + ": " + head + " needs an event")
-        var args = []
-        var named = {}
+        args = []
+        named = {}
         for w in words[2:]:
-            var eq = w.find("=")
+            eq = w.find("=")
             if eq > 0:
                 named[w[:eq]] = _pattern_of(w[eq + 1:])
             else:
@@ -569,30 +569,30 @@ def derive(log_path, default="deny"):
     a Policy's log=): each event seen, and for open its directories and modes
     - a starting point to tighten by hand. Returns its text."""
     import os.path
-    var seen = []
-    var opens = []
+    seen = []
+    opens = []
     with open(log_path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line:
                 continue
-            var rec = json.loads(line)
-            var e = rec.get("event")
+            rec = json.loads(line)
+            e = rec.get("event")
             if not isinstance(e, str):
                 continue
             if e == "open":
-                var a = rec.get("args", [])
-                var path = a[0] if a and isinstance(a[0], str) else None
-                var mode = a[1] if len(a) > 1 and isinstance(a[1], str) else "*"
+                a = rec.get("args", [])
+                path = a[0] if a and isinstance(a[0], str) else None
+                mode = a[1] if len(a) > 1 and isinstance(a[1], str) else "*"
                 if path is not None:
-                    var d = os.path.dirname(_abs(path))
-                    var key = (d, mode)
+                    d = os.path.dirname(_abs(path))
+                    key = (d, mode)
                     if key not in opens:
                         opens.append(key)
                     continue
             if e not in seen:
                 seen.append(e)
-    var out = ["# derived by nyaudit from " + log_path, "default " + default]
+    out = ["# derived by nyaudit from " + log_path, "default " + default]
     for e in seen:
         out.append("allow " + e)
     for d, mode in opens:
@@ -603,7 +603,7 @@ def derive(log_path, default="deny"):
 def _cli_install(policy_path, log_path):
     # nython --audit-policy FILE / --audit-log FILE (the prelude's
     # _ny_audit_startup calls this before the program's first statement)
-    var p = load(policy_path) if policy_path else Policy(default="allow")
+    p = load(policy_path) if policy_path else Policy(default="allow")
     if log_path:
         p.freeze = False
         p.set_log(log_path)

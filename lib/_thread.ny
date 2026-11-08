@@ -52,7 +52,7 @@ def start_new_thread(function, args, kwargs=None):
     if not callable(function):
         raise TypeError("first arg must be callable")
     _ny_sys_audit("_thread.start_new_thread", function, args, kwargs)   # round 86: CPython 3.12's event
-    var kw = kwargs if kwargs is not None else {}
+    kw = kwargs if kwargs is not None else {}
     def boot():
         try:
             function(*args, **kw)
@@ -60,7 +60,7 @@ def start_new_thread(function, args, kwargs=None):
             pass
         except BaseException as e:
             _report(function, e)
-    var ident = thread_create(boot)
+    ident = thread_create(boot)
     thread_set_daemon(ident, True)
     return ident
 
@@ -78,7 +78,7 @@ def interrupt_main(signum=None):
     import signal as _signal
     if signum is None:
         signum = _signal.SIGINT
-    var h = _signal.getsignal(signum)
+    h = _signal.getsignal(signum)
     if h is None or h == _signal.SIG_DFL or h == _signal.SIG_IGN:
         return
     _signal.raise_signal(signum)
@@ -91,7 +91,7 @@ def stack_size(size=0):
     return 0
 
 def _count():
-    var n = thread_count() - 1
+    n = thread_count() - 1
     return n if n > 0 else 0
 
 def daemon_threads_allowed():

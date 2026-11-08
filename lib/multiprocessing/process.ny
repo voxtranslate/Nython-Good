@@ -61,7 +61,7 @@ class BaseProcess(object):
     def __init__(self, group=None, target=None, name=None, args=(), kwargs={}, *, daemon=None):
         assert group is None, 'group argument must be None for now'
         _counter[0] += 1
-        var me = _current_process[0]
+        me = _current_process[0]
         self._identity = me._identity + (_counter[0],)
         self._config = dict(me._config)
         self._parent_pid = os.getpid()
@@ -113,7 +113,7 @@ class BaseProcess(object):
         self._check_closed()
         assert self._parent_pid == os.getpid(), 'can only join a child process'
         assert self._popen is not None, 'can only join a started process'
-        var res = self._popen.wait(timeout)
+        res = self._popen.wait(timeout)
         if res is not None:
             _children.discard(self)
 
@@ -125,7 +125,7 @@ class BaseProcess(object):
         assert self._parent_pid == os.getpid(), 'can only test a child process'
         if self._popen is None:
             return False
-        var returncode = self._popen.poll()
+        returncode = self._popen.poll()
         if returncode is None:
             return True
         _children.discard(self)
@@ -197,7 +197,7 @@ class BaseProcess(object):
             raise ValueError("process not started") from None
 
     def __getstate__(self):
-        var d = dict(self.__dict__)
+        d = dict(self.__dict__)
         d["_popen"] = None
         return d
 
@@ -205,8 +205,8 @@ class BaseProcess(object):
         self.__dict__.update(state)
 
     def __repr__(self):
-        var exitcode = None
-        var status = None
+        exitcode = None
+        status = None
         if self is _current_process[0]:
             status = 'started'
         elif self._closed:
@@ -221,7 +221,7 @@ class BaseProcess(object):
                 status = 'stopped'
             else:
                 status = 'started'
-        var info = [type(self).__name__, 'name=%r' % self._name]
+        info = [type(self).__name__, 'name=%r' % self._name]
         if self._popen is not None:
             info.append('pid=%s' % self._popen.pid)
         info.append('parent=%s' % self._parent_pid)
@@ -234,7 +234,7 @@ class BaseProcess(object):
 
     def _bootstrap(self, parent_sentinel=None):
         # in the child: run, report the exit code (CPython's _bootstrap)
-        var exitcode = 0
+        exitcode = 0
         try:
             _children.clear()
             _current_process[0] = self
@@ -271,7 +271,7 @@ class Process(BaseProcess):
 
 def _exitcode_name(code):
     if code < 0:
-        var names = {1: "SIGHUP", 2: "SIGINT", 3: "SIGQUIT", 6: "SIGABRT", 9: "SIGKILL", 13: "SIGPIPE",
+        names = {1: "SIGHUP", 2: "SIGINT", 3: "SIGQUIT", 6: "SIGABRT", 9: "SIGKILL", 13: "SIGPIPE",
                      14: "SIGALRM", 15: "SIGTERM"}
         return "-" + names.get(-code, str(-code))
     return str(code)
@@ -324,7 +324,7 @@ class _ParentProcess(BaseProcess):
 
     def join(self, timeout=None):
         import time
-        var deadline = None if timeout is None else time.monotonic() + timeout
+        deadline = None if timeout is None else time.monotonic() + timeout
         while self.is_alive():
             if deadline is not None and time.monotonic() >= deadline:
                 return
@@ -348,18 +348,18 @@ class _Popen(object):
         import pickle
         self.returncode = None
         self.relay = None
-        var srv = managers._local_server()
-        var token = os.urandom(8).hex()
-        var prep = spawn.get_preparation_data(process_obj._name)
+        srv = managers._local_server()
+        token = os.urandom(8).hex()
+        prep = spawn.get_preparation_data(process_obj._name)
         srv.spawn_data[token] = (pickle.dumps(prep, 4), pickle.dumps(process_obj, 4))
         try:
             sys.stdout.flush()
             sys.stderr.flush()
         except Exception:
             pass
-        var addr = srv.address if isinstance(srv.address, str) else srv.address[0] + ":" + str(srv.address[1])
-        var cmd = [spawn.get_executable(), _SPAWN_MAIN, addr, token]
-        var env = {"NY_MP_AUTHKEY": bytes(process_obj.authkey).hex()}
+        addr = srv.address if isinstance(srv.address, str) else srv.address[0] + ":" + str(srv.address[1])
+        cmd = [spawn.get_executable(), _SPAWN_MAIN, addr, token]
+        env = {"NY_MP_AUTHKEY": bytes(process_obj.authkey).hex()}
         if os.name == "nt":
             self.pid = os_spawn(cmd, None, env)
             self.relay = threading.Thread(target=self._relay, daemon=True)
@@ -371,7 +371,7 @@ class _Popen(object):
         # Windows: the process layer captures a child's output; pass it on
         import time
         while True:
-            var out = os_proc_read(self.pid)
+            out = os_proc_read(self.pid)
             if out.get("stdout"):
                 sys.stdout.write(out["stdout"])
                 sys.stdout.flush()
@@ -379,7 +379,7 @@ class _Popen(object):
                 sys.stderr.write(out["stderr"])
                 sys.stderr.flush()
             if os_poll(self.pid) is not None:
-                var rest = os_proc_read(self.pid)
+                rest = os_proc_read(self.pid)
                 if rest.get("stdout"):
                     sys.stdout.write(rest["stdout"])
                 if rest.get("stderr"):
@@ -389,7 +389,7 @@ class _Popen(object):
 
     def poll(self, flag=None):
         if self.returncode is None:
-            var r = os_poll(self.pid)
+            r = os_poll(self.pid)
             if r is not None:
                 self.returncode = r
                 if self.relay is not None:

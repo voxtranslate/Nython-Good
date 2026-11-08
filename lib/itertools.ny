@@ -100,12 +100,12 @@ class count:
         return self
 
     def __next__(self):
-        var v = self._n
+        v = self._n
         self._n = v + self._step
         return v
 
     def __repr__(self):
-        var s = self._step
+        s = self._step
         if isinstance(s, int) and not isinstance(s, bool) and s == 1:
             return "count(" + repr(self._n) + ")"
         return "count(" + repr(self._n) + ", " + repr(s) + ")"
@@ -125,7 +125,7 @@ class cycle:
     def __next__(self):
         if self._first:
             try:
-                var v = next(self._it)
+                v = next(self._it)
                 self._saved.append(v)
                 return v
             except StopIteration:
@@ -133,7 +133,7 @@ class cycle:
                 self._it = None
         if len(self._saved) == 0:
             raise StopIteration
-        var w = self._saved[self._i]
+        w = self._saved[self._i]
         self._i = (self._i + 1) % len(self._saved)
         return w
 
@@ -141,10 +141,10 @@ class cycle:
 class repeat:
     "repeat(object [,times]) -> create an iterator which returns the object for the specified number of times.  If not specified, returns the object endlessly."
     def __init__(self, *args, **kwargs):
-        var n = len(args)
-        var obj = None
-        var times = None
-        var has_obj = False
+        n = len(args)
+        obj = None
+        times = None
+        has_obj = False
         if n > 2:
             raise TypeError("repeat expected at most 2 arguments, got " + str(n))
         if n >= 1:
@@ -207,7 +207,7 @@ class accumulate:
             self._total = self._initial
             self._initial = None
             return self._total
-        var v = next(self._it)
+        v = next(self._it)
         if _isno(self._total):
             self._total = v
         elif self._func is None:
@@ -220,7 +220,7 @@ class accumulate:
 class batched:
     "Batch data into tuples of length n. The last batch may be shorter."
     def __init__(self, iterable, n):
-        var size = _as_index(n, "n")
+        size = _as_index(n, "n")
         if size < 1:
             raise ValueError("n must be at least one")
         self._it = _iter(iterable)
@@ -232,8 +232,8 @@ class batched:
     def __next__(self):
         if self._it is None:
             raise StopIteration
-        var out = []
-        var it = self._it
+        out = []
+        it = self._it
         while len(out) < self._n:
             try:
                 out.append(next(it))
@@ -254,7 +254,7 @@ class chain:
     @classmethod
     def from_iterable(cls, iterable):
         "Alternative chain() constructor taking a single iterable argument that evaluates lazily."
-        var c = chain()
+        c = chain()
         c._source = _iter(iterable)
         return c
 
@@ -288,8 +288,8 @@ class compress:
 
     def __next__(self):
         while True:
-            var d = next(self._data)
-            var s = next(self._sel)
+            d = next(self._data)
+            s = next(self._sel)
             if s:
                 return d
 
@@ -305,7 +305,7 @@ class dropwhile:
         return self
 
     def __next__(self):
-        var v = next(self._it)
+        v = next(self._it)
         if self._dropping:
             while self._pred(v):
                 v = next(self._it)
@@ -326,7 +326,7 @@ class takewhile:
     def __next__(self):
         if self._stop:
             raise StopIteration
-        var v = next(self._it)
+        v = next(self._it)
         if self._pred(v):
             return v
         self._stop = True
@@ -344,7 +344,7 @@ class filterfalse:
 
     def __next__(self):
         while True:
-            var v = next(self._it)
+            v = next(self._it)
             if self._f is None:
                 if not v:
                     return v
@@ -369,8 +369,8 @@ class groupby:
         return self
 
     def _step(self):
-        var v = next(self._it)
-        var k = v
+        v = next(self._it)
+        k = v
         if self._keyfunc is not None:
             k = self._keyfunc(v)
         self._currvalue = v
@@ -388,7 +388,7 @@ class groupby:
                 break
             self._step()
         self._tgtkey = self._currkey
-        var g = _groupby_grouper(self, self._tgtkey)
+        g = _groupby_grouper(self, self._tgtkey)
         self._currgrouper = g
         return (self._currkey, g)
 
@@ -402,14 +402,14 @@ class _groupby_grouper:
         return self
 
     def __next__(self):
-        var gb = self._parent
+        gb = self._parent
         if gb._currgrouper is None or id(gb._currgrouper) != id(self):
             raise StopIteration
         if _isno(gb._currvalue):
             gb._step()
         if not (self._tgtkey == gb._currkey):
             raise StopIteration
-        var r = gb._currvalue
+        r = gb._currvalue
         gb._currvalue = _NO
         return r
 
@@ -425,14 +425,14 @@ specified as another value, step determines how many values are
 skipped between successive calls.  Works like a slice() on a list
 but returns an iterator."""
     def __init__(self, *args):
-        var n = len(args)
+        n = len(args)
         if n < 2:
             raise TypeError("islice expected at least 2 arguments, got " + str(n))
         if n > 4:
             raise TypeError("islice expected at most 4 arguments, got " + str(n))
-        var start = 0
-        var stop = -1
-        var step = 1
+        start = 0
+        stop = -1
+        step = 1
         if n == 2:
             if args[1] is not None:
                 stop = _islice_arg(args[1], "Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
@@ -455,10 +455,10 @@ but returns an iterator."""
         return self
 
     def __next__(self):
-        var it = self._it
+        it = self._it
         if it is None:
             raise StopIteration
-        var stop = self._stop
+        stop = self._stop
         try:
             while self._cnt < self._next:
                 next(it)
@@ -466,7 +466,7 @@ but returns an iterator."""
             if stop != -1 and self._cnt >= stop:
                 self._it = None
                 raise StopIteration
-            var item = next(it)
+            item = next(it)
         except StopIteration:
             self._it = None
             raise StopIteration
@@ -479,7 +479,7 @@ but returns an iterator."""
 
 def _islice_arg(x, msg):
     if isinstance(x, int) or hasattr(x, "__index__"):
-        var v = x if isinstance(x, int) else x.__index__()
+        v = x if isinstance(x, int) else x.__index__()
         if v < 0:
             raise ValueError(msg)
         return int(v)
@@ -496,18 +496,18 @@ class pairwise:
         return self
 
     def __next__(self):
-        var it = self._it
+        it = self._it
         if it is None:
             raise StopIteration
         try:
             if _isno(self._old):
                 self._old = next(it)
-            var nv = next(it)
+            nv = next(it)
         except StopIteration:
             self._it = None
             self._old = _NO
             raise StopIteration
-        var pair = (self._old, nv)
+        pair = (self._old, nv)
         self._old = nv
         return pair
 
@@ -522,7 +522,7 @@ class starmap:
         return self
 
     def __next__(self):
-        var args = next(self._it)
+        args = next(self._it)
         return self._f(*args)
 
 
@@ -549,9 +549,9 @@ class _tee:
         return self
 
     def __next__(self):
-        var link = self._link
+        link = self._link
         if link.nxt is None:
-            var v = next(self._source.it)    # StopIteration ends every copy
+            v = next(self._source.it)    # StopIteration ends every copy
             link.value = v
             link.nxt = _tee_link()
         self._link = link.nxt
@@ -563,17 +563,17 @@ class _tee:
 
 def tee(iterable, n=2):
     "Returns a tuple of n independent iterators."
-    var k = _as_index(n, "n")
+    k = _as_index(n, "n")
     if k < 0:
         raise ValueError("n must be >= 0")
     if k == 0:
         return ()
     # an iterator that can copy itself (a tee iterator) is used as it is
-    var it = _iter(iterable)
-    var first = it
+    it = _iter(iterable)
+    first = it
     if not hasattr(it, "__copy__"):
         first = _tee(_tee_source(it), _tee_link())
-    var out = [first]
+    out = [first]
     for i in range(k - 1):
         out.append(first.__copy__())
     return tuple(out)
@@ -582,7 +582,7 @@ def tee(iterable, n=2):
 class zip_longest:
     "Return a zip_longest object whose .__next__() method returns a tuple where the i-th element comes from the i-th iterable argument.  The .__next__() method continues until the longest iterable in the argument sequence is exhausted and then it raises StopIteration.  When the shorter iterables are exhausted, the fillvalue is substituted in their place.  The fillvalue defaults to None or can be specified by a keyword argument."
     def __init__(self, *iterables, **kwargs):
-        var fill = None
+        fill = None
         for k in kwargs:
             if k != "fillvalue":
                 raise TypeError("zip_longest() got an unexpected keyword argument '" + k + "'")
@@ -597,10 +597,10 @@ class zip_longest:
     def __next__(self):
         if self._active == 0:
             raise StopIteration
-        var out = []
-        var its = self._its
+        out = []
+        its = self._its
         for i in range(len(its)):
-            var it = its[i]
+            it = its[i]
             if it is None:
                 out.append(self._fill)
                 continue
@@ -619,15 +619,15 @@ class zip_longest:
 class product:
     "Cartesian product of input iterables.  Equivalent to nested for-loops."
     def __init__(self, *iterables, **kwargs):
-        var rep = 1
+        rep = 1
         for k in kwargs:
             if k != "repeat":
                 raise TypeError("product() got an unexpected keyword argument '" + k + "'")
             rep = _as_index(kwargs[k], "repeat")
         if rep < 0:
             raise ValueError("repeat argument cannot be negative")
-        var pools = [_pool(x) for x in iterables]
-        var all_pools = []
+        pools = [_pool(x) for x in iterables]
+        all_pools = []
         for r in range(rep):
             for p in pools:
                 all_pools.append(p)
@@ -644,14 +644,14 @@ class product:
     def __next__(self):
         if self._done:
             raise StopIteration
-        var pools = self._pools
-        var n = len(pools)
+        pools = self._pools
+        n = len(pools)
         if self._indices is None:
             self._indices = [0] * n
             return tuple([p[0] for p in pools])
-        var idx = self._indices
+        idx = self._indices
         # odometer: advance the rightmost index that can move
-        var i = n - 1
+        i = n - 1
         while i >= 0:
             idx[i] += 1
             if idx[i] < len(pools[i]):
@@ -667,9 +667,9 @@ class product:
 class permutations:
     "Return successive r-length permutations of elements in the iterable."
     def __init__(self, iterable, r=None):
-        var pool = _pool(iterable)
-        var n = len(pool)
-        var rr = n
+        pool = _pool(iterable)
+        n = len(pool)
+        rr = n
         if r is not None:
             if isinstance(r, bool) or not isinstance(r, int):
                 raise TypeError("Expected int as r")
@@ -690,31 +690,31 @@ class permutations:
     def __next__(self):
         if self._done:
             raise StopIteration
-        var pool = self._pool
-        var r = self._r
-        var indices = self._indices
+        pool = self._pool
+        r = self._r
+        indices = self._indices
         if not self._started:
             self._started = True
             return tuple([pool[i] for i in indices[:r]])
         if self._n == 0 or r == 0:
             self._done = True
             raise StopIteration
-        var cycles = self._cycles
-        var n = self._n
-        var i = r - 1
+        cycles = self._cycles
+        n = self._n
+        i = r - 1
         while i >= 0:
             cycles[i] -= 1
             if cycles[i] == 0:
-                var moved = indices[i]
-                var j = i
+                moved = indices[i]
+                j = i
                 while j < n - 1:
                     indices[j] = indices[j + 1]
                     j += 1
                 indices[n - 1] = moved
                 cycles[i] = n - i
             else:
-                var k = cycles[i]
-                var tmp = indices[i]
+                k = cycles[i]
+                tmp = indices[i]
                 indices[i] = indices[n - k]
                 indices[n - k] = tmp
                 return tuple([pool[q] for q in indices[:r]])
@@ -742,21 +742,21 @@ class combinations:
     def __next__(self):
         if self._done:
             raise StopIteration
-        var pool = self._pool
-        var r = self._r
-        var indices = self._indices
+        pool = self._pool
+        r = self._r
+        indices = self._indices
         if not self._started:
             self._started = True
             return tuple([pool[i] for i in indices])
-        var n = len(pool)
-        var i = r - 1
+        n = len(pool)
+        i = r - 1
         while i >= 0 and indices[i] == i + n - r:
             i -= 1
         if i < 0:
             self._done = True
             raise StopIteration
         indices[i] += 1
-        var j = i + 1
+        j = i + 1
         while j < r:
             indices[j] = indices[j - 1] + 1
             j += 1
@@ -782,21 +782,21 @@ class combinations_with_replacement:
     def __next__(self):
         if self._done:
             raise StopIteration
-        var pool = self._pool
-        var r = self._r
-        var indices = self._indices
+        pool = self._pool
+        r = self._r
+        indices = self._indices
         if not self._started:
             self._started = True
             return tuple([pool[i] for i in indices])
-        var n = len(pool)
-        var i = r - 1
+        n = len(pool)
+        i = r - 1
         while i >= 0 and indices[i] == n - 1:
             i -= 1
         if i < 0:
             self._done = True
             raise StopIteration
-        var v = indices[i] + 1
-        var j = i
+        v = indices[i] + 1
+        j = i
         while j < r:
             indices[j] = v
             j += 1

@@ -102,39 +102,39 @@ class _Star(object):
 def worker(taskpool, outqueue, index, initializer=None, initargs=(), maxtasks=None, batch=1):
     if initializer is not None:
         initializer(*initargs)
-    var completed = 0
+    completed = 0
     # the callables, unpickled once each (a task names its callable by the
     # pickle the pool made of it once per call - the rest of a task is
     # plain data, which pickles natively)
-    var funcs = {}
+    funcs = {}
     while maxtasks is None or completed < maxtasks:
-        var want = batch if maxtasks is None else max(1, min(batch, maxtasks - completed))
-        var blobs = None
+        want = batch if maxtasks is None else max(1, min(batch, maxtasks - completed))
+        blobs = None
         try:
             blobs = taskpool.ocall("get", index, want, None)
         except (EOFError, OSError):
             break
         if blobs is None:
             break
-        var results = []
+        results = []
         for blob in blobs:
-            var task = pickle.loads(blob)
-            var job = task[0]
-            var i = task[1]
-            var func = funcs.get(task[2])
+            task = pickle.loads(blob)
+            job = task[0]
+            i = task[1]
+            func = funcs.get(task[2])
             if func is None:
                 func = pickle.loads(task[2])
                 if len(funcs) > 64:
                     funcs.clear()
                 funcs[task[2]] = func
-            var args = task[3]
-            var kwds = task[4]
-            var result = None
+            args = task[3]
+            kwds = task[4]
+            result = None
             try:
                 result = (True, func(*args, **kwds))
             except Exception as e:
                 result = (False, ExceptionWithTraceback(e, traceback.format_exc()))
-            var data = None
+            data = None
             try:
                 data = pickle.dumps((job, i, result), 5)
             except Exception as e:
@@ -212,8 +212,8 @@ class MapResult(ApplyResult):
 
     def _set(self, i, success_result):
         self._number_left -= 1
-        var success = success_result[0]
-        var result = success_result[1]
+        success = success_result[0]
+        result = success_result[1]
         if success and self._success:
             self._value[i * self._chunksize:(i + 1) * self._chunksize] = result
             if self._number_left == 0:
@@ -253,12 +253,12 @@ class IMapIterator(object):
         return self
 
     def next(self, timeout=None):
-        var deadline = None if timeout is None else time.monotonic() + timeout
+        deadline = None if timeout is None else time.monotonic() + timeout
         with self._cond:
             while True:
-                var got = self._take()
+                got = self._take()
                 if got is not None:
-                    var success = got[0]
+                    success = got[0]
                     if success:
                         return got[1]
                     raise got[1]
@@ -268,7 +268,7 @@ class IMapIterator(object):
                 if deadline is None:
                     self._cond.wait()
                 else:
-                    var left = deadline - time.monotonic()
+                    left = deadline - time.monotonic()
                     if left <= 0:
                         raise TimeoutError
                     self._cond.wait(left)
@@ -277,7 +277,7 @@ class IMapIterator(object):
 
     def _take(self):
         if self._index in self._items:
-            var v = self._items.pop(self._index)
+            v = self._items.pop(self._index)
             self._index += 1
             return v
         return None
@@ -356,7 +356,7 @@ class Pool(object):
             return self._job_counter[0]
 
     def _start_worker(self, i):
-        var w = _process.Process(target=worker, args=(self._taskpool, self._outqueue, i, self._initializer,
+        w = _process.Process(target=worker, args=(self._taskpool, self._outqueue, i, self._initializer,
                                                      self._initargs, self._maxtasksperchild, self._batch))
         w.name = w.name.replace('Process', 'PoolWorker')
         w.daemon = True
@@ -365,16 +365,16 @@ class Pool(object):
 
     def _handle_results(self):
         while True:
-            var blob = None
+            blob = None
             try:
                 blob = self._outqueue.ocall("get", True, None)
             except Exception:
                 break
-            var task = pickle.loads(blob)
+            task = pickle.loads(blob)
             if task is None:
                 break
             if task[0] == "exit":
-                var i = task[1]
+                i = task[1]
                 if self._state == RUN and self._maxtasksperchild is not None:
                     try:
                         self._pool[i].join()
@@ -382,7 +382,7 @@ class Pool(object):
                         pass
                     self._start_worker(i)
                 continue
-            var cache = self._cache.get(task[0])
+            cache = self._cache.get(task[0])
             if cache is not None:
                 try:
                     cache._set(task[1], task[2])
@@ -395,11 +395,11 @@ class Pool(object):
 
     def _submit(self, tasks):
         # (job, i, func, args, kwds): func pickled once for all of them
-        var fblobs = {}
-        var blobs = []
+        fblobs = {}
+        blobs = []
         for t in tasks:
-            var key = id(t[2])
-            var fb = fblobs.get(key)
+            key = id(t[2])
+            fb = fblobs.get(key)
             if fb is None:
                 fb = pickle.dumps(t[2], 5)
                 fblobs[key] = fb
@@ -412,15 +412,15 @@ class Pool(object):
 
     def apply_async(self, func, args=(), kwds={}, callback=None, error_callback=None):
         self._check_running()
-        var result = ApplyResult(self, callback, error_callback)
+        result = ApplyResult(self, callback, error_callback)
         self._submit([(result._job, 0, func, tuple(args), dict(kwds))])
         return result
 
     def _get_chunks(self, func, iterable, chunksize, star):
-        var it = list(iterable)
-        var out = []
-        var i = 0
-        var k = 0
+        it = list(iterable)
+        out = []
+        i = 0
+        k = 0
         while i < len(it):
             out.append((k, (func, tuple(it[i:i + chunksize]))))
             i += chunksize
@@ -432,19 +432,19 @@ class Pool(object):
         if not hasattr(iterable, '__len__'):
             iterable = list(iterable)
         if chunksize is None:
-            var q = divmod(len(iterable), len(self._pool) * 4)
+            q = divmod(len(iterable), len(self._pool) * 4)
             chunksize = q[0]
             if q[1]:
                 chunksize += 1
         if len(iterable) == 0:
             chunksize = 0
-        var result = MapResult(self, chunksize, len(iterable), callback, error_callback)
-        var star = _Star(mapper, func)
+        result = MapResult(self, chunksize, len(iterable), callback, error_callback)
+        star = _Star(mapper, func)
         if chunksize:
-            var tasks = []
-            var items = list(iterable)
-            var i = 0
-            var k = 0
+            tasks = []
+            items = list(iterable)
+            i = 0
+            k = 0
             while i < len(items):
                 tasks.append((result._job, k, star, (tuple(items[i:i + chunksize]),), {}))
                 i += chunksize
@@ -470,20 +470,20 @@ class Pool(object):
         self._check_running()
         if chunksize < 1:
             raise ValueError("Chunksize must be 1+, not {0:n}".format(chunksize))
-        var result = cls(self)
-        var items = list(iterable)
-        var tasks = []
+        result = cls(self)
+        items = list(iterable)
+        tasks = []
         if chunksize == 1:
-            var i = 0
+            i = 0
             for x in items:
                 tasks.append((result._job, i, func, (x,), {}))
                 i += 1
             self._submit(tasks)
             result._set_length(len(items))
             return result
-        var j = 0
-        var k = 0
-        var star = _Star(mapstar, func)
+        j = 0
+        k = 0
+        star = _Star(mapstar, func)
         while j < len(items):
             tasks.append((result._job, k, star, (tuple(items[j:j + chunksize]),), {}))
             j += chunksize
@@ -573,7 +573,7 @@ class ThreadPool(Pool):
     multiprocessing.pool.ThreadPool)."""
 
     def _start_worker(self, i):
-        var t = threading.Thread(target=worker, args=(self._taskpool, self._outqueue, i, self._initializer,
+        t = threading.Thread(target=worker, args=(self._taskpool, self._outqueue, i, self._initializer,
                                                      self._initargs, self._maxtasksperchild, self._batch),
                                  daemon=True)
         t.start()

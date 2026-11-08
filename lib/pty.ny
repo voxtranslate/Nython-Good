@@ -33,7 +33,7 @@ import tty
 
 def _audit(event, *args):
     # sys.audit where the runtime has one (CPython's audit events)
-    var f = getattr(sys, "audit", None)
+    f = getattr(sys, "audit", None)
     if f is not None:
         f(event, *args)
 

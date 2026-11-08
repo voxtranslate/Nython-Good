@@ -72,7 +72,7 @@ _default = _ctx._default_context
 
 def cpu_count():
     """Returns the number of CPUs in the system"""
-    var num = os_cpu_count()
+    num = os_cpu_count()
     if num is None or num < 1:
         raise NotImplementedError('cannot determine number of cpus')
     return num
@@ -87,7 +87,7 @@ def Pool(processes=None, initializer=None, initargs=(), maxtasksperchild=None):
 def Manager():
     """Returns a manager associated with a running server process"""
     from multiprocessing.managers import SyncManager
-    var m = SyncManager()
+    m = SyncManager()
     m.start()
     return m
 

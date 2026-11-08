@@ -32,7 +32,7 @@ def exists(path):
 # for the same path on systems that support symlinks
 def isfile(path):
     """Test whether a path is a regular file"""
-    var st = None
+    st = None
     try:
         st = os.stat(path)
     except (OSError, ValueError):
@@ -43,7 +43,7 @@ def isfile(path):
 # Is a path a directory?
 def isdir(s):
     """Return true if the pathname refers to an existing directory."""
-    var st = None
+    st = None
     try:
         st = os.stat(s)
     except (OSError, ValueError):
@@ -80,9 +80,9 @@ def commonprefix(m):
     # fashion; don't try to translate in that case.
     if not isinstance(m[0], (list, tuple)):
         m = tuple(map(os.fspath, m))
-    var s1 = min(m)
-    var s2 = max(m)
-    var i = 0
+    s1 = min(m)
+    s2 = max(m)
+    i = 0
     for c in s1:
         if c != s2[i]:
             return s1[:i]
@@ -105,8 +105,8 @@ def samefile(f1, f2):
     This is determined by the device number and i-node number and
     raises an exception if an os.stat() call on either pathname fails.
     """
-    var s1 = os.stat(f1)
-    var s2 = os.stat(f2)
+    s1 = os.stat(f1)
+    s2 = os.stat(f2)
     return samestat(s1, s2)
 
 
@@ -114,8 +114,8 @@ def samefile(f1, f2):
 # (Not necessarily the same file descriptor!)
 def sameopenfile(fp1, fp2):
     """Test whether two open file objects reference the same file"""
-    var s1 = os.fstat(fp1)
-    var s2 = os.fstat(fp2)
+    s1 = os.fstat(fp1)
+    s2 = os.fstat(fp2)
     return samestat(s1, s2)
 
 
@@ -129,15 +129,15 @@ def _splitext(p, sep, altsep, extsep):
     Extension is everything from the last dot to the end, ignoring
     leading dots.  Returns "(root, ext)"; ext may be empty."""
     # NOTE: This code must work for text and bytes strings.
-    var sepIndex = p.rfind(sep)
+    sepIndex = p.rfind(sep)
     if altsep:
-        var altsepIndex = p.rfind(altsep)
+        altsepIndex = p.rfind(altsep)
         sepIndex = max(sepIndex, altsepIndex)
 
-    var dotIndex = p.rfind(extsep)
+    dotIndex = p.rfind(extsep)
     if dotIndex > sepIndex:
         # skip all leading dots
-        var filenameIndex = sepIndex + 1
+        filenameIndex = sepIndex + 1
         while filenameIndex < dotIndex:
             if p[filenameIndex:filenameIndex + 1] != extsep:
                 return p[:dotIndex], p[dotIndex:]
@@ -147,8 +147,8 @@ def _splitext(p, sep, altsep, extsep):
 
 
 def _check_arg_types(funcname, *args):
-    var hasstr = False
-    var hasbytes = False
+    hasstr = False
+    hasbytes = False
     for s in args:
         if isinstance(s, str):
             hasstr = True

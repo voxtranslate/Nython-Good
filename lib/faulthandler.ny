@@ -49,13 +49,13 @@ def _fd(file):
         file = getattr(_sys, "stderr", None)
         if file is None:
             raise RuntimeError("sys.stderr is None")
-    var fileno = getattr(file, "fileno", None)
+    fileno = getattr(file, "fileno", None)
     if fileno is None:
         raise AttributeError("'" + type(file).__name__ + "' object has no attribute 'fileno'")
-    var fd = fileno()
+    fd = fileno()
     if not isinstance(fd, int) or fd < 0:
         raise RuntimeError("file.fileno() is not a valid file descriptor")
-    var flush = getattr(file, "flush", None)
+    flush = getattr(file, "flush", None)
     if flush is not None:
         try:
             flush()
@@ -73,7 +73,7 @@ def _ident():
 
 def enable(file=None, all_threads=True):
     """Enable the fault handler."""
-    var fd = _fd(file)
+    fd = _fd(file)
     _file_ref["fatal"] = file
     _fault_enable(fd, bool(all_threads), _ident())
 
@@ -103,7 +103,7 @@ def dump_traceback_later(timeout, repeat=False, file=None, exit=False):
         raise ValueError("timeout must be greater than 0")
     if timeout > 1e15:
         raise OverflowError("timeout value is too large")
-    var fd = _fd(file)
+    fd = _fd(file)
     _file_ref["later"] = file
     _fault_later(float(timeout), bool(repeat), fd, bool(exit), _ident())
 
@@ -118,7 +118,7 @@ if _sys.platform != "win32":
     def register(signum, file=None, all_threads=True, chain=False):
         """Register a handler for the signal 'signum': dump the traceback of the current
         thread, or of all threads if all_threads is True, into file."""
-        var fd = _fd(file)
+        fd = _fd(file)
         _file_ref["user" + str(signum)] = file
         _fault_register(int(signum), fd, bool(all_threads), bool(chain), _ident())
 

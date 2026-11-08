@@ -65,7 +65,7 @@ def _same(a, b):
 
 def _tname(o):
     # Python's type name for messages: 'datetime.date' for this module's types
-    var n = type(o).__name__
+    n = type(o).__name__
     if n == "date" or n == "datetime" or n == "time" or n == "timedelta" or n == "timezone" or n == "tzinfo":
         return "datetime." + n
     return n
@@ -74,7 +74,7 @@ def _tname(o):
 def _cls_name(self):
     # the name a repr starts with: "datetime.date" for this module's own
     # classes, the bare class name for a subclass (as the C type's tp_name)
-    var c = self.__class__
+    c = self.__class__
     if c == timedelta or c == date or c == datetime or c == time or c == timezone:
         return "datetime." + c.__name__
     return c.__name__
@@ -95,7 +95,7 @@ def _is_leap(year):
 
 
 def _days_before_year(year):
-    var y = year - 1
+    y = year - 1
     return y * 365 + y // 4 - y // 100 + y // 400
 
 
@@ -120,21 +120,21 @@ _DI4Y = _days_before_year(5)
 
 def _ord2ymd(n):
     n = n - 1
-    var n400 = n // _DI400Y
+    n400 = n // _DI400Y
     n = n % _DI400Y
-    var year = n400 * 400 + 1
-    var n100 = n // _DI100Y
+    year = n400 * 400 + 1
+    n100 = n // _DI100Y
     n = n % _DI100Y
-    var n4 = n // _DI4Y
+    n4 = n // _DI4Y
     n = n % _DI4Y
-    var n1 = n // 365
+    n1 = n // 365
     n = n % 365
     year = year + n100 * 100 + n4 * 4 + n1
     if n1 == 4 or n100 == 4:
         return [year - 1, 12, 31]
-    var leapyear = n1 == 3 and (n4 != 24 or n100 == 3)
-    var month = (n + 50) >> 5
-    var preceding = _DAYS_BEFORE_MONTH[month] + (1 if month > 2 and leapyear else 0)
+    leapyear = n1 == 3 and (n4 != 24 or n100 == 3)
+    month = (n + 50) >> 5
+    preceding = _DAYS_BEFORE_MONTH[month] + (1 if month > 2 and leapyear else 0)
     if preceding > n:
         month = month - 1
         preceding = preceding - (_DAYS_IN_MONTH[month] + (1 if month == 2 and leapyear else 0))
@@ -143,17 +143,17 @@ def _ord2ymd(n):
 
 
 def _isoweek1monday(year):
-    var firstday = _ymd2ord(year, 1, 1)
-    var firstweekday = (firstday + 6) % 7
-    var week1monday = firstday - firstweekday
+    firstday = _ymd2ord(year, 1, 1)
+    firstweekday = (firstday + 6) % 7
+    week1monday = firstday - firstweekday
     if firstweekday > 3:
         week1monday = week1monday + 7
     return week1monday
 
 
 def _build_struct_time(y, m, d, hh, mm, ss, dstflag):
-    var wday = (_ymd2ord(y, m, d) + 6) % 7
-    var dnum = _days_before_month(y, m) + d
+    wday = (_ymd2ord(y, m, d) + 6) % 7
+    dnum = _days_before_month(y, m) + d
     return _time.struct_time((y, m, d, hh, mm, ss, wday, dnum, dstflag))
 
 
@@ -176,15 +176,15 @@ def _format_time(hh, mm, ss, us, timespec="auto"):
 
 
 def _format_offset(off, sep=":"):
-    var s = ""
+    s = ""
     if off is not None:
-        var sign = "+"
+        sign = "+"
         if off.days < 0:
             sign = "-"
             off = -off
-        var hm = off.__divmod__(timedelta(hours=1))
-        var ms = hm[1].__divmod__(timedelta(minutes=1))
-        var ss = ms[1]
+        hm = off.__divmod__(timedelta(hours=1))
+        ms = hm[1].__divmod__(timedelta(minutes=1))
+        ss = ms[1]
         s = s + "%s%02d%s%02d" % (sign, hm[0], sep, ms[0])
         if ss or ss.microseconds:
             s = s + "%s%02d" % (sep, ss.seconds)
@@ -197,15 +197,15 @@ def _wrap_strftime(obj, format, timetuple):
     # %f, %z, %:z and %Z from the object; the rest is time.strftime's
     if not isinstance(format, str):
         raise TypeError("strftime() argument 1 must be str, not " + type(format).__name__)
-    var freplace = None
-    var zreplace = None
-    var colonzreplace = None
-    var Zreplace = None
-    var newformat = []
-    var i = 0
-    var n = len(format)
+    freplace = None
+    zreplace = None
+    colonzreplace = None
+    Zreplace = None
+    newformat = []
+    i = 0
+    n = len(format)
     while i < n:
-        var ch = format[i]
+        ch = format[i]
         i = i + 1
         if ch == "%":
             if i < n:
@@ -221,7 +221,7 @@ def _wrap_strftime(obj, format, timetuple):
                     newformat.append(zreplace)
                 elif ch == ":":
                     if i < n:
-                        var ch2 = format[i]
+                        ch2 = format[i]
                         i = i + 1
                         if ch2 == "z":
                             if colonzreplace is None:
@@ -235,7 +235,7 @@ def _wrap_strftime(obj, format, timetuple):
                     if Zreplace is None:
                         Zreplace = ""
                         if hasattr(obj, "tzname"):
-                            var s = obj.tzname()
+                            s = obj.tzname()
                             if s is not None:
                                 Zreplace = s.replace("%", "%%")
                     newformat.append(Zreplace)
@@ -254,7 +254,7 @@ def _is_ascii_digit(c):
 
 
 def _find_isoformat_datetime_separator(dtstr):
-    var len_dtstr = len(dtstr)
+    len_dtstr = len(dtstr)
     if len_dtstr == 7:
         return 7
     if dtstr[4] == "-":
@@ -270,7 +270,7 @@ def _find_isoformat_datetime_separator(dtstr):
             return 8
         return 10
     if dtstr[4] == "W":
-        var idx = 7
+        idx = 7
         while idx < len_dtstr:
             if not _is_ascii_digit(dtstr[idx]):
                 break
@@ -296,26 +296,26 @@ def _int_digits(s):
 def _parse_isoformat_date(dtstr):
     if not (len(dtstr) == 7 or len(dtstr) == 8 or len(dtstr) == 10):
         raise ValueError("bad length")
-    var year = _int_digits(dtstr[0:4])
-    var has_sep = 1 if dtstr[4] == "-" else 0
-    var pos = 4 + has_sep
+    year = _int_digits(dtstr[0:4])
+    has_sep = 1 if dtstr[4] == "-" else 0
+    pos = 4 + has_sep
     if dtstr[pos:pos + 1] == "W":
         pos = pos + 1
-        var weekno = _int_digits(dtstr[pos:pos + 2])
+        weekno = _int_digits(dtstr[pos:pos + 2])
         pos = pos + 2
-        var dayno = 1
+        dayno = 1
         if len(dtstr) > pos:
             if (dtstr[pos:pos + 1] == "-") != (has_sep == 1):
                 raise ValueError("Inconsistent use of dash separator")
             pos = pos + has_sep
             dayno = _int_digits(dtstr[pos:pos + 1])
         return ["W", year, weekno, dayno]
-    var month = _int_digits(dtstr[pos:pos + 2])
+    month = _int_digits(dtstr[pos:pos + 2])
     pos = pos + 2
     if (dtstr[pos:pos + 1] == "-") != (has_sep == 1):
         raise ValueError("Inconsistent use of dash separator")
     pos = pos + has_sep
-    var day = _int_digits(dtstr[pos:pos + 2])
+    day = _int_digits(dtstr[pos:pos + 2])
     if len(dtstr[pos:pos + 2]) != 2:
         raise ValueError("bad day")
     return [year, month, day]
@@ -325,16 +325,16 @@ _FRACTION_CORRECTION = [100000, 10000, 1000, 100, 10]
 
 
 def _parse_hh_mm_ss_ff(tstr):
-    var len_str = len(tstr)
-    var time_comps = [0, 0, 0, 0]
-    var pos = 0
-    var has_sep = False
+    len_str = len(tstr)
+    time_comps = [0, 0, 0, 0]
+    pos = 0
+    has_sep = False
     for comp in range(0, 3):
         if (len_str - pos) < 2:
             raise ValueError("Incomplete time component")
         time_comps[comp] = _int_digits(tstr[pos:pos + 2])
         pos = pos + 2
-        var next_char = tstr[pos:pos + 1]
+        next_char = tstr[pos:pos + 1]
         if comp == 0:
             has_sep = next_char == ":"
         if not next_char or comp >= 2:
@@ -346,8 +346,8 @@ def _parse_hh_mm_ss_ff(tstr):
         if not (tstr[pos] == "." or tstr[pos] == ","):
             raise ValueError("Invalid microsecond component")
         pos = pos + 1
-        var len_remainder = len_str - pos
-        var to_parse = 6 if len_remainder >= 6 else len_remainder
+        len_remainder = len_str - pos
+        to_parse = 6 if len_remainder >= 6 else len_remainder
         time_comps[3] = _int_digits(tstr[pos:(pos + to_parse)])
         if to_parse < 6:
             time_comps[3] = time_comps[3] * _FRACTION_CORRECTION[to_parse - 1]
@@ -359,29 +359,29 @@ def _parse_hh_mm_ss_ff(tstr):
 
 
 def _parse_isoformat_time(tstr):
-    var len_str = len(tstr)
+    len_str = len(tstr)
     if len_str < 2:
         raise ValueError("Isoformat time too short")
-    var tz_pos = tstr.find("-") + 1
+    tz_pos = tstr.find("-") + 1
     if tz_pos == 0:
         tz_pos = tstr.find("+") + 1
     if tz_pos == 0:
         tz_pos = tstr.find("Z") + 1
-    var timestr = tstr[:tz_pos - 1] if tz_pos > 0 else tstr
-    var time_comps = _parse_hh_mm_ss_ff(timestr)
-    var tzi = None
+    timestr = tstr[:tz_pos - 1] if tz_pos > 0 else tstr
+    time_comps = _parse_hh_mm_ss_ff(timestr)
+    tzi = None
     if tz_pos == len_str and tstr[-1] == "Z":
         tzi = timezone.utc
     elif tz_pos > 0:
-        var tzstr = tstr[tz_pos:]
+        tzstr = tstr[tz_pos:]
         if len(tzstr) == 0 or len(tzstr) == 1 or len(tzstr) == 3:
             raise ValueError("Malformed time zone string")
-        var tz_comps = _parse_hh_mm_ss_ff(tzstr)
+        tz_comps = _parse_hh_mm_ss_ff(tzstr)
         if tz_comps[0] == 0 and tz_comps[1] == 0 and tz_comps[2] == 0 and tz_comps[3] == 0:
             tzi = timezone.utc
         else:
-            var tzsign = -1 if tstr[tz_pos - 1] == "-" else 1
-            var td = timedelta(hours=tz_comps[0], minutes=tz_comps[1],
+            tzsign = -1 if tstr[tz_pos - 1] == "-" else 1
+            td = timedelta(hours=tz_comps[0], minutes=tz_comps[1],
                                seconds=tz_comps[2], microseconds=tz_comps[3])
             tzi = timezone(tzsign * td)
     time_comps.append(tzi)
@@ -392,17 +392,17 @@ def _isoweek_to_gregorian(year, week, day):
     if not (MINYEAR <= year and year <= MAXYEAR):
         raise ValueError("Year is out of range: " + str(year))
     if not (0 < week and week < 53):
-        var out_of_range = True
+        out_of_range = True
         if week == 53:
-            var first_weekday = _ymd2ord(year, 1, 1) % 7
+            first_weekday = _ymd2ord(year, 1, 1) % 7
             if first_weekday == 4 or (first_weekday == 3 and _is_leap(year)):
                 out_of_range = False
         if out_of_range:
             raise ValueError("Invalid week: " + str(week))
     if not (0 < day and day < 8):
         raise ValueError("Invalid day: " + str(day) + " (range is [1, 7])")
-    var day_offset = (week - 1) * 7 + (day - 1)
-    var day_1 = _isoweek1monday(year)
+    day_offset = (week - 1) * 7 + (day - 1)
+    day_1 = _isoweek1monday(year)
     return _ord2ymd(day_1 + day_offset)
 
 
@@ -466,10 +466,10 @@ def _check_tzinfo_arg(tz):
 
 
 def _divide_and_round(a, b):
-    var qr = divmod(a, b)
-    var q = qr[0]
-    var r = qr[1] * 2
-    var greater_than_half = (r > b) if b > 0 else (r < b)
+    qr = divmod(a, b)
+    q = qr[0]
+    r = qr[1] * 2
+    greater_than_half = (r > b) if b > 0 else (r < b)
     if greater_than_half or (r == b and q % 2 == 1):
         q = q + 1
     return q
@@ -499,63 +499,63 @@ class timedelta:
                 isinstance(weeks, int)):
             # all integers (the usual case): exact through total microseconds,
             # the same result as the general path below
-            var total = ((((weeks * 7 + days) * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000000 + milliseconds * 1000 + microseconds
-            var dd = total // 86400000000
+            total = ((((weeks * 7 + days) * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000000 + milliseconds * 1000 + microseconds
+            dd = total // 86400000000
             if dd > 999999999 or dd < -999999999:
                 raise OverflowError("days=" + str(dd) + "; must have magnitude <= 999999999")
-            var rest = total % 86400000000
+            rest = total % 86400000000
             self._days = int(dd)
             self._seconds = int(rest // 1000000)
             self._microseconds = int(rest % 1000000)
             return None
-        var names = ["days", "seconds", "microseconds", "milliseconds", "minutes", "hours", "weeks"]
-        var vals = [days, seconds, microseconds, milliseconds, minutes, hours, weeks]
+        names = ["days", "seconds", "microseconds", "milliseconds", "minutes", "hours", "weeks"]
+        vals = [days, seconds, microseconds, milliseconds, minutes, hours, weeks]
         for i in range(7):
             if not (isinstance(vals[i], int) or isinstance(vals[i], float)):
                 raise TypeError("unsupported type for timedelta " + names[i] + " component: " + type(vals[i]).__name__)
-        var d = 0
-        var s = 0
-        var us = 0
+        d = 0
+        s = 0
+        us = 0
         days = days + weeks * 7
         seconds = seconds + minutes * 60 + hours * 3600
         microseconds = microseconds + milliseconds * 1000
-        var daysecondsfrac = 0.0
+        daysecondsfrac = 0.0
         if isinstance(days, float):
-            var mf = math.modf(days)
-            var dayfrac = mf[0]
-            var ds = math.modf(dayfrac * (24.0 * 3600.0))
+            mf = math.modf(days)
+            dayfrac = mf[0]
+            ds = math.modf(dayfrac * (24.0 * 3600.0))
             daysecondsfrac = ds[0]
             s = int(ds[1])
             d = int(mf[1])
         else:
             d = days
-        var secondsfrac = daysecondsfrac
+        secondsfrac = daysecondsfrac
         if isinstance(seconds, float):
-            var sf = math.modf(seconds)
+            sf = math.modf(seconds)
             seconds = int(sf[1])
             secondsfrac = sf[0] + daysecondsfrac
-        var dv = divmod(seconds, 24 * 3600)
+        dv = divmod(seconds, 24 * 3600)
         d = d + dv[0]
         s = s + int(dv[1])
-        var usdouble = secondsfrac * 1e6
+        usdouble = secondsfrac * 1e6
         if isinstance(microseconds, float):
             microseconds = round(microseconds + usdouble)
-            var sv = divmod(microseconds, 1000000)
-            var dv2 = divmod(sv[0], 24 * 3600)
+            sv = divmod(microseconds, 1000000)
+            dv2 = divmod(sv[0], 24 * 3600)
             d = d + dv2[0]
             s = s + dv2[1]
             microseconds = sv[1]
         else:
             microseconds = int(microseconds)
-            var sv2 = divmod(microseconds, 1000000)
-            var dv3 = divmod(sv2[0], 24 * 3600)
+            sv2 = divmod(microseconds, 1000000)
+            dv3 = divmod(sv2[0], 24 * 3600)
             d = d + dv3[0]
             s = s + dv3[1]
             microseconds = round(sv2[1] + usdouble)
-        var su = divmod(microseconds, 1000000)
+        su = divmod(microseconds, 1000000)
         s = s + su[0]
         us = su[1]
-        var ds2 = divmod(s, 24 * 3600)
+        ds2 = divmod(s, 24 * 3600)
         d = d + ds2[0]
         s = ds2[1]
         if abs(d) > 999999999:
@@ -565,7 +565,7 @@ class timedelta:
         self._microseconds = int(us)
 
     def __repr__(self):
-        var args = []
+        args = []
         if self._days:
             args.append("days=%d" % self._days)
         if self._seconds:
@@ -577,11 +577,11 @@ class timedelta:
         return "%s(%s)" % (_cls_name(self), ", ".join(args))
 
     def __str__(self):
-        var mm = self._seconds // 60
-        var ss = self._seconds % 60
-        var hh = mm // 60
+        mm = self._seconds // 60
+        ss = self._seconds % 60
+        hh = mm // 60
         mm = mm % 60
-        var s = "%d:%02d:%02d" % (hh, mm, ss)
+        s = "%d:%02d:%02d" % (hh, mm, ss)
         if self._days:
             s = ("%d day%s, " % (self._days, "s" if abs(self._days) != 1 else "")) + s
         if self._microseconds:
@@ -653,8 +653,8 @@ class timedelta:
         if isinstance(other, bool):
             return self.__mul__(1 if other else 0)
         if isinstance(other, float):
-            var usec = self._to_microseconds()
-            var ab = other.as_integer_ratio()
+            usec = self._to_microseconds()
+            ab = other.as_integer_ratio()
             return timedelta(0, 0, _divide_and_round(usec * ab[0], ab[1]))
         _binop_error("*", self, other)
 
@@ -665,7 +665,7 @@ class timedelta:
 
     def __floordiv__(self, other):
         if isinstance(other, timedelta):
-            var d = other._to_microseconds()
+            d = other._to_microseconds()
             if d == 0:
                 raise ZeroDivisionError("integer division or modulo by zero")
             return self._to_microseconds() // d
@@ -676,9 +676,9 @@ class timedelta:
         _binop_error("//", self, other)
 
     def __truediv__(self, other):
-        var usec = self._to_microseconds()
+        usec = self._to_microseconds()
         if isinstance(other, timedelta):
-            var d = other._to_microseconds()
+            d = other._to_microseconds()
             if d == 0:
                 raise ZeroDivisionError("division by zero")
             return usec / d
@@ -687,7 +687,7 @@ class timedelta:
                 raise ZeroDivisionError("integer division or modulo by zero")
             return timedelta(0, 0, _divide_and_round(usec, other))
         if isinstance(other, float):
-            var ab = other.as_integer_ratio()
+            ab = other.as_integer_ratio()
             if ab[0] == 0:
                 raise ZeroDivisionError("integer division or modulo by zero")
             return timedelta(0, 0, _divide_and_round(ab[1] * usec, ab[0]))
@@ -695,7 +695,7 @@ class timedelta:
 
     def __mod__(self, other):
         if isinstance(other, timedelta):
-            var d = other._to_microseconds()
+            d = other._to_microseconds()
             if d == 0:
                 raise ZeroDivisionError("integer division or modulo by zero")
             return timedelta(0, 0, self._to_microseconds() % d)
@@ -703,10 +703,10 @@ class timedelta:
 
     def __divmod__(self, other):
         if isinstance(other, timedelta):
-            var d = other._to_microseconds()
+            d = other._to_microseconds()
             if d == 0:
                 raise ZeroDivisionError("integer division or modulo by zero")
-            var qr = divmod(self._to_microseconds(), d)
+            qr = divmod(self._to_microseconds(), d)
             return (qr[0], timedelta(0, 0, qr[1]))
         _binop_error("divmod()", self, other)
 
@@ -764,7 +764,7 @@ class date:
     """date(year, month, day) --> date object"""
 
     def __init__(self, year, month=None, day=None):
-        var ymd = _check_date_fields(year, month, day)
+        ymd = _check_date_fields(year, month, day)
         self._year = ymd[0]
         self._month = ymd[1]
         self._day = ymd[2]
@@ -772,7 +772,7 @@ class date:
     @classmethod
     def fromtimestamp(cls, t):
         "Construct a date from a POSIX timestamp (like time.time())."
-        var tt = _time.localtime(t)
+        tt = _time.localtime(t)
         return cls(tt[0], tt[1], tt[2])
 
     @classmethod
@@ -790,7 +790,7 @@ class date:
             raise ValueError("ordinal must be >= 1")
         if n > _MAXORDINAL:
             raise ValueError("year " + str(_ord2ymd(n)[0]) + " is out of range")
-        var ymd = _ord2ymd(n)
+        ymd = _ord2ymd(n)
         return cls(ymd[0], ymd[1], ymd[2])
 
     @classmethod
@@ -798,7 +798,7 @@ class date:
         """Construct a date from a string in ISO 8601 format."""
         if not isinstance(date_string, str):
             raise TypeError("fromisoformat: argument must be str")
-        var parts = None
+        parts = None
         try:
             if not (len(date_string) == 7 or len(date_string) == 8 or len(date_string) == 10):
                 raise ValueError("bad length")
@@ -806,14 +806,14 @@ class date:
         except ValueError:
             raise ValueError("Invalid isoformat string: " + repr(date_string))
         if parts[0] == "W":
-            var ymd = _isoweek_to_gregorian(parts[1], parts[2], parts[3])
+            ymd = _isoweek_to_gregorian(parts[1], parts[2], parts[3])
             return cls(ymd[0], ymd[1], ymd[2])
         return cls(parts[0], parts[1], parts[2])
 
     @classmethod
     def fromisocalendar(cls, year, week, day):
         """Construct a date from the ISO year, week number and weekday."""
-        var ymd = _isoweek_to_gregorian(year, week, day)
+        ymd = _isoweek_to_gregorian(year, week, day)
         return cls(ymd[0], ymd[1], ymd[2])
 
     def __repr__(self):
@@ -822,7 +822,7 @@ class date:
 
     def ctime(self):
         "Return ctime() style string."
-        var weekday = self.toordinal() % 7 or 7
+        weekday = self.toordinal() % 7 or 7
         return "%s %s %2d 00:00:00 %04d" % (_DAYNAMES[weekday], _MONTHNAMES[self._month],
                                              self._day, self._year)
 
@@ -919,9 +919,9 @@ class date:
     def __add__(self, other):
         "Add a date to a timedelta."
         if isinstance(other, timedelta):
-            var o = self.toordinal() + other.days
+            o = self.toordinal() + other.days
             if 0 < o and o <= _MAXORDINAL:
-                var ymd = _ord2ymd(o)
+                ymd = _ord2ymd(o)
                 return self.__class__(ymd[0], ymd[1], ymd[2])
             raise OverflowError("date value out of range")
         _binop_error("+", self, other)
@@ -952,11 +952,11 @@ class date:
 
     def isocalendar(self):
         """Return a named tuple containing ISO year, week number, and weekday."""
-        var year = self._year
-        var week1monday = _isoweek1monday(year)
-        var today = _ymd2ord(self._year, self._month, self._day)
-        var week = (today - week1monday) // 7
-        var day = (today - week1monday) % 7
+        year = self._year
+        week1monday = _isoweek1monday(year)
+        today = _ymd2ord(self._year, self._month, self._day)
+        week = (today - week1monday) // 7
+        day = (today - week1monday) % 7
         if week < 0:
             year = year - 1
             week1monday = _isoweek1monday(year)
@@ -1051,13 +1051,13 @@ class tzinfo:
             raise TypeError("fromutc: argument must be a datetime")
         if not _same(dt.tzinfo, self):
             raise ValueError("fromutc: dt.tzinfo is not self")
-        var dtoff = dt.utcoffset()
+        dtoff = dt.utcoffset()
         if dtoff is None:
             raise ValueError("fromutc: non-None utcoffset() result required")
-        var dtdst = dt.dst()
+        dtdst = dt.dst()
         if dtdst is None:
             raise ValueError("fromutc: non-None dst() result required")
-        var delta = dtoff - dtdst
+        delta = dtoff - dtdst
         if delta:
             dt = dt + delta
             dtdst = dt.dst()
@@ -1074,7 +1074,7 @@ class time:
     """time([hour[, minute[, second[, microsecond[, tzinfo]]]]]) --> a time object"""
 
     def __init__(self, hour=0, minute=0, second=0, microsecond=0, tzinfo=None, *, fold=0):
-        var f = _check_time_fields(hour, minute, second, microsecond, fold)
+        f = _check_time_fields(hour, minute, second, microsecond, fold)
         _check_tzinfo_arg(tzinfo)
         self._hour = f[0]
         self._minute = f[1]
@@ -1113,11 +1113,11 @@ class time:
         return self._fold
 
     def _cmptime(self, other, allow_mixed=False):
-        var mytz = self._tzinfo
-        var ottz = other._tzinfo
-        var myoff = None
-        var otoff = None
-        var base_compare = True
+        mytz = self._tzinfo
+        ottz = other._tzinfo
+        myoff = None
+        otoff = None
+        base_compare = True
         if not _same(mytz, ottz):
             myoff = self.utcoffset()
             otoff = other.utcoffset()
@@ -1129,8 +1129,8 @@ class time:
             if allow_mixed:
                 return 2
             raise TypeError("can't compare offset-naive and offset-aware times")
-        var myhhmm = self._hour * 60 + self._minute - myoff // timedelta(minutes=1)
-        var othhmm = other._hour * 60 + other._minute - otoff // timedelta(minutes=1)
+        myhhmm = self._hour * 60 + self._minute - myoff // timedelta(minutes=1)
+        othhmm = other._hour * 60 + other._minute - otoff // timedelta(minutes=1)
         return _cmp((myhhmm, self._second, self._microsecond), (othhmm, other._second, other._microsecond))
 
     def __eq__(self, other):
@@ -1162,19 +1162,19 @@ class time:
         return self._cmptime(other) > 0
 
     def __hash__(self):
-        var t = self.replace(fold=0) if self._fold else self
-        var tzoff = t.utcoffset()
+        t = self.replace(fold=0) if self._fold else self
+        tzoff = t.utcoffset()
         if not tzoff:
             return hash((t._hour, t._minute, t._second, t._microsecond))
-        var hm = (timedelta(hours=self._hour, minutes=self._minute) - tzoff).__divmod__(timedelta(hours=1))
-        var m = hm[1] // timedelta(minutes=1)
+        hm = (timedelta(hours=self._hour, minutes=self._minute) - tzoff).__divmod__(timedelta(hours=1))
+        m = hm[1] // timedelta(minutes=1)
         return hash((hm[0], m, self._second, self._microsecond))
 
     def _tzstr(self):
         return _format_offset(self.utcoffset())
 
     def __repr__(self):
-        var s = ""
+        s = ""
         if self._microsecond != 0:
             s = ", %d, %d" % (self._second, self._microsecond)
         elif self._second != 0:
@@ -1189,8 +1189,8 @@ class time:
 
     def isoformat(self, timespec="auto"):
         """Return the time formatted according to ISO: 'HH:MM:SS.mmmmmm+zz:zz'."""
-        var s = _format_time(self._hour, self._minute, self._second, self._microsecond, timespec)
-        var tz = self._tzstr()
+        s = _format_time(self._hour, self._minute, self._second, self._microsecond, timespec)
+        tz = self._tzstr()
         if tz:
             s = s + tz
         return s
@@ -1203,8 +1203,8 @@ class time:
         """Construct a time from a string in one of the ISO 8601 formats."""
         if not isinstance(time_string, str):
             raise TypeError("fromisoformat: argument must be str")
-        var ts = time_string[1:] if time_string.startswith("T") else time_string
-        var comps = None
+        ts = time_string[1:] if time_string.startswith("T") else time_string
+        comps = None
         try:
             comps = _parse_isoformat_time(ts)
         except ValueError:
@@ -1213,7 +1213,7 @@ class time:
 
     def strftime(self, format):
         """Format using strftime().  The date part is 1900-01-01."""
-        var timetuple = (1900, 1, 1, self._hour, self._minute, self._second, 0, 1, -1)
+        timetuple = (1900, 1, 1, self._hour, self._minute, self._second, 0, 1, -1)
         return _wrap_strftime(self, format, timetuple)
 
     def __format__(self, fmt):
@@ -1227,7 +1227,7 @@ class time:
         """Return the timezone offset as timedelta, positive east of UTC."""
         if self._tzinfo is None:
             return None
-        var offset = self._tzinfo.utcoffset(None)
+        offset = self._tzinfo.utcoffset(None)
         _check_utc_offset("utcoffset", offset)
         return offset
 
@@ -1235,7 +1235,7 @@ class time:
         """Return the timezone name."""
         if self._tzinfo is None:
             return None
-        var name = self._tzinfo.tzname(None)
+        name = self._tzinfo.tzname(None)
         _check_tzname(name)
         return name
 
@@ -1243,7 +1243,7 @@ class time:
         """Return 0 if DST is not in effect, or the DST offset."""
         if self._tzinfo is None:
             return None
-        var offset = self._tzinfo.dst(None)
+        offset = self._tzinfo.dst(None)
         _check_utc_offset("dst", offset)
         return offset
 
@@ -1290,8 +1290,8 @@ class datetime(date):
 
     def __init__(self, year, month=None, day=None, hour=0, minute=0, second=0,
                  microsecond=0, tzinfo=None, *, fold=0):
-        var ymd = _check_date_fields(year, month, day)
-        var f = _check_time_fields(hour, minute, second, microsecond, fold)
+        ymd = _check_date_fields(year, month, day)
+        f = _check_time_fields(hour, minute, second, microsecond, fold)
         _check_tzinfo_arg(tzinfo)
         self._year = ymd[0]
         self._month = ymd[1]
@@ -1334,32 +1334,32 @@ class datetime(date):
 
     @classmethod
     def _fromtimestamp(cls, t, utc, tz):
-        var mf = math.modf(t)
-        var frac = mf[0]
+        mf = math.modf(t)
+        frac = mf[0]
         t = mf[1]
-        var us = round(frac * 1e6)
+        us = round(frac * 1e6)
         if us >= 1000000:
             t = t + 1
             us = us - 1000000
         elif us < 0:
             t = t - 1
             us = us + 1000000
-        var tt = _time.gmtime(t) if utc else _time.localtime(t)
-        var ss = min(tt[5], 59)
-        var result = cls(tt[0], tt[1], tt[2], tt[3], tt[4], ss, us, tz)
+        tt = _time.gmtime(t) if utc else _time.localtime(t)
+        ss = min(tt[5], 59)
+        result = cls(tt[0], tt[1], tt[2], tt[3], tt[4], ss, us, tz)
         if tz is None and not utc:
-            var max_fold_seconds = 24 * 3600
+            max_fold_seconds = 24 * 3600
             # As CPython: Windows' localtime() fails for negative times, so
             # the fold probe below is skipped for a time within a day of
             # the epoch (fromtimestamp(0) raised OverflowError there)
             if t < max_fold_seconds and _sys.platform.startswith("win"):
                 return result
-            var p1 = _time.localtime(t - max_fold_seconds)
-            var probe1 = cls(p1[0], p1[1], p1[2], p1[3], p1[4], min(p1[5], 59), us, tz)
-            var trans = result - probe1 - timedelta(0, max_fold_seconds)
+            p1 = _time.localtime(t - max_fold_seconds)
+            probe1 = cls(p1[0], p1[1], p1[2], p1[3], p1[4], min(p1[5], 59), us, tz)
+            trans = result - probe1 - timedelta(0, max_fold_seconds)
             if trans.days < 0:
-                var p2 = _time.localtime(t + trans // timedelta(0, 1))
-                var probe2 = cls(p2[0], p2[1], p2[2], p2[3], p2[4], min(p2[5], 59), us, tz)
+                p2 = _time.localtime(t + trans // timedelta(0, 1))
+                probe2 = cls(p2[0], p2[1], p2[2], p2[3], p2[4], min(p2[5], 59), us, tz)
                 if probe2 == result:
                     result._fold = 1
         elif tz is not None:
@@ -1406,12 +1406,12 @@ class datetime(date):
             raise TypeError("fromisoformat: argument must be str")
         if len(date_string) < 7:
             raise ValueError("Invalid isoformat string: " + repr(date_string))
-        var dparts = None
-        var tparts = [0, 0, 0, 0, None]
+        dparts = None
+        tparts = [0, 0, 0, 0, None]
         try:
-            var sep = _find_isoformat_datetime_separator(date_string)
-            var dstr = date_string[0:sep]
-            var tstr = date_string[(sep + 1):]
+            sep = _find_isoformat_datetime_separator(date_string)
+            dstr = date_string[0:sep]
+            tstr = date_string[(sep + 1):]
             dparts = _parse_isoformat_date(dstr)
             if tstr:
                 tparts = _parse_isoformat_time(tstr)
@@ -1423,7 +1423,7 @@ class datetime(date):
 
     def timetuple(self):
         "Return local time tuple compatible with time.localtime()."
-        var dst = self.dst()
+        dst = self.dst()
         if dst is None:
             dst = -1
         elif dst:
@@ -1434,22 +1434,22 @@ class datetime(date):
 
     def _mktime(self):
         """Return integer POSIX timestamp."""
-        var epoch = _datetime_class(1970, 1, 1)
-        var max_fold_seconds = 24 * 3600
-        var t = (self - epoch) // timedelta(0, 1)
-        var a = _local_seconds(t) - t
-        var u1 = t - a
-        var t1 = _local_seconds(u1)
-        var b = 0
+        epoch = _datetime_class(1970, 1, 1)
+        max_fold_seconds = 24 * 3600
+        t = (self - epoch) // timedelta(0, 1)
+        a = _local_seconds(t) - t
+        u1 = t - a
+        t1 = _local_seconds(u1)
+        b = 0
         if t1 == t:
-            var u2a = u1 + (max_fold_seconds if self._fold else -max_fold_seconds)
+            u2a = u1 + (max_fold_seconds if self._fold else -max_fold_seconds)
             b = _local_seconds(u2a) - u2a
             if a == b:
                 return u1
         else:
             b = t1 - u1
-        var u2 = t - b
-        var t2 = _local_seconds(u2)
+        u2 = t - b
+        t2 = _local_seconds(u2)
         if t2 == t:
             return u2
         if t1 == t:
@@ -1459,14 +1459,14 @@ class datetime(date):
     def timestamp(self):
         "Return POSIX timestamp as float"
         if self._tzinfo is None:
-            var s = self._mktime()
+            s = self._mktime()
             return s + self._microsecond / 1e6
         return (self - _EPOCH).total_seconds()
 
     def utctimetuple(self):
         "Return UTC time tuple compatible with time.gmtime()."
-        var me = self
-        var offset = self.utcoffset()
+        me = self
+        offset = self.utcoffset()
         if offset:
             me = self - offset
         return _build_struct_time(me.year, me.month, me.day, me.hour, me.minute, me.second, 0)
@@ -1507,16 +1507,16 @@ class datetime(date):
         return self.__class__(year, month, day, hour, minute, second, microsecond, tzinfo, fold=fold)
 
     def _local_timezone(self):
-        var ts = 0
+        ts = 0
         if self._tzinfo is None:
             ts = self._mktime()
-            var ts2 = self.replace(fold=1 - self._fold)._mktime()
+            ts2 = self.replace(fold=1 - self._fold)._mktime()
             if ts2 != ts:
                 if (ts2 > ts) == (self._fold == 1):
                     ts = ts2
         else:
             ts = (self - _EPOCH) // timedelta(seconds=1)
-        var localtm = _time.localtime(ts)
+        localtm = _time.localtime(ts)
         return timezone(timedelta(seconds=localtm.tm_gmtoff), localtm.tm_zone)
 
     def astimezone(self, tz=None):
@@ -1525,8 +1525,8 @@ class datetime(date):
             tz = self._local_timezone()
         elif not isinstance(tz, _tzinfo_class):
             raise TypeError("astimezone() argument 1 must be datetime.tzinfo, not " + type(tz).__name__)
-        var mytz = self._tzinfo
-        var myoffset = None
+        mytz = self._tzinfo
+        myoffset = None
         if mytz is None:
             mytz = self._local_timezone()
             myoffset = mytz.utcoffset(self)
@@ -1537,30 +1537,30 @@ class datetime(date):
                 myoffset = mytz.utcoffset(self)
         if _same(tz, mytz):
             return self
-        var utc = (self - myoffset).replace(tzinfo=tz)
+        utc = (self - myoffset).replace(tzinfo=tz)
         return tz.fromutc(utc)
 
     def ctime(self):
         "Return ctime() style string."
-        var weekday = self.toordinal() % 7 or 7
+        weekday = self.toordinal() % 7 or 7
         return "%s %s %2d %02d:%02d:%02d %04d" % (_DAYNAMES[weekday], _MONTHNAMES[self._month], self._day,
                                                  self._hour, self._minute, self._second, self._year)
 
     def isoformat(self, sep="T", timespec="auto"):
         """[sep] -> string in ISO 8601 format, YYYY-MM-DDT[HH[:MM[:SS[.mmm[uuu]]]]][+HH:MM]."""
-        var s = "%04d-%02d-%02d%s" % (self._year, self._month, self._day, sep) + _format_time(self._hour, self._minute, self._second, self._microsecond, timespec)
-        var tz = _format_offset(self.utcoffset())
+        s = "%04d-%02d-%02d%s" % (self._year, self._month, self._day, sep) + _format_time(self._hour, self._minute, self._second, self._microsecond, timespec)
+        tz = _format_offset(self.utcoffset())
         if tz:
             s = s + tz
         return s
 
     def __repr__(self):
-        var L = [self._year, self._month, self._day, self._hour, self._minute, self._second, self._microsecond]
+        L = [self._year, self._month, self._day, self._hour, self._minute, self._second, self._microsecond]
         if L[-1] == 0:
             L.pop()
         if L[-1] == 0:
             L.pop()
-        var s = "%s(%s)" % (_cls_name(self), ", ".join([str(x) for x in L]))
+        s = "%s(%s)" % (_cls_name(self), ", ".join([str(x) for x in L]))
         if self._tzinfo is not None:
             s = s[:-1] + ", tzinfo=" + repr(self._tzinfo) + ")"
         if self._fold:
@@ -1580,13 +1580,13 @@ class datetime(date):
     @classmethod
     def strptime(cls, date_string, format):
         """string, format -> new datetime parsed from a string (like time.strptime())."""
-        var r = _time._strptime(date_string, format)
-        var tt = r[0]
-        var tzname = tt[9]
-        var gmtoff = tt[10]
+        r = _time._strptime(date_string, format)
+        tt = r[0]
+        tzname = tt[9]
+        gmtoff = tt[10]
         if gmtoff is not None:
-            var tzdelta = timedelta(seconds=gmtoff, microseconds=r[2])
-            var tz = timezone(tzdelta, tzname) if tzname else timezone(tzdelta)
+            tzdelta = timedelta(seconds=gmtoff, microseconds=r[2])
+            tz = timezone(tzdelta, tzname) if tzname else timezone(tzdelta)
             return cls(tt[0], tt[1], tt[2], tt[3], tt[4], tt[5], r[1], tz)
         return cls(tt[0], tt[1], tt[2], tt[3], tt[4], tt[5], r[1])
 
@@ -1594,7 +1594,7 @@ class datetime(date):
         """Return the timezone offset as timedelta positive east of UTC."""
         if self._tzinfo is None:
             return None
-        var offset = self._tzinfo.utcoffset(self)
+        offset = self._tzinfo.utcoffset(self)
         _check_utc_offset("utcoffset", offset)
         return offset
 
@@ -1602,7 +1602,7 @@ class datetime(date):
         """Return the timezone name."""
         if self._tzinfo is None:
             return None
-        var name = self._tzinfo.tzname(self)
+        name = self._tzinfo.tzname(self)
         _check_tzname(name)
         return name
 
@@ -1610,16 +1610,16 @@ class datetime(date):
         """Return 0 if DST is not in effect, or the DST offset."""
         if self._tzinfo is None:
             return None
-        var offset = self._tzinfo.dst(self)
+        offset = self._tzinfo.dst(self)
         _check_utc_offset("dst", offset)
         return offset
 
     def _cmpdt(self, other, allow_mixed=False):
-        var mytz = self._tzinfo
-        var ottz = other._tzinfo
-        var myoff = None
-        var otoff = None
-        var base_compare = True
+        mytz = self._tzinfo
+        ottz = other._tzinfo
+        myoff = None
+        otoff = None
+        base_compare = True
         if not _same(mytz, ottz):
             myoff = self.utcoffset()
             otoff = other.utcoffset()
@@ -1636,7 +1636,7 @@ class datetime(date):
             if allow_mixed:
                 return 2
             raise TypeError("can't compare offset-naive and offset-aware datetimes")
-        var diff = self - other
+        diff = self - other
         if diff.days < 0:
             return -1
         return 1 if diff else 0
@@ -1677,13 +1677,13 @@ class datetime(date):
         if not isinstance(other, timedelta):
             _binop_error("+", self, other)
         # in whole microseconds (what Python's timedelta arithmetic comes to)
-        var us = ((self.toordinal() * 86400 + self._hour * 3600 + self._minute * 60 + self._second) * 1000000 +
+        us = ((self.toordinal() * 86400 + self._hour * 3600 + self._minute * 60 + self._second) * 1000000 +
                   self._microsecond + other._to_microseconds())
-        var days = us // 86400000000
-        var rem = us % 86400000000
+        days = us // 86400000000
+        rem = us % 86400000000
         if 0 < days and days <= _MAXORDINAL:
-            var ymd = _ord2ymd(days)
-            var secs = rem // 1000000
+            ymd = _ord2ymd(days)
+            secs = rem // 1000000
             return self.__class__(ymd[0], ymd[1], ymd[2], secs // 3600, (secs % 3600) // 60, secs % 60,
                                   rem % 1000000, self._tzinfo)
         raise OverflowError("date value out of range")
@@ -1699,15 +1699,15 @@ class datetime(date):
             if isinstance(other, timedelta):
                 return self + -other
             _binop_error("-", self, other)
-        var days1 = self.toordinal()
-        var days2 = other.toordinal()
-        var secs1 = self._second + self._minute * 60 + self._hour * 3600
-        var secs2 = other._second + other._minute * 60 + other._hour * 3600
-        var base = timedelta(days1 - days2, secs1 - secs2, self._microsecond - other._microsecond)
+        days1 = self.toordinal()
+        days2 = other.toordinal()
+        secs1 = self._second + self._minute * 60 + self._hour * 3600
+        secs2 = other._second + other._minute * 60 + other._hour * 3600
+        base = timedelta(days1 - days2, secs1 - secs2, self._microsecond - other._microsecond)
         if _same(self._tzinfo, other._tzinfo):
             return base
-        var myoff = self.utcoffset()
-        var otoff = other.utcoffset()
+        myoff = self.utcoffset()
+        otoff = other.utcoffset()
         if myoff == otoff:
             return base
         if myoff is None or otoff is None:
@@ -1715,12 +1715,12 @@ class datetime(date):
         return base + otoff - myoff
 
     def __hash__(self):
-        var t = self.replace(fold=0) if self._fold else self
-        var tzoff = t.utcoffset()
+        t = self.replace(fold=0) if self._fold else self
+        tzoff = t.utcoffset()
         if tzoff is None:
             return hash((t._year, t._month, t._day, t._hour, t._minute, t._second, t._microsecond))
-        var days = _ymd2ord(self._year, self._month, self._day)
-        var seconds = self._hour * 3600 + self._minute * 60 + self._second
+        days = _ymd2ord(self._year, self._month, self._day)
+        seconds = self._hour * 3600 + self._minute * 60 + self._second
         return hash(timedelta(days, seconds, self._microsecond) - tzoff)
 
     def __reduce__(self):
@@ -1737,7 +1737,7 @@ datetime.resolution = timedelta(microseconds=1)
 
 def _local_seconds(u):
     # datetime._mktime's local(): seconds of the local wall clock at u
-    var tt = _time.localtime(u)
+    tt = _time.localtime(u)
     return (_ymd2ord(tt[0], tt[1], tt[2]) - 719163) * 86400 + tt[3] * 3600 + tt[4] * 60 + tt[5]
 
 
@@ -1809,14 +1809,14 @@ class timezone(tzinfo):
     def _name_from_offset(delta):
         if not delta:
             return "UTC"
-        var sign = "+"
+        sign = "+"
         if delta < timedelta(0):
             sign = "-"
             delta = -delta
-        var hr = delta.__divmod__(timedelta(hours=1))
-        var mr = hr[1].__divmod__(timedelta(minutes=1))
-        var seconds = mr[1].seconds
-        var microseconds = mr[1].microseconds
+        hr = delta.__divmod__(timedelta(hours=1))
+        mr = hr[1].__divmod__(timedelta(minutes=1))
+        seconds = mr[1].seconds
+        microseconds = mr[1].microseconds
         if microseconds:
             return "UTC%s%02d:%02d:%02d.%06d" % (sign, hr[0], mr[0], seconds, microseconds)
         if seconds:

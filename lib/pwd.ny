@@ -39,7 +39,7 @@ def getpwuid(uid):
             uid = uid.__index__()
         else:
             raise TypeError("uid should be integer, not " + type(uid).__name__)
-    var t = None
+    t = None
     if -1 <= uid <= 4294967295:
         t = _ny_os_call("getpwuid", int(uid))
     else:
@@ -55,7 +55,7 @@ def getpwnam(name):
         raise TypeError("getpwnam() argument must be str, not " + type(name).__name__)
     if "\x00" in name:
         raise ValueError("embedded null character")
-    var t = _ny_os_call("getpwnam", name)
+    t = _ny_os_call("getpwnam", name)
     if t is None:
         raise KeyError("getpwnam(): name not found: " + repr(name))
     return struct_passwd(t)

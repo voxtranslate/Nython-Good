@@ -48,10 +48,10 @@ def _send_msg(sock, data):
 
 
 def _recv_exact(sock, n):
-    var parts = []
-    var got = 0
+    parts = []
+    got = 0
     while got < n:
-        var chunk = sock.recv(n - got)
+        chunk = sock.recv(n - got)
         if not chunk:
             raise EOFError("connection closed")
         parts.append(chunk)
@@ -62,7 +62,7 @@ def _recv_exact(sock, n):
 
 
 def _recv_msg(sock):
-    var n = int.from_bytes(_recv_exact(sock, 4), "big")
+    n = int.from_bytes(_recv_exact(sock, 4), "big")
     return _recv_exact(sock, n) if n else b""
 
 
@@ -84,10 +84,10 @@ def _get_temp_dir():
     if not _tempdir:
         import tempfile
         import atexit
-        var base = None
+        base = None
         if os.name != "nt" and os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK):
             base = "/dev/shm"
-        var d = tempfile.mkdtemp(prefix="pymp-", dir=base)
+        d = tempfile.mkdtemp(prefix="pymp-", dir=base)
         _tempdir.append(d)
 
         def cleanup():
@@ -101,10 +101,10 @@ def _get_temp_dir():
 
 
 def _new_listener():
-    var s = None
+    s = None
     if _UNIX:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        var path = os.path.join(_get_temp_dir(), "srv-" + str(os.getpid()) + "-" + os.urandom(4).hex())
+        path = os.path.join(_get_temp_dir(), "srv-" + str(os.getpid()) + "-" + os.urandom(4).hex())
         s.bind(path)
         s.listen(64)
         return s, path
@@ -115,7 +115,7 @@ def _new_listener():
 
 
 def _connect(address):
-    var s = None
+    s = None
     if isinstance(address, str):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     else:
@@ -142,7 +142,7 @@ class _SLock:
         self.count = 0
 
     def acquire(self, owner, block=True, timeout=None):
-        var deadline = None if timeout is None else time.monotonic() + timeout
+        deadline = None if timeout is None else time.monotonic() + timeout
         with self.cond:
             if self.recursive and self.count and self.owner == owner:
                 self.count += 1
@@ -153,7 +153,7 @@ class _SLock:
                 if deadline is None:
                     self.cond.wait()
                 else:
-                    var left = deadline - time.monotonic()
+                    left = deadline - time.monotonic()
                     if left <= 0:
                         return False
                     self.cond.wait(left)
@@ -180,7 +180,7 @@ class _SLock:
         with self.cond:
             if not self.count or (self.recursive and self.owner != owner):
                 raise AssertionError("cannot wait on un-acquired lock")
-            var saved = self.count
+            saved = self.count
             self.count = 0
             self.owner = None
             self.cond.notify()
@@ -217,7 +217,7 @@ class _SSemaphore:
         self.maxvalue = maxvalue
 
     def acquire(self, owner, block=True, timeout=None):
-        var deadline = None if timeout is None else time.monotonic() + timeout
+        deadline = None if timeout is None else time.monotonic() + timeout
         with self.cond:
             while self.value == 0:
                 if not block:
@@ -225,7 +225,7 @@ class _SSemaphore:
                 if deadline is None:
                     self.cond.wait()
                 else:
-                    var left = deadline - time.monotonic()
+                    left = deadline - time.monotonic()
                     if left <= 0:
                         return False
                     self.cond.wait(left)
@@ -269,13 +269,13 @@ class _SEvent:
             self.flag = False
 
     def wait(self, owner, timeout=None):
-        var deadline = None if timeout is None else time.monotonic() + timeout
+        deadline = None if timeout is None else time.monotonic() + timeout
         with self.cond:
             while not self.flag:
                 if deadline is None:
                     self.cond.wait()
                 else:
-                    var left = deadline - time.monotonic()
+                    left = deadline - time.monotonic()
                     if left <= 0:
                         break
                     self.cond.wait(left)
@@ -293,18 +293,18 @@ class _SCondition:
     def wait(self, owner, timeout=None):
         if not self.lock.is_mine(owner) and not (not self.lock.recursive and self.lock.count):
             raise AssertionError("must acquire() condition before using wait()")
-        var w = [False]
+        w = [False]
         with self.m:
             self.waiters.append(w)
-        var saved = self.lock._release_save(owner)
-        var deadline = None if timeout is None else time.monotonic() + timeout
-        var ok = False
+        saved = self.lock._release_save(owner)
+        deadline = None if timeout is None else time.monotonic() + timeout
+        ok = False
         with self.m:
             while not w[0]:
                 if deadline is None:
                     self.m.wait()
                 else:
-                    var left = deadline - time.monotonic()
+                    left = deadline - time.monotonic()
                     if left <= 0:
                         break
                     self.m.wait(left)
@@ -318,7 +318,7 @@ class _SCondition:
         if not self.lock.is_mine(owner) and not (not self.lock.recursive and self.lock.count):
             raise AssertionError("lock is not owned")
         with self.m:
-            var k = 0
+            k = 0
             while self.waiters and k < n:
                 self.waiters.pop(0)[0] = True
                 k += 1
@@ -340,12 +340,12 @@ class _SBarrier:
     def wait(self, owner, timeout=None):
         if timeout is None:
             timeout = self.timeout
-        var deadline = None if timeout is None else time.monotonic() + timeout
+        deadline = None if timeout is None else time.monotonic() + timeout
         with self.cond:
             if self.broken:
                 raise threading.BrokenBarrierError()
-            var gen = self.generation
-            var index = self.count
+            gen = self.generation
+            index = self.count
             self.count += 1
             if self.count == self.parties:
                 self.count = 0
@@ -356,7 +356,7 @@ class _SBarrier:
                 if deadline is None:
                     self.cond.wait()
                 else:
-                    var left = deadline - time.monotonic()
+                    left = deadline - time.monotonic()
                     if left <= 0:
                         self.broken = True
                         self.cond.notify_all()
@@ -416,7 +416,7 @@ class _SQueue:
         return len(self.items) - self.head
 
     def put(self, owner, blob, block=True, timeout=None):
-        var deadline = None if timeout is None else time.monotonic() + timeout
+        deadline = None if timeout is None else time.monotonic() + timeout
         with self.cond:
             while self.maxsize > 0 and self._size() >= self.maxsize:
                 if not block:
@@ -424,7 +424,7 @@ class _SQueue:
                 if deadline is None:
                     self.cond.wait()
                 else:
-                    var left = deadline - time.monotonic()
+                    left = deadline - time.monotonic()
                     if left <= 0:
                         raise _queue.Full()
                     self.cond.wait(left)
@@ -442,7 +442,7 @@ class _SQueue:
         return None
 
     def get(self, owner, block=True, timeout=None):
-        var deadline = None if timeout is None else time.monotonic() + timeout
+        deadline = None if timeout is None else time.monotonic() + timeout
         with self.cond:
             while self._size() == 0:
                 if not block:
@@ -450,11 +450,11 @@ class _SQueue:
                 if deadline is None:
                     self.cond.wait()
                 else:
-                    var left = deadline - time.monotonic()
+                    left = deadline - time.monotonic()
                     if left <= 0:
                         raise _queue.Empty()
                     self.cond.wait(left)
-            var b = self.items[self.head]
+            b = self.items[self.head]
             self.items[self.head] = None
             self.head += 1
             if self.head > 64 and self.head * 2 > len(self.items):
@@ -493,13 +493,13 @@ class _SQueue:
 
     def poll(self, owner, timeout=None):
         # wait until an item is there (Connection.poll), without taking it
-        var deadline = None if timeout is None else time.monotonic() + timeout
+        deadline = None if timeout is None else time.monotonic() + timeout
         with self.cond:
             while self._size() == 0 and not self.closed:
                 if deadline is None:
                     self.cond.wait()
                 else:
-                    var left = deadline - time.monotonic()
+                    left = deadline - time.monotonic()
                     if left <= 0:
                         return False
                     self.cond.wait(left)
@@ -512,7 +512,7 @@ class _SQueue:
                 if self.closed:
                     raise EOFError()
                 self.cond.wait()
-            var b = self.items[self.head]
+            b = self.items[self.head]
             self.items[self.head] = None
             self.head += 1
             return b
@@ -549,7 +549,7 @@ class _STaskPool:
 
     def put_many(self, owner, blobs):
         with self.cond:
-            var n = len(self.deques)
+            n = len(self.deques)
             if self.mode == "fifo":
                 self.deques[0].extend(blobs)
             else:
@@ -560,28 +560,28 @@ class _STaskPool:
         return None
 
     def get(self, owner, w, batch=1, timeout=None):
-        var deadline = None if timeout is None else time.monotonic() + timeout
+        deadline = None if timeout is None else time.monotonic() + timeout
         with self.cond:
             while True:
-                var mine = self.deques[0 if self.mode == "fifo" else w % len(self.deques)]
+                mine = self.deques[0 if self.mode == "fifo" else w % len(self.deques)]
                 if mine:
-                    var k = min(batch, len(mine))
-                    var out = mine[:k]
+                    k = min(batch, len(mine))
+                    out = mine[:k]
                     del mine[:k]
                     return out
                 # steal: the longest deque, its far end, half of it
-                var victim = None
+                victim = None
                 for d in self.deques:
                     if d and (victim is None or len(d) > len(victim)):
                         victim = d
                 if victim is not None:
-                    var take = max(1, len(victim) // 2)
-                    var got = victim[len(victim) - take:]
+                    take = max(1, len(victim) // 2)
+                    got = victim[len(victim) - take:]
                     del victim[len(victim) - take:]
                     got.reverse()
                     self.steals += 1
                     self.stolen_tasks += take
-                    var k2 = min(batch, len(got))
+                    k2 = min(batch, len(got))
                     mine.extend(got[k2:])
                     return got[:k2]
                 if self.closed:
@@ -589,7 +589,7 @@ class _STaskPool:
                 if deadline is None:
                     self.cond.wait()
                 else:
-                    var left = deadline - time.monotonic()
+                    left = deadline - time.monotonic()
                     if left <= 0:
                         return []
                     self.cond.wait(left)
@@ -615,8 +615,8 @@ class Namespace:
         self.__dict__.update(kwds)
 
     def __repr__(self):
-        var items = list(self.__dict__.items())
-        var temp = []
+        items = list(self.__dict__.items())
+        temp = []
         for kv in items:
             if not kv[0].startswith('_'):
                 temp.append(str(kv[0]) + "=" + repr(kv[1]))
@@ -703,13 +703,13 @@ class Server:
         self.registry = dict(registry) if registry else {}
         self.spawn_data = {}
         self.stop_event = threading.Event()
-        var la = _new_listener()
+        la = _new_listener()
         self.listener = la[0]
         self.address = la[1]
         self.connections = []
 
     def start(self):
-        var t = threading.Thread(target=self._accept_loop, name="mp-server", daemon=True)
+        t = threading.Thread(target=self._accept_loop, name="mp-server", daemon=True)
         t.start()
         return self
 
@@ -718,14 +718,14 @@ class Server:
 
     def _accept_loop(self):
         while not self.stop_event.is_set():
-            var c = None
+            c = None
             try:
                 c = self.listener.accept()[0]
             except OSError:
                 break
             if self.stop_event.is_set():
                 break
-            var t = threading.Thread(target=self._serve_client, args=(c,), daemon=True)
+            t = threading.Thread(target=self._serve_client, args=(c,), daemon=True)
             t.start()
 
     def shutdown(self):
@@ -741,9 +741,9 @@ class Server:
                 pass
 
     def _authenticate(self, c):
-        var challenge = os.urandom(32)
+        challenge = os.urandom(32)
         _send_msg(c, _CHALLENGE + challenge)
-        var response = _recv_msg(c)
+        response = _recv_msg(c)
         if not hmac.compare_digest(response, _digest(self.authkey, challenge)):
             _send_msg(c, _FAILURE)
             return False
@@ -752,14 +752,14 @@ class Server:
 
     def _new(self, kind, obj):
         with self.mutex:
-            var oid = self.next_id
+            oid = self.next_id
             self.next_id += 1
             self.objects[oid] = obj
             self.kinds[oid] = kind
         return oid
 
     def _serve_client(self, c):
-        var owner = None
+        owner = None
         try:
             if not self._authenticate(c):
                 c.close()
@@ -772,19 +772,19 @@ class Server:
                 pass
             return
         while not self.stop_event.is_set():
-            var req = None
+            req = None
             try:
                 req = pickle.loads(_recv_msg(c))
             except BaseException:
                 break
-            var result = None
-            var reply = None
+            result = None
+            reply = None
             try:
                 result = self._dispatch(owner, req)
                 reply = (_RETURN, result)
             except BaseException as e:
                 reply = (_ERROR, e)
-            var data = None
+            data = None
             try:
                 data = pickle.dumps(reply, 4)
             except BaseException as e:
@@ -794,7 +794,7 @@ class Server:
             except BaseException:
                 # the client is gone: what it took goes back
                 if reply[0] == _RETURN and req[0] == "ocall":
-                    var o = self.objects.get(req[1])
+                    o = self.objects.get(req[1])
                     if o is not None and hasattr(o, "_undo"):
                         try:
                             o._undo(owner, req[2], result)
@@ -810,23 +810,23 @@ class Server:
             pass
 
     def _dispatch(self, owner, req):
-        var op = req[0]
+        op = req[0]
         if op == "ocall":
             return getattr(self.objects[req[1]], req[2])(owner, *req[3])
         if op == "call":
-            var obj = self.objects[req[1]]
-            var name = req[2]
-            var args = req[3]
-            var kw = req[4] if len(req) > 4 else {}
+            obj = self.objects[req[1]]
+            name = req[2]
+            args = req[3]
+            kw = req[4] if len(req) > 4 else {}
             if self.kinds.get(req[1]) == "Namespace" and name in ("__getattr__", "__setattr__", "__delattr__"):
                 name = {"__getattr__": "getattr_", "__setattr__": "setattr_", "__delattr__": "delattr_"}[name]
             if name in _OPERATORS:
                 return _OPERATORS[name](obj, *args)
             return getattr(obj, name)(*args, **kw)
         if op == "create":
-            var kind = req[1]
-            var args = req[2]
-            var kw = req[3] if len(req) > 3 else {}
+            kind = req[1]
+            args = req[2]
+            kw = req[3] if len(req) > 3 else {}
             if kind in _OWNER_TYPES:
                 return self._new(kind, _OWNER_TYPES[kind](self, *args, **kw))
             if kind in self.registry:
@@ -857,18 +857,18 @@ def _owner():
 
 
 def _connection(address, authkey=None):
-    var conns = getattr(_tls, "conns", None)
+    conns = getattr(_tls, "conns", None)
     if conns is None:
         conns = {}
         _tls.conns = conns
-    var key = address if isinstance(address, str) else tuple(address)
-    var s = conns.get(key)
+    key = address if isinstance(address, str) else tuple(address)
+    s = conns.get(key)
     if s is not None:
         return s
     if authkey is None:
         authkey = _authkey()
     s = _connect(address)
-    var msg = _recv_msg(s)
+    msg = _recv_msg(s)
     if not msg.startswith(_CHALLENGE):
         s.close()
         raise _AuthenticationError("protocol error: no challenge")
@@ -882,10 +882,10 @@ def _connection(address, authkey=None):
 
 
 def _drop_connection(address):
-    var conns = getattr(_tls, "conns", None)
+    conns = getattr(_tls, "conns", None)
     if conns:
-        var key = address if isinstance(address, str) else tuple(address)
-        var s = conns.pop(key, None)
+        key = address if isinstance(address, str) else tuple(address)
+        s = conns.pop(key, None)
         if s is not None:
             try:
                 s.close()
@@ -894,8 +894,8 @@ def _drop_connection(address):
 
 
 def _request(address, req, authkey=None):
-    var s = _connection(address, authkey)
-    var reply = None
+    s = _connection(address, authkey)
+    reply = None
     try:
         _send_msg(s, pickle.dumps(req, 4))
         reply = pickle.loads(_recv_msg(s))
@@ -1079,8 +1079,8 @@ class NamespaceProxy(BaseProxy):
         return self._callmethod("delattr_", (key,))
 
     def __repr__(self):
-        var d = self._callmethod("items_")
-        var parts = sorted([k + "=" + repr(d[k]) for k in d if not k.startswith("_")])
+        d = self._callmethod("items_")
+        parts = sorted([k + "=" + repr(d[k]) for k in d if not k.startswith("_")])
         return "Namespace(" + ", ".join(parts) + ")"
 
 
@@ -1128,7 +1128,7 @@ class BaseManager(object):
             raise TypeError('initializer must be a callable')
         from multiprocessing import process as _process
         from multiprocessing import queues as _queues
-        var reply = _queues.SimpleQueue()
+        reply = _queues.SimpleQueue()
         self._process = _process.Process(target=_run_server, args=(type(self)._registry, self._authkey, reply,
                                                                     initializer, initargs),
                                          name="SyncManager-" + str(id(self) % 100000))
@@ -1145,7 +1145,7 @@ class BaseManager(object):
     def get_server(self):
         if self._state != "initial":
             raise ProcessError("server already started")
-        var srv = Server(self._authkey, type(self)._registry)
+        srv = Server(self._authkey, type(self)._registry)
         self._address = srv.address
         return srv
 
@@ -1194,7 +1194,7 @@ class BaseManager(object):
         cls.__dict__.get("_proxies", None)
         if create_method:
             def temp(self, *args, **kwds):
-                var token = self._create(typeid, *args, **kwds)
+                token = self._create(typeid, *args, **kwds)
                 return proxytype(token, manager=self)
             temp.__name__ = typeid
             setattr(cls, typeid, temp)
@@ -1216,7 +1216,7 @@ def _run_server(registry, authkey, reply, initializer, initargs):
     # a Manager's server process
     if initializer is not None:
         initializer(*initargs)
-    var srv = Server(authkey, registry)
+    srv = Server(authkey, registry)
     reply.put(srv.address)
     srv.serve_forever()
 
@@ -1237,18 +1237,18 @@ class SyncManager(BaseManager):
     def _sync(self, kind, *args):
         from multiprocessing import synchronize as _sync_mod
         from multiprocessing import queues as _queues
-        var ref = _Ref(self._address, _request(self._address, ("create", kind, args, {}), self._authkey), kind)
+        ref = _Ref(self._address, _request(self._address, ("create", kind, args, {}), self._authkey), kind)
         if kind in ("Queue", "JoinableQueue"):
             return _queues._from_ref(kind, ref, args[0] if args else 0)
         return _sync_mod._from_ref(kind, ref)
 
     def Queue(self, maxsize=0):
-        var q = self._sync("Queue", maxsize)
+        q = self._sync("Queue", maxsize)
         return q
 
     def JoinableQueue(self, maxsize=0):
         from multiprocessing import queues as _queues
-        var ref = _Ref(self._address, _request(self._address, ("create", "Queue", (maxsize,), {}), self._authkey), "Queue")
+        ref = _Ref(self._address, _request(self._address, ("create", "Queue", (maxsize,), {}), self._authkey), "Queue")
         return _queues._from_ref("JoinableQueue", ref, maxsize)
 
     def Lock(self):
@@ -1270,13 +1270,13 @@ class SyncManager(BaseManager):
         from multiprocessing import synchronize as _sync_mod
         if lock is None:
             lock = self.RLock()
-        var ref = _Ref(self._address, _request(self._address, ("create", "Condition", (lock._ref.oid,), {}),
+        ref = _Ref(self._address, _request(self._address, ("create", "Condition", (lock._ref.oid,), {}),
                                                 self._authkey), "Condition")
         return _sync_mod._condition_from_ref(ref, lock)
 
     def Barrier(self, parties, action=None, timeout=None):
         from multiprocessing import synchronize as _sync_mod
-        var ref = _Ref(self._address, _request(self._address, ("create", "Barrier", (parties, timeout), {}),
+        ref = _Ref(self._address, _request(self._address, ("create", "Barrier", (parties, timeout), {}),
                                                 self._authkey), "Barrier")
         return _sync_mod._barrier_from_ref(ref, parties, action, timeout)
 

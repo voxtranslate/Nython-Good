@@ -25,9 +25,9 @@ from bisect import bisect_right as _bisect_right
 
 
 def _in(name, code):
-    var t = _TABLES[name]
-    var c = ord(code)
-    var i = _bisect_right(t[0], c) - 1
+    t = _TABLES[name]
+    c = ord(code)
+    i = _bisect_right(t[0], c) - 1
     return i >= 0 and t[1][i][0] <= c <= t[1][i][1]
 
 
@@ -620,7 +620,7 @@ def map_table_b3(code):
 
 
 def map_table_b2(a):
-    var r = _B2.get(ord(a))
+    r = _B2.get(ord(a))
     if r is not None:
         return r
     return map_table_b3(a)

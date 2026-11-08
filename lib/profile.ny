@@ -171,7 +171,7 @@ class Profile:
             self._tuple_timer = isinstance(t, (tuple, list))
             if self._tuple_timer:
                 def get_time_timer(timer=timer):
-                    var tt = timer()
+                    tt = timer()
                     return tt[0] + tt[1]
                 self.get_time = get_time_timer
             else:
