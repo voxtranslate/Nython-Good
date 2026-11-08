@@ -269,26 +269,55 @@ private:
     // last one read - when ast_mode_ is set; otherwise it is the plain call.
     int lastTok() const;
     void spanSet(const Node* n, int t0);
+    // round 88: outside ast mode the same functions record each node's own
+    // span in the node (Node::sp_col ..., PEP 657 positions for tracebacks
+    // and code objects) - the innermost wins, as spanSet's - unless the
+    // source is the prelude ("stdin": its frames are never shown) or
+    // -X no_debug_ranges is on (span_mode_ 0: the plain call, one test as
+    // before).
+    void nodeSpan(Node* n, int t0);
+    void nodeSpanRange(Node* n, int t0, int t1);
+    // a 0-based character column in bytes (the lexer counts characters)
+    // (an ASCII source, or an ASCII line of another: inline)
+    uint32_t spanByteCol(uint32_t row, uint32_t ccol){
+        if(span_ascii_ == 1 || (row - 1 < span_line_ascii_.size() && span_line_ascii_[row - 1] == 1)) return ccol;
+        return spanByteColSlow(row, ccol);
+    }
+    uint32_t spanByteColSlow(uint32_t row, uint32_t ccol);
+    uint8_t span_mode_ = 1;          // 1 record node spans (set in the constructor)
+    int8_t  span_ascii_ = -1;        // the source is ASCII (-1: not looked at yet)
+    std::vector<uint32_t> span_line_starts_; std::vector<uint8_t> span_line_ascii_;   // (a non-ASCII source's)
 #define NY_AST_SPANNED(fn) \
     node_ptr fn##_(); \
     inline node_ptr fn(){ \
-        if(__builtin_expect(!ast_mode_, 1)) return fn##_(); \
-        int t0__ = scanner->current; node_ptr n__ = fn##_(); spanSet(n__.get(), t0__); return n__; \
+        if(__builtin_expect(!ast_mode_ && !span_mode_, 0)) return fn##_(); \
+        int t0__ = scanner->current; node_ptr n__ = fn##_(); \
+        if(__builtin_expect(ast_mode_, 0)) spanSet(n__.get(), t0__); \
+        else if(n__ && !n__->hasSpan()) nodeSpan(n__.get(), t0__); \
+        return n__; \
     }
     NY_AST_SPANNED(statement)
     NY_AST_SPANNED(assignment)
     NY_AST_SPANNED(ternary)
     NY_AST_SPANNED(coalesce)
     NY_AST_SPANNED(rangeExpr)
-    NY_AST_SPANNED(logicalOr)
-    NY_AST_SPANNED(logicalAnd)
-    NY_AST_SPANNED(bitwiseOr)
-    NY_AST_SPANNED(bitwiseXor)
-    NY_AST_SPANNED(bitwiseAnd)
-    NY_AST_SPANNED(comparison)
-    NY_AST_SPANNED(shift)
-    NY_AST_SPANNED(addition)
-    NY_AST_SPANNED(multiplication)
+    // the binary-operator levels give each node they make its span in their
+    // loop (NY_LOOP_SPAN, Parser.cpp): their wrappers are ast mode's only
+#define NY_AST_SPANNED_LOOP(fn) \
+    node_ptr fn##_(); \
+    inline node_ptr fn(){ \
+        if(__builtin_expect(!ast_mode_, 1)) return fn##_(); \
+        int t0__ = scanner->current; node_ptr n__ = fn##_(); spanSet(n__.get(), t0__); return n__; \
+    }
+    NY_AST_SPANNED_LOOP(logicalOr)
+    NY_AST_SPANNED_LOOP(logicalAnd)
+    NY_AST_SPANNED_LOOP(bitwiseOr)
+    NY_AST_SPANNED_LOOP(bitwiseXor)
+    NY_AST_SPANNED_LOOP(bitwiseAnd)
+    NY_AST_SPANNED_LOOP(comparison)
+    NY_AST_SPANNED_LOOP(shift)
+    NY_AST_SPANNED_LOOP(addition)
+    NY_AST_SPANNED_LOOP(multiplication)
     NY_AST_SPANNED(power)
     NY_AST_SPANNED(unary)
     NY_AST_SPANNED(postfix)

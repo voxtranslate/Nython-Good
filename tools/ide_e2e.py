@@ -869,6 +869,9 @@ LIVE = ('def total(n):\n    s = 0\n    i = 0\n    while i < n:\n        s = s + 
 SPIN = 'var stop = false\nvar n = 0\nwhile not stop:\n    n = n + 1\nprint("stopped at", n > 0)\n'
 EXC = ('def check(x):\n    if x > 0:\n        raise ValueError("bad " + str(x))\n    return x\n\n'
        'try:\n    check(1)\nexcept ValueError as e:\n    print("caught", e)\nprint("end")\n')
+# round 88: an uncaught operator error - the Debug view shows the failing
+# line, its marker line and the operands' values (-X ny_tb_values)
+TBV = 'def total(a, b):\n    s = a\n    return s - b\n\nprint(total(1, "x"))\n'
 
 
 def sc_live_debug(s):
@@ -881,6 +884,7 @@ def sc_live_debug(s):
     s.write("live.ny", LIVE)
     s.write("spin.ny", SPIN)
     s.write("exc.ny", EXC)
+    s.write("tbv.ny", TBV)
     s.write("ask.ny", ASK)
     ide = s.start()
     c = s.res.check
@@ -1035,6 +1039,21 @@ def sc_live_debug(s):
     c(not st["live_active"] and any("exited with code 0" in ln for ln in st["dbgcon"]),
       "live: the caught exception lets the program finish", st["dbgcon"][-3:])
     ide.click_text("Raised Exceptions")
+    # round 88: an uncaught error stops the program; the Debug view shows the
+    # failing line with its marker line and the operands' values
+    ide.key("ctrl+p")
+    ide.type("tbv.ny")
+    ide.key("enter")
+    ide.key("alt+f5")
+    st = s.wait_until(lambda st: st["live_state"] == "paused" and st["live_frames"] and st.get("live_exc_lines"), timeout=30)
+    al = st.get("live_exc_lines") or []
+    c(al[:2] == ["return s - b", "       ~~^~~"] and any("b = 'x'  (parameter of total)" in ln for ln in al)
+      and any("s = 1  (line 2)" in ln for ln in al),
+      "live: an uncaught error's line, marker line and operand values in the Debug view", (st["live_reason"], al))
+    c(ide.snap().has("~~^~~", exact=False), "live: the marker line drawn in the view")
+    ide.key("f5")
+    st = s.wait_until(lambda st: not st["live_active"], timeout=30)
+    c(not st["live_active"], "live: the uncaught error ends the session", st["live_state"])
     # the program's own input still comes from the Output panel's input line
     ide.key("ctrl+p")
     ide.type("ask.ny")

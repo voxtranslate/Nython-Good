@@ -80,7 +80,7 @@ static void report_compiler_error(const std::string& kind,
 
     // Echo the source line and point at the column. Best effort: if the file
     // cannot be re-read (stdin, a deleted temp) the message above still stands.
-    std::ifstream in(loc.filename);
+    std::ifstream in(loc.filename.str());
     if (in) {
         std::string line;
         uint32_t n = 0;
@@ -110,8 +110,12 @@ static std::string g_trace_path;
 static void report_uncaught_where(const std::string& msg) {
     NythonExecutor::traceException(msg);
     if (msg.find(" at line ") != std::string::npos) return;
-    std::string where = NythonExecutor::last_stmt_where();
-    if (!where.empty()) std::cerr << "  at " << where << "\n";
+    // round 88: the traceback's innermost entry (a frame of the program);
+    // the last statement run only when there is none - and never the
+    // prelude's ("stdin:1132" named the code behind a builtin)
+    std::string where = NythonExecutor::uncaught_where();
+    if (where.empty()) where = NythonExecutor::last_stmt_where();
+    if (!where.empty() && where.rfind("stdin:", 0) != 0) std::cerr << "  at " << where << "\n";
 }
 
 // An uncaught Nython exception (a tagged std::string): reported; the exit
@@ -1364,6 +1368,13 @@ static int compat_report(int argc, char** argv, int from) {
 // -m: a library module's file (a/b.ny, or a package's a/b/__main__.ny),
 // looked up where `import` looks: the working directory and its lib/, then
 // NYTHONPATH and the library beside the interpreter.
+// round 88: the main script's path as CPython makes __main__.__file__ and
+// co_filename (3.9+, _Py_abspath): an absolute one as it stands - the
+// working directory joined to a relative path as given, not normalised -
+// on Windows GetFullPathName's (normalised, with "\\"). sys.argv[0] stays as
+// given; sys.path[0] is the script's real directory (nyrt::script_dir).
+static std::string abs_script_path(const std::string& p) { return nyrt::abs_file_path(p, true); }
+
 static bool find_module_file(const std::string& mod, std::string& out) {
     std::string rel = mod;
     std::replace(rel.begin(), rel.end(), '.', '/');
@@ -1532,6 +1543,14 @@ int main(int argc, char** argv, char** env) {
                         if (c == 'W' && val.rfind("nython-scope", 0) == 0 && (val.size() == 12 || val[12] == ':'))
                             nython::scope::warn_filter() = val.size() > 13 ? val.substr(13) : std::string("1");
                         else if (c == 'W') nyrt::warn_options().push_back(val);
+                        // round 88: sys._xoptions; -X no_debug_ranges (PEP 657: no
+                        // column positions) and Nython's -X ny_tb_values (the
+                        // operands under a traceback's marker line)
+                        if (c == 'X') {
+                            nyrt::xoptions().push_back(val);
+                            if (val == "no_debug_ranges") nyrt::no_debug_ranges() = true;
+                            if (val == "ny_tb_values") nyrt::tb_values() = true;
+                        }
                         // (round 85) -X int_max_str_digits=N (CPython 3.11)
                         if (c == 'X' && val.rfind("int_max_str_digits", 0) == 0) {
                             std::string n = val.size() > 19 && val[18] == '=' ? val.substr(19) : std::string();
@@ -1577,6 +1596,11 @@ int main(int argc, char** argv, char** env) {
         // directories (src/NySite.cpp) - after -S / -s / -E are known
         nyrt::site_init(g_argv0);
         if (const char* ub = getenv("NYTHONUNBUFFERED")) if (*ub) setenv_default_unbuffered();
+        // round 88: PYTHONNODEBUGRANGES (CPython's) and NY_TB_VALUES=1
+        if (!nyrt::cli_flags().ignore_environment) {
+            if (const char* nd = getenv("PYTHONNODEBUGRANGES")) if (*nd) nyrt::no_debug_ranges() = true;
+            if (const char* tv = getenv("NY_TB_VALUES")) if (*tv && std::string(tv) != "0") nyrt::tb_values() = true;
+        }
         // (round 85) PYTHONINTMAXSTRDIGITS, when -X did not set the limit
         if (nyrt::cli_flags().int_max_str_digits < 0 && !nyrt::cli_flags().ignore_environment)
             if (const char* md = getenv("PYTHONINTMAXSTRDIGITS")) if (*md) {
@@ -1609,15 +1633,16 @@ int main(int argc, char** argv, char** env) {
             auto& av = nyrt::argv();
             av.insert(av.begin() + 1, {std::string("--port"), debug_port, target});
         } else if (mode == "file") {
-            prog.path = target;
+            prog.path = abs_script_path(target);   // round 88: __file__ / co_filename absolute (CPython 3.9+)
             nyrt::set_command_line(target, argc, argv, i);
+            nyrt::script_path() = prog.path;
         } else if (mode == "cmd") {
             prog.is_file = false; prog.text = target; prog.name = "<string>";
             nyrt::set_command_line("-c", argc, argv, i);
         } else if (mode == "module") {
             std::string path;
             if (!find_module_file(target, path)) { std::cerr << "nython: No module named " << target << "\n"; return 1; }
-            prog.path = path;
+            prog.path = path = abs_script_path(path);   // round 88: absolute, as runpy's
             // (round 87) __package__ as runpy sets it: the package for
             // pkg/__main__ and pkg.mod, "" for a top-level module
             {

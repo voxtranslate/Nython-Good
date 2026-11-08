@@ -23,7 +23,12 @@
 
 namespace nytrace {
 
-enum : uint8_t { TRACE = 1, PROFILE = 2, VMDEBUG = 4, ANY = TRACE | PROFILE };
+// VALUES (round 88): -X ny_tb_values on the VM - the operands of each
+// operator, subscript and attribute instruction are kept as it starts, so
+// a failing one's traceback entry can show them (VirtualMachine::
+// vm_snap_operands); folded into the byte the VM already tests per
+// instruction, so nothing is done with the option off.
+enum : uint8_t { TRACE = 1, PROFILE = 2, VMDEBUG = 4, VALUES = 8, ANY = TRACE | PROFILE };
 
 inline thread_local uint8_t t_hooks = 0;
 inline thread_local bool t_in_hook = false;

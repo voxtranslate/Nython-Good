@@ -48,7 +48,7 @@ namespace nython::reader {
     // text (it used to become the text of its name, "stdin").
     SourceCode::SourceCode(const SourceCode& that):_eof{false},code{},nb{-1},current{0},in{},source_lines_{},current_char{'\0'},location{},frame{},isfile{that.isfile} {
         location.filename = that.location.filename;
-        if (isfile) in = std::ifstream(that.location.filename);
+        if (isfile) in = std::ifstream(that.location.filename.str());
         else code = that.code;
     }
 
@@ -127,14 +127,14 @@ namespace nython::reader {
     // Format a location in the source
     std::string SourceCode::format(Location location) {
         if (location.row >= source_lines_.size())
-          throw exception::SourceException(fmt::format("line {} is not present in {}", location.row, location.filename));
+          throw exception::SourceException(fmt::format("line {} is not present in {}", location.row, location.filename.str()));
 
         auto line = source_lines_[location.row];
         if (location.column > line.length())
-          throw  exception::SourceException(fmt::format("line {}, col {} is not present in {}", location.row, location.column, location.filename));
+          throw  exception::SourceException(fmt::format("line {}, col {} is not present in {}", location.row, location.column, location.filename.str()));
 
         std::string format;
-        format.append(fmt::format("{}, {}\n", location.filename, location));
+        format.append(fmt::format("{}, {}\n", location.filename.str(), location));
         format.append(fmt::format("{:>4d} │ {}\n", location.row , source_lines_[location.row]));
         format.append(fmt::format("     │ {}^", utils::repeat(" ", location.column)));
         return format;

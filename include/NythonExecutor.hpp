@@ -729,6 +729,7 @@ public:   // NythonExecutor is a struct: members default to public
             "ny_facts",      // round 82: per-function facts from the real parser (lib/nyxai)
             "_ny_ast",       // round 83: Python's tree from the real parser (lib/ast.ny)
             "_ny_vm_code",   // round 83: the VM's code objects (lib/dis.ny)
+            "_ny_code_lt",   // round 88: a code object's co_linetable (PEP 626/657)
             "_ny_lsp",       // round 86: lib/nylsp's natives, _ny_lsp(op, ...) (src/builtins/nylsp.cpp)
             // ── GUI builtins — value-returning ──────────────────────────────
             "gui_get_error","gui_sdl_version","gui_get_display_size","gui_get_window_size","gui_set_window_size","gui_set_cursor","gui_hash_id","gui_display_scale","gui_display_density","gui_video_driver","gui_window_scale","gui_measure_text_w","gui_set_clipboard","gui_get_clipboard",
@@ -1117,7 +1118,15 @@ public:   // NythonExecutor is a struct: members default to public
     }
 
     // `pend` (round 82): see evalP - handed to the evaluators that take it
+    // round 88: the FaultNote runs only as a C++ exception unwinds this
+    // evaluation (the normal return disarms it): see faultSlot().
     Value evalNode(const node_ptr& node, Context* ctx, bool pend = false) {
+        FaultNote fault_note_{node.get()};
+        Value v = evalNodeBody(node, ctx, pend);
+        fault_note_.n = nullptr;
+        return v;
+    }
+    [[gnu::always_inline]] inline Value evalNodeBody(const node_ptr& node, Context* ctx, bool pend) {
         if (!node) return NONE_VALUE;
 
         switch (node->type()) {
@@ -1254,7 +1263,7 @@ public:   // NythonExecutor is a struct: members default to public
             default: return none;
         }
     }
-    Value evalScript(const node_ptr& node, Context* ctx) { return evalStatements(node, ctx); }
+    Value evalScript(const node_ptr& node, Context* ctx) { noteScriptRoot(node); return evalStatements(node, ctx); }
 
     Value evalStatements(const node_ptr& node, Context* ctx) {
         Value result = NONE_VALUE;
@@ -1596,8 +1605,10 @@ public:   // NythonExecutor is a struct: members default to public
             Value obj = evalNode(attr->object, ctx);
             // an instance's field through the target's cache (round 81)
             if (!(astSpecOn() && heapKind(obj) == HK_INST && storeFast(attr, obj, val))) {
+                FaultNote at_target_{attr};   // round 88: a failing store is located at its target (CPython's)
                 if (attr->py_src) dictAttrStoreCheck(obj, attr->attr);   // round 86: d.x = v in Python-language source
                 setAttr(obj, attr->attr, val);
+                at_target_.n = nullptr;
             }
         } else if (an->target->type() == NodeType::SUBSCRIPT) {
             auto* sub = static_cast<SubscriptNode*>((an->target).get());
@@ -1605,7 +1616,12 @@ public:   // NythonExecutor is a struct: members default to public
             Value idx = evalNode(sub->index, ctx);
             // a list's item by an int index (round 81)
             ContainerType::value_type* kv = astSpecOn() ? seqItemSlot(obj, idx, sub->slot_off, true) : nullptr;
-            if (kv) kv->second = val; else setItem(obj, idx, val, ctx);
+            if (kv) kv->second = val;
+            else {
+                FaultNote at_target_{sub};   // round 88: located at the target
+                setItem(obj, idx, val, ctx);
+                at_target_.n = nullptr;
+            }
         } else if (an->target->type() == NodeType::CALL) {
             // Slice assignment: arr[1:3] = [20, 30] is parsed as arr.slice(1,3) = [20,30]
             auto* cn = static_cast<CallNode*>((an->target).get());
@@ -2508,7 +2524,15 @@ public:   // NythonExecutor is a struct: members default to public
     // evalBinary a frame pointer (3 instructions more per binary operator).
     static constexpr int kOpRuleShift = 8;
     static int opcRule(int opc, int py_src) { return opc | ((py_src + 1) << kOpRuleShift); }
+    // round 88: the operands are captured as an exception leaves (OperandNote,
+    // -X ny_tb_values; nothing done otherwise)
     Value binaryOp(int opc, Value lv, Value rv, Context* ctx) {
+        OperandNote on_{'B', &lv, &rv};
+        Value r = binaryOpBody(opc, lv, rv, ctx);
+        on_.a = nullptr;
+        return r;
+    }
+    [[gnu::always_inline]] inline Value binaryOpBody(int opc, Value& lv, Value& rv, Context* ctx) {
         const int py = (opc >> kOpRuleShift) - 1;   // round 86: 1, 0, or -1 (ask pyCode)
         opc &= (1 << kOpRuleShift) - 1;
         // Sets: | & - ^ and the subset comparisons (round 77).
@@ -4477,13 +4501,17 @@ public:   // NythonExecutor is a struct: members default to public
         Value idx = evalNode(sn->index, ctx);
         if (astSpecOn())   // a list's item by an int index (round 81)
             if (ContainerType::value_type* kv = seqItemSlot(obj, idx, sn->slot_off, false)) return kv->second;
+        OperandNote on_{'S', &obj, &idx};   // round 88's values: an exception's way out only
         if (pend) {
             std::string e;
             Value r = getItem(obj, idx, ctx, &e);
-            if (!e.empty()) { pendExc(std::move(e)); return NONE_VALUE; }
+            if (!e.empty()) { captureIf('S', &obj, &idx); noteFault(node.get()); pendExc(std::move(e)); on_.a = nullptr; return NONE_VALUE; }   // (round 88: its position)
+            on_.a = nullptr;
             return r;
         }
-        return getItem(obj, idx, ctx);
+        Value r = getItem(obj, idx, ctx);
+        on_.a = nullptr;
+        return r;
     }
 
     // Every element an iterable yields: lists/tuples/sets/generators in
@@ -5107,7 +5135,7 @@ public:   // NythonExecutor is a struct: members default to public
                 // round 82: ZeroDivisionError by the flag (nypy::arith's words)
                 Num x, y;
                 if (asNum(rv, y) && numIsZero(y) && asNum(lv, x))
-                    if (const char* zm = zeroDivMessage(opc, x, y)) { pendExc(std::string("__exc__:ZeroDivisionError:") + zm); return NONE_VALUE; }
+                    if (const char* zm = zeroDivMessage(opc, x, y)) { captureIf('B', &lv, &rv); noteFault(bn); pendExc(std::string("__exc__:ZeroDivisionError:") + zm); return NONE_VALUE; }
             }
             Value r;
             if (numBinary(opc, lv, rv, r)) return r;
@@ -5208,19 +5236,22 @@ public:   // NythonExecutor is a struct: members default to public
                     if (n.k == 1 && n.i != INT64_MIN) return intValue(-n.i);
                     return intValue(-numBig(n));
                 }
-                if (n.k == 3) pyRaise("TypeError", "bad operand type for unary ~: 'float'");
+                if (n.k == 3) { captureIf('U', &v, nullptr); pyRaise("TypeError", "bad operand type for unary ~: 'float'"); }
                 if (n.k == 1) return intValue(~n.i);
                 return intValue(-(numBig(n) + nypy::BigInt(1)));
             }
             if (isInstanceVal(v)) {
                 const char* d = op == "-" ? "__neg__" : op == "+" ? "__pos__" : "__invert__";
-                if (!instanceHasMethod(v, d))
+                if (!instanceHasMethod(v, d)) {
+                    captureIf('U', &v, nullptr);   // round 88's values
                     pyRaise("TypeError", "bad operand type for unary " + op + ": '" + msgClassName(instanceClassName(v)) + "'");
+                }
                 std::vector<Value> no_args;
                 return callMethod(v, d, no_args, ctx);
             }
             // anything else has no unary + - ~: TypeError, as Python (round
             // 77: `-{}` was none, `~[1]` 0 and `+"a"` "a")
+            captureIf('U', &v, nullptr);   // round 88's values
             pyRaise("TypeError", "bad operand type for unary " + op + ": '" + typeNameOf(v) + "'");
         }
         if (op == "++" || op == "--") {
@@ -7558,7 +7589,12 @@ public:   // NythonExecutor is a struct: members default to public
             {
                 struct Unhook { Context* c; ~Unhook() { c->storeHook = nullptr; c->storeHookArg = nullptr; } } unhook{class_ctx};
                 if (prep.ns.type != ValueType::NONE) { class_ctx->storeHook = &NythonExecutor::prepareStoreThunk; class_ctx->storeHookArg = &prep; }
-                evalNode(cn->body, class_ctx);
+                // round 88: the body runs in a frame of its own (CPython's
+                // "in C" traceback entry), the prelude's classes' too (hidden)
+                FrameGuard class_frame_(cn.get(), class_ctx);
+                try { evalNode(cn->body, class_ctx); }
+                catch (std::string& flow) { if (!isLoopFlow(flow)) tbUnwind(flow); throw; }
+                catch (std::exception& e) { tbUnwind(excFromCpp(e.what())); throw; }
             }
             if (orig_bases.type != ValueType::NONE) class_ctx->defineByName("__orig_bases__", orig_bases);   // round 77
             // __init_subclass__ and __class_getitem__ are classmethods
@@ -8500,7 +8536,7 @@ public:   // NythonExecutor is a struct: members default to public
             if (e->parent_name) fc->defineByName(kParent, *e->parent_name);
         }
         OwnerScope _os(owner_stack_, owner);
-        out = runFunctionBody(fn, fc, pend);   // round 82: pend, the call site's
+        out = runFunctionBody(fn, fc, pend, cn);   // round 82: pend, the call site's (round 88: and the call)
         return true;
     }
     // Every argument a plain positional one (not name=v, *xs or **kw).
@@ -9137,6 +9173,9 @@ public:
     // Per OS thread (round 74): written on every statement; a shared
     // shared_ptr assigned from two threads corrupted AST refcounts.
     static node_ptr& last_stmt() { static thread_local node_ptr p; return p; }
+    // round 88: where an uncaught exception's traceback ends ("file:line"; set
+    // by uncaughtTracebackText) - main.cpp's footer prefers it
+    static std::string& uncaught_where() { static std::string w; return w; }
     // "file.ny:12" for the statement that was executing, "" if none.
     static std::string last_stmt_where() {
         auto& n = last_stmt();
@@ -9801,7 +9840,7 @@ public:
                     for (size_t i = 0; i < na; i++) fc->container->append_new((*names)[i], Value(argv[i]));
                 else
                     for (size_t i = 0; i < na; i++) fc->defineByName((*names)[i], argv[i]);
-                if (is_def) return runFunctionBody(static_cast<FunctionNode*>(code), fc, pend);
+                if (is_def) return runFunctionBody(static_cast<FunctionNode*>(code), fc, pend, cn);   // (round 88: the call)
                 return runLambdaBody(static_cast<LambdaNode*>(code), fc);
             }
         }
@@ -9879,7 +9918,7 @@ public:
                 // throw unwinds the builtin's frames only)
                 if (pend) {
                     try { return callBuiltin(builtin, args, ctx); }
-                    catch (std::string& e) { if (isLoopFlow(e)) throw; pendExc(std::move(e)); return NONE_VALUE; }
+                    catch (std::string& e) { if (isLoopFlow(e)) throw; noteFault(cn); pendExc(std::move(e)); return NONE_VALUE; }
                 }
                 return callBuiltin(builtin, args, ctx);
             }
@@ -9912,7 +9951,7 @@ public:
             if (gen_s0 != nygen::serial_now()) return callBuiltinTemps(builtin, args, ctx, cn, gen_s0);
             if (pend) {   // round 82, as above
                 try { return callBuiltin(builtin, args, ctx); }
-                catch (std::string& e) { if (isLoopFlow(e)) throw; pendExc(std::move(e)); return NONE_VALUE; }
+                catch (std::string& e) { if (isLoopFlow(e)) throw; noteFault(cn); pendExc(std::move(e)); return NONE_VALUE; }
             }
             return callBuiltin(builtin, args, ctx);
         }
@@ -9949,7 +9988,7 @@ public:
                     CtxReaper _reap(this, fn_ctx);
                     // Bind parameters with keyword arg and *args support
                     bindParamsKw(fn, args, kw_args, fn_ctx, ctx, 0, callee.value.p);
-                    return runFunctionBody(fn, fn_ctx, pend);   // round 82: pend, the call site's
+                    return runFunctionBody(fn, fn_ctx, pend, cn);   // round 82: pend, the call site's (round 88: and the call)
                 } else if (raw->type() == NodeType::LAMBDA) {
                     auto lam = static_cast<LambdaNode*>(raw);
                     // Use closure context if available (for returned lambdas)
@@ -10411,10 +10450,12 @@ public:
         if (getAttrValue(obj, an->attr, ctx, v)) {
             // round 86: Python-language source reads no dict key as an
             // attribute ({"a": 1}.a is an AttributeError there)
-            if (__builtin_expect(an->py_src, 0) && pyDictKeyRead(obj, an->attr)) return missingAttribute(obj, an->attr, node.get());
+            if (__builtin_expect(an->py_src, 0) && pyDictKeyRead(obj, an->attr)) { captureIf('A', &obj, nullptr); return missingAttribute(obj, an->attr, node.get()); }
             return v;
         }
+        captureIf('A', &obj, nullptr);   // round 88's values
         if (pend && !nypy::lenient_reads_log()) {   // round 82: missingAttribute's, by the flag
+            noteFault(node.get());   // round 88
             pendExc("__exc__:AttributeError:" + attributeErrorText(obj, an->attr));
             return NONE_VALUE;
         }
@@ -10947,9 +10988,69 @@ public:
         if (qn.empty()) qn = name;
         // [7]: the code's identity (round 81: one code object per function,
         // so f.__code__ is frame.f_code - the prelude's _ny_code_of)
+        noteCodeNode(node);   // round 88: _ny_code_lt finds it
         return makeListValue({makeStringValue(name), makeStringValue(qn), mod, makeListValue(ps), Value(flags),
                               makeStringValue(node->tok().fileName()), Value(fn && fn->first_line ? fn->first_line : (int)node->tok().line()),
                               intValue((int64_t)(uintptr_t)node)});
+    }
+    // round 88: _ny_code_lt(identity) / _ny_code_lt(None, source, filename):
+    // a code object's co_linetable and the line it counts from, [bytes,
+    // line] - the function's (lambda's, module's) code as the VM compiles it,
+    // the instructions dis shows here, each located at the span of the node
+    // it was compiled for; None for a code that is gone. A traceback entry's
+    // tb_lasti is the instruction located at its fault node (the prelude's
+    // _ny_span_lasti).
+    std::unordered_map<const Node*, std::weak_ptr<Node>> code_nodes_;
+    std::unordered_map<const Node*, std::pair<std::string, int>> code_lt_cache_;
+    void noteCodeNode(Node* n) { if (n && !code_nodes_.count(n)) code_nodes_.emplace(n, n->weak_from_this()); }
+    // the Script each file ran as (its module frames' code)
+    std::unordered_map<std::string, std::weak_ptr<Node>> script_roots_;
+    void noteScriptRoot(const node_ptr& root) {
+        if (!root) return;
+        for (auto& st : blockStmts(root.get()))
+            if (st && st->tok().line() > 0) {
+                const std::string f = st->tok().fileName();
+                if (!tbHiddenFile(f)) { script_roots_[f] = root; noteCodeNode(root.get()); }
+                return;
+            }
+    }
+    Node* scriptRootOf(const std::string& file) {
+        auto it = script_roots_.find(file);
+        if (it == script_roots_.end()) return nullptr;
+        node_ptr r = it->second.lock();
+        return r.get();
+    }
+    Value codeLineTable(std::vector<Value>& args) {
+        takeKwMap(args);
+        nython::node::node_ptr n;
+        std::string src, fname = "<string>";
+        if (!args.empty() && args[0].type == ValueType::INTEGER) {
+            auto it = code_nodes_.find((const Node*)(uintptr_t)bigint_to_i64(args[0].value.i));
+            if (it == code_nodes_.end()) return NONE_VALUE;
+            n = it->second.lock();
+            if (!n) { code_nodes_.erase(it); code_lt_cache_.erase((const Node*)(uintptr_t)bigint_to_i64(args[0].value.i)); return NONE_VALUE; }
+            auto c = code_lt_cache_.find(n.get());
+            if (c != code_lt_cache_.end()) return makeListValue({makeBytesValue(c->second.first, false), intValue((int64_t)c->second.second)});
+        } else if (args.size() >= 2 && isStringValue(args[1])) {
+            src = getStringValue(args[1]);
+            if (args.size() > 2 && isStringValue(args[2])) fname = getStringValue(args[2]);
+            try { n = parseSnippet(src, fname); } catch (...) { return NONE_VALUE; }
+        }
+        if (!n) return NONE_VALUE;
+        std::shared_ptr<nython::vm::VMCode> fc;
+        try {
+            nython::vm::Compiler comp;
+            auto code = comp.compile(n);
+            if (!code) return NONE_VALUE;
+            if (n->type() == NodeType::FUNCTION || n->type() == NodeType::LAMBDA || n->type() == NodeType::COMPREHENSION || n->type() == NodeType::CLASS) {
+                if (code->sub_codes.empty() || !code->sub_codes[0]) return NONE_VALUE;
+                fc = code->sub_codes[0];
+            } else fc = code;
+        } catch (...) { return NONE_VALUE; }
+        int lf = 0;
+        std::string lt = fc->location_table(lf);
+        if (src.empty()) code_lt_cache_[n.get()] = {lt, lf};
+        return makeListValue({makeBytesValue(lt, false), intValue((int64_t)lf)});
     }
     // round 83: _ny_vm_code(f | source | code object, adaptive=False) on the
     // interpreter (lib/dis.ny): a function's code as the VM compiles it - its
@@ -12329,7 +12430,10 @@ public:
     // `fobj` (round 78): the frame's Python frame object, once a program has
     // asked for one (frameObject below) - a counted reference; null for
     // every call nobody asks about.
-    struct PyFrame { Node* code; Node* call_site; Context* ctx; nyheap::Inst* fobj = nullptr; };
+    // `site` (round 88): the call node that made the frame, when its call
+    // may hand an exception back by the pending flag (runFunctionBody's
+    // pend): the caller's traceback entry is located there (tbUnwind).
+    struct PyFrame { Node* code; Node* call_site; Context* ctx; nyheap::Inst* fobj = nullptr; Node* site = nullptr; };
     using PyFrames = std::vector<PyFrame>;
     static PyFrames& py_frames() { static thread_local PyFrames v; return v; }
     // The running frame's current statement: last_stmt() as a plain pointer,
@@ -12349,7 +12453,7 @@ public:
         return cs && cs->py_src;
     }
     struct FrameGuard {
-        FrameGuard(Node* code, Context* ctx) { py_frames().push_back({code, cur_stmt(), ctx}); }
+        FrameGuard(Node* code, Context* ctx, Node* site = nullptr) { py_frames().push_back({code, cur_stmt(), ctx, nullptr, site}); }
         ~FrameGuard() {
             if (py_frames().back().fobj) frameEnded();   // round 78
             cur_stmt() = py_frames().back().call_site; py_frames().pop_back();
@@ -12363,17 +12467,99 @@ public:
     // `last` (the statement then) and `depth` (the frames then) tell it from
     // a record of an exception native code caught and dropped (hasattr, a
     // loop's StopIteration), which a new exception must not continue.
-    struct TbRec { std::string file; int64_t line; std::string name; std::string mod; Value frame; };   // frame: round 78
+    struct TbRec { std::string file; int64_t line; std::string name; std::string mod; Value frame; uint64_t span = 0; Value vals = Value(); };   // frame: round 78; span, vals: round 88
     struct TbPending {
         std::string flow;
         std::vector<TbRec> recs;
         Node* line = nullptr;         // the current frame's line for it (where it entered the frame)
+        Node* site = nullptr;         // round 88: the call it entered the frame by, when that is known (PyFrame::site)
         Node* last = nullptr;         // cur_stmt() as this left it
         size_t depth = 0;             // py_frames().size() then
         bool active = false;
         bool reraise = false;         // a bare raise: that frame already heads its traceback
     };
     static TbPending& tb_pending() { static thread_local TbPending p; return p; }
+    // ── Fault positions (round 88, PEP 657) ─────────────────────────────
+    // A traceback entry is located at the expression that raised in its
+    // frame (CPython's tb_lasti: the instruction that failed - BINARY_OP the
+    // operation's span, a call its call's ...), not only at its statement.
+    // The interpreter learns it without a cost on any path an exception does
+    // not take: evalNode holds a FaultNote that only the unwinding of a C++
+    // exception runs (the normal return disarms it, and the compiler drops
+    // the dead test), so the innermost node an exception leaves is noted in
+    // faultSlot() - with the statement and frame depth it was noted at, and
+    // kept while the outer nodes it is inside unwind; an exception raised by
+    // the pending flag notes its node where it is pended (pendExc's sites),
+    // and a frame that hands one back by the flag leaves its call node in
+    // PyFrame::site. tbRecord takes the slot for the frame it records (a
+    // stale one - of an exception native code caught and dropped - is told
+    // apart by its statement, depth and span) and keeps the node's span in
+    // the entry (TbRec::span -> the traceback's _ny_span; tb_lasti is found
+    // from it when read). NY_TB_VALUES (round 88's addition) is read here
+    // too: the operands of a failing operation, captured as it unwinds.
+    struct FaultSlot { Node* node = nullptr; Node* stmt = nullptr; size_t depth = 0; };
+    static FaultSlot& faultSlot() { static thread_local FaultSlot s; return s; }
+    [[gnu::cold, gnu::noinline]] static void noteFault(Node* n) noexcept {
+        if (!n || !n->hasSpan()) return;
+        FaultSlot& s = faultSlot();
+        Node* st = cur_stmt();
+        size_t d = py_frames().size();
+        if (s.node && s.stmt == st && s.depth == d && s.node->spanWithin(n)) return;
+        s.node = n; s.stmt = st; s.depth = d;
+        if (__builtin_expect(nyrt::tb_values(), 0)) bindOperands(n, st, d);   // round 88's values
+    }
+    struct FaultNote {
+        Node* n;
+        ~FaultNote() { if (__builtin_expect(n != nullptr, 0)) noteFault(n); }
+    };
+    // ── Operand values (round 88's addition: -X ny_tb_values, NY_TB_VALUES=1)
+    // The operands a failing operation held, kept in its traceback entry
+    // (_ny_vals) for the marker line's annotation: captured as the exception
+    // leaves the operation - an OperandNote that only the unwinding of a C++
+    // exception runs (binaryOp, evalSubscript), or the raise sites that make
+    // the error themselves (unary operators, a missing attribute, the
+    // pending flag's) - and only when the option is on: with it off nothing
+    // runs on any path (the guards' test is in their landing pads). Nothing
+    // is evaluated again: the values are the ones the operation had. The
+    // capture goes to the fault node noted next when it is that kind of
+    // node (noteFault), and from there into the entry (tbRecord).
+    struct OperandCap { Value a, b; int n = 0; char kind = 0; Node* node = nullptr; Node* stmt = nullptr; size_t depth = 0; };
+    static OperandCap& operandCap() { static thread_local OperandCap c; return c; }
+    [[gnu::cold, gnu::noinline]] static void captureOperands(char kind, const Value* a, const Value* b) noexcept {
+        try {
+            OperandCap& c = operandCap();
+            c.a = *a; c.b = b ? *b : Value(); c.n = b ? 2 : 1; c.kind = kind; c.node = nullptr;
+            c.stmt = cur_stmt(); c.depth = py_frames().size();
+        } catch (...) {}
+    }
+    static void captureIf(char kind, const Value* a, const Value* b) {
+        if (__builtin_expect(nyrt::tb_values(), 0)) captureOperands(kind, a, b);
+    }
+    struct OperandNote {
+        char kind; const Value* a; const Value* b;
+        ~OperandNote() { if (__builtin_expect(a != nullptr, 0) && nyrt::tb_values()) captureOperands(kind, a, b); }
+    };
+    static bool capKindFits(char k, Node* n) {
+        switch (n->type()) {
+            case NodeType::BINARY: case NodeType::ASSIGNMENT_AUG: return k == 'B';
+            case NodeType::SUBSCRIPT: return k == 'S';
+            case NodeType::ATTRIBUTE: return k == 'A';
+            case NodeType::UNARY: return k == 'U';
+            default: return false;
+        }
+    }
+    [[gnu::cold, gnu::noinline]] static void bindOperands(Node* n, Node* st, size_t d) noexcept {
+        OperandCap& c = operandCap();
+        if (c.n && !c.node && c.depth == d && c.stmt == st && capKindFits(c.kind, n)) c.node = n;
+    }
+    // the slot's node for the frame at `depth` running `where` (or none)
+    static Node* takeFault(Node* where, size_t depth) {
+        FaultSlot& s = faultSlot();
+        Node* f = nullptr;
+        if (s.node && s.depth == depth && (s.stmt == where || (where && s.node->spanWithin(where)))) f = s.node;
+        s.node = nullptr;
+        return f;
+    }
     // The prelude's frames are not shown (its source is named "stdin"), as
     // CPython shows no frame for a builtin written in C.
     static bool tbHiddenFile(const std::string& f) { return f == "stdin"; }
@@ -12383,6 +12569,10 @@ public:
             const std::string& n = static_cast<FunctionNode*>(code)->name;
             return n.empty() ? std::string("<lambda>") : n;
         }
+        // round 88: a class body's frame and a generator expression's, as
+        // CPython has them (their traceback entries, sys._getframe)
+        if (code->type() == NodeType::CLASS) return nyrt::bare_class_name(nyrt::shown_class_name(static_cast<ClassNode*>(code)->name));
+        if (code->type() == NodeType::COMPREHENSION) return "<genexpr>";
         return "<lambda>";
     }
     std::string frameModule(Context* c) {
@@ -12391,16 +12581,47 @@ public:
     }
     // A lambda runs no statement of its own: its line is the lambda's.
     static Node* frameLine(const PyFrame& f, Node* cur) {
-        return f.code && f.code->type() == NodeType::LAMBDA ? f.code : cur;
+        return f.code && (f.code->type() == NodeType::LAMBDA || f.code->type() == NodeType::COMPREHENSION) ? f.code : cur;
     }
     // `idx`: the frame's place in py_frames() (kNoFrame: the main
     // program's top level), whose frame object the entry gets (round 78).
-    void tbRecord(TbPending& P, Node* where, const PyFrame& fr, size_t idx) {
+    // `fault` (round 88): the node that raised there (takeFault), whose span
+    // locates the entry - its line too, as CPython's tb_lineno is the failing
+    // instruction's; else the statement's.
+    void tbRecord(TbPending& P, Node* where, const PyFrame& fr, size_t idx, Node* fault = nullptr) {
         if (!where) return;
         const auto& tk = where->tok();
         std::string file = tk.fileName();
         if (tbHiddenFile(file)) return;
-        P.recs.push_back({std::move(file), (int64_t)tk.line(), frameName(fr.code), frameModule(fr.ctx), frameObject(idx, where, false)});
+        // a method that is not there: located at `o.m` (CPython's failing
+        // LOAD_ATTR), not at the call - the innermost entry of an
+        // AttributeError naming it
+        if (fault && fault->type() == NodeType::CALL && P.recs.empty()) {
+            Node* cal = static_cast<CallNode*>(fault)->callee.get();
+            if (cal && cal->type() == NodeType::ATTRIBUTE && cal->hasSpan() && excTypeOf(P.flow) == "AttributeError") {
+                const std::string& an = static_cast<AttributeNode*>(cal)->attr;
+                bool names = false;
+                if (P.flow.find(":__obj__:") == std::string::npos) {
+                    std::string m = excMessageOf(P.flow), q = "'" + an + "'";
+                    names = m.size() >= q.size() && m.compare(m.size() - q.size(), q.size(), q) == 0;
+                } else if (Context* ip = instanceProps(excInstanceOf(P.flow))) {
+                    Value nm = ip->getByName("name");
+                    names = isStringValue(nm) && getStringValue(nm) == an;
+                }
+                if (names) fault = cal;
+            }
+        }
+        uint64_t span = fault ? fault->packedSpan() : 0;
+        if (!span && where->hasSpan()) span = where->packedSpan();
+        int64_t line = (int64_t)tk.line();
+        if (fault && fault->hasSpan() && fault->tok().fileNameRef() == file) line = (int64_t)fault->spLine();
+        Value vals;
+        if (__builtin_expect(nyrt::tb_values(), 0) && fault) {   // round 88's values
+            OperandCap& c = operandCap();
+            if (c.n && c.node == fault) vals = c.n == 2 ? makeListValue({c.a, c.b}, true) : makeListValue({c.a}, true);
+            c = OperandCap();
+        }
+        P.recs.push_back({std::move(file), line, frameName(fr.code), frameModule(fr.ctx), frameObject(idx, where, false), span, vals});
         tb_frames_held() = true;
     }
     // The frame objects a record holds keep their frames' locals alive; an
@@ -12429,10 +12650,16 @@ public:
             if (P.line) where = P.line;
             if (P.reraise) { skip = true; P.reraise = false; }
         } else {
-            P.flow = flow; P.recs.clear(); P.active = true; P.reraise = false;
+            P.flow = flow; P.recs.clear(); P.active = true; P.reraise = false; P.site = nullptr;
         }
         const PyFrame& top = F.back();
-        if (!skip) tbRecord(P, frameLine(top, where), top, F.size() - 1);
+        if (!skip) {
+            Node* at = frameLine(top, where);
+            Node* fault = takeFault(at, F.size());   // round 88
+            if (!fault && P.site && (P.site == at || P.site->spanWithin(at))) fault = P.site;
+            tbRecord(P, at, top, F.size() - 1, fault);
+        } else takeFault(nullptr, 0);
+        P.site = top.site;                  // round 88: the caller's entry, at the call
         P.depth = F.size() - 1;
         P.line = P.last = top.call_site;   // the caller's line; cur_stmt() once this frame is gone
     }
@@ -12443,7 +12670,7 @@ public:
         if (flow == "break" || flow == "continue") return;
         auto& P = tb_pending();
         if (tbContinues(P, flow)) { if (!P.line) P.line = cur_stmt(); return; }
-        P.flow = flow; P.recs.clear(); P.active = true; P.reraise = false;
+        P.flow = flow; P.recs.clear(); P.active = true; P.reraise = false; P.site = nullptr;
         P.line = P.last = cur_stmt();
         P.depth = py_frames().size();
     }
@@ -12452,7 +12679,7 @@ public:
     // already the head of its traceback.
     void tbReraise(const std::string& flow) {
         auto& P = tb_pending();
-        P.flow = flow; P.recs.clear(); P.active = true; P.reraise = true;
+        P.flow = flow; P.recs.clear(); P.active = true; P.reraise = true; P.site = nullptr;
         P.line = P.last = cur_stmt();
         P.depth = py_frames().size();
     }
@@ -12472,7 +12699,12 @@ public:
         Context* p = instanceProps(tb);
         if (!p) return next;
         p->defineByName("tb_next", next);
-        p->defineByName("tb_lineno", intValue(r.line));
+        // round 88: the line, or the packed span of the node that raised
+        // (its line << 32 | ...): one int, _ny_ln - a fifth attribute would
+        // take the instance's fields out of their inline chunk (two
+        // allocations per entry); the prelude's tb_lineno / _ny_span read it
+        p->defineByName("_ny_ln", intValue(r.span && (int64_t)(r.span >> 32) == r.line ? (int64_t)r.span : r.line));
+        if (r.vals.type != ValueType::NONE && r.vals.type != ValueType::UNDEFINED) p->defineByName("_ny_vals", r.vals);   // round 88's values
         p->defineByName("_ny_loc", makeStringValue(r.file + '\x1f' + r.name + '\x1f' + r.mod));
         if (isInstanceVal(r.frame)) p->defineByName("_ny_frame", r.frame);   // round 78: the frame itself
         return tb;
@@ -12514,13 +12746,16 @@ public:
         Node* where = cur_stmt();
         bool skip = false;
         if (tbContinues(P, exc)) { skip = P.reraise; if (P.line) where = P.line; }
-        else P.recs.clear();
+        else { P.recs.clear(); P.site = nullptr; }
         if (!skip) {
             PyFrame here{nullptr, nullptr, global_ctx};
             if (!F.empty()) here = F.back();
-            tbRecord(P, frameLine(here, where), here, F.empty() ? kNoFrame : F.size() - 1);
-        }
-        P.active = false; P.reraise = false; P.line = nullptr;
+            Node* at = frameLine(here, where);
+            Node* fault = takeFault(at, F.size());   // round 88
+            if (!fault && P.site && (P.site == at || P.site->spanWithin(at))) fault = P.site;
+            tbRecord(P, at, here, F.empty() ? kNoFrame : F.size() - 1, fault);
+        } else takeFault(nullptr, 0);
+        P.active = false; P.reraise = false; P.line = nullptr; P.site = nullptr;
         std::vector<TbRec> recs;
         recs.swap(P.recs);
         Value inst = excInstanceOf(exc);
@@ -12552,9 +12787,11 @@ public:
     // caught inside).
     template <class Fn> void tbFinally(Fn&& f) {
         TbPending saved = tb_pending();
+        FaultSlot saved_fault = faultSlot();   // round 88: and where it was raised
         f();
         if (flow().pending) return;   // round 82: its own flow replaced the exception (as when it throws)
         tb_pending() = std::move(saved);
+        faultSlot() = saved_fault;
         tb_pending().last = cur_stmt();
         for (auto& r : tb_pending().recs) if (r.frame.value.o) { tb_frames_held() = true; break; }   // round 78
     }
@@ -12574,6 +12811,31 @@ public:
         try {
             Value inst = isInstanceVal(uncaught_obj_) ? uncaught_obj_ : uncaughtException(flow);
             uncaught_obj_ = Value();
+            // round 88: the footer's place ("  at file:line", main.cpp) is the
+            // traceback's innermost entry - a frame of the program (the
+            // prelude's are not in it), not the last statement run (which
+            // could be the prelude's, "stdin:1132"), past the library's
+            // own frames (json's decoder: the program's call of it)
+            uncaught_where().clear();
+            if (Context* ip = instanceProps(inst)) {
+                Value tb = ip->getByName("__traceback__");
+                std::string inner, prog;
+                for (int guard = 0; guard < 100000 && isInstanceVal(tb); guard++) {
+                    Context* tp = instanceProps(tb);
+                    if (!tp) break;
+                    Value ln = tp->getByName("_ny_ln"), loc = tp->getByName("_ny_loc");
+                    if (isStringValue(loc) && ln.type == ValueType::INTEGER) {
+                        std::string l = getStringValue(loc);
+                        std::string file = l.substr(0, l.find('\x1f'));
+                        int64_t v = bigint_to_i64(ln.value.i);   // the line, or the packed span (_NyTraceback.tb_lineno)
+                        if (v >= ((int64_t)1 << 32)) v >>= 32;
+                        inner = file + ":" + std::to_string(v);
+                        if (!nyrt::in_installation_lib(file)) prog = inner;
+                    }
+                    tb = tp->getByName("tb_next");
+                }
+                uncaught_where() = prog.empty() ? inner : prog;
+            }
             Value f = global_ctx ? global_ctx->getByName("_ny_format_uncaught") : UNDEFINED_VALUE;
             if (isInstanceVal(inst) && f.type == ValueType::USERDATA) {
                 std::vector<Value> a{inst};
@@ -12670,6 +12932,18 @@ public:
     struct FrameInfoMemo { std::string name; int64_t line; Value info; };
     std::unordered_map<Node*, FrameInfoMemo> frame_info_memo_;   // per function node (a node freed and reused is told apart by name and line)
     Value frameInfo(Node* code, Context* ctx, Node* where) {
+        // round 88: a class body's / generator expression's code
+        if (code && (code->type() == NodeType::CLASS || code->type() == NodeType::COMPREHENSION)) {
+            bool cls = code->type() == NodeType::CLASS;
+            std::string nm = frameName(code);
+            std::string qn = cls ? static_cast<ClassNode*>(code)->qualname : std::string();
+            if (qn.empty()) qn = nm;
+            noteCodeNode(code);
+            return makeListValue({makeStringValue(nm), makeStringValue(qn), makeStringValue(frameModule(ctx)), makeListValue({}),
+                                  intValue((int64_t)(cls ? 0 : 1)), makeStringValue(code->tok().fileName()),
+                                  intValue((int64_t)(cls ? code->tok().line() : (code->hasSpan() ? code->spLine() : (uint32_t)code->tok().line()))),
+                                  intValue((int64_t)(uintptr_t)code)});
+        }
         if (code) {
             auto* fnode = dynamic_cast<FunctionNode*>(code);
             std::string nm = fnode ? fnode->name : std::string("<lambda>");
@@ -12684,6 +12958,11 @@ public:
             }
         }
         std::string file = where ? where->tok().fileName() : std::string("<unknown>");
+        // round 88: [7] the module's Script, the code co_positions() compiles
+        if (Node* root = scriptRootOf(file))
+            return makeListValue({makeStringValue("<module>"), makeStringValue("<module>"), makeStringValue(frameModule(ctx)),
+                                  makeListValue({}), intValue((int64_t)0), makeStringValue(file), intValue((int64_t)1),
+                                  intValue((int64_t)(uintptr_t)root)});
         return makeListValue({makeStringValue("<module>"), makeStringValue("<module>"), makeStringValue(frameModule(ctx)),
                               makeListValue({}), intValue((int64_t)0), makeStringValue(file), intValue((int64_t)1)});
     }
@@ -12694,7 +12973,7 @@ public:
         if (!p) return;
         if (where) line = (int64_t)where->tok().line();
         p->defineByName("_ny_line", intValue(line));
-        p->defineByName("_ny_lasti", intValue(line * 2));   // no instruction offsets here: approximate
+        p->defineByName("_ny_lasti", intValue(-(line + 2)));   // round 88: its line (f_lasti: its first instruction there)
         if (with_locals) p->defineByName("_ny_locals", ctx ? reflectLocals(ctx) : reflectGlobals(nullptr));
     }
     // A new frame object for code running in ctx (nobody keeps it yet).
@@ -13604,7 +13883,7 @@ public:
     // (canPend), else throws as before; raiseFlow makes what it raises.
     Value evalRaise(const node_ptr& node, Context* ctx) {
         std::string e = raiseFlow(node, ctx);
-        if (canPend(ctx)) { pendExc(std::move(e)); return NONE_VALUE; }
+        if (canPend(ctx)) { noteFault(node.get()); pendExc(std::move(e)); return NONE_VALUE; }
         throw e;
     }
     std::string raiseFlow(const node_ptr& node, Context* ctx) {
@@ -13675,6 +13954,7 @@ public:
                 msg = "Assertion failed";
             }
             std::string e = "__exc__:AssertionError:" + msg;
+            noteFault(an->condition.get());   // round 88: located at the test, as CPython's
             if (canPend(ctx)) { pendExc(std::move(e)); return NONE_VALUE; }   // round 82, as raise
             throw e;
         }
@@ -14124,6 +14404,12 @@ public:
     std::vector<std::string> moduleDirs(const node_ptr& node) {
         std::vector<std::string> dirs;
         std::string here = importerDir(node);
+        // round 88: beside the main script is sys.path[0] - its real
+        // directory (a module found there has CPython's __file__)
+        if (node && !here.empty() && node->tok().fileName() == nyrt::script_path()) {
+            std::string rd = nyrt::real_dir_of(nyrt::script_path());
+            if (!rd.empty()) here = rd;
+        }
         // A module of a package does not search beside itself (Python has no
         // implicit relative imports; the VM never searched there): `from abc
         // import ABCMeta` in lib/collections/abc.ny is lib/abc.ny, not the
@@ -14165,9 +14451,9 @@ public:
                         dirs.push_back(d);
                     }
             }
-        const std::string& sp = nyrt::script_path();
-        size_t cut = sp.find_last_of("/\\");
-        if (cut != std::string::npos) dirs.push_back(sp.substr(0, cut + 1));
+        // round 88: the script's real directory (sys.path[0]'s)
+        std::string sd = nyrt::real_dir_of(nyrt::script_path());
+        if (!sd.empty()) dirs.push_back(sd);
         return dirs;
     }
     std::string findModulePath(const node_ptr& node, const std::string& dotted, bool* is_dir = nullptr) {
@@ -14180,14 +14466,15 @@ public:
         if (dotted == "builtins") dirs = nyrt::library_dirs();
         // round 82: then name.py / name/__init__.py, when no directory has
         // a .ny one (nyrt::module_exts)
+        // (round 88: the path absolute - a module's __file__ and co_filename, as CPython's)
         for (auto& ext : nyrt::module_exts())
             for (auto& d : dirs) {
-                if (stat((d + rel + ext).c_str(), &st) == 0 && !S_ISDIR(st.st_mode)) return d + rel + ext;
-                if (stat((d + rel + "/__init__" + ext).c_str(), &st) == 0) return d + rel + "/__init__" + ext;
+                if (stat((d + rel + ext).c_str(), &st) == 0 && !S_ISDIR(st.st_mode)) return nyrt::abs_file_path(d + rel + ext);
+                if (stat((d + rel + "/__init__" + ext).c_str(), &st) == 0) return nyrt::abs_file_path(d + rel + "/__init__" + ext);
             }
         if (is_dir) for (auto& d : dirs) {
             std::string p = d.empty() ? rel : d + rel;
-            if (stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode) && ny_fs::holds_modules(p)) { *is_dir = true; return p; }
+            if (stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode) && ny_fs::holds_modules(p)) { *is_dir = true; return nyrt::abs_file_path(p); }
         }
         return std::string();
     }
@@ -16989,7 +17276,7 @@ public:
     // `pend` (round 82): the call site checks the pending flag right after
     // (evalP), so an exception leaving the body - by the flag or thrown - is
     // handed on by the flag once the frame has recorded it; else thrown.
-    Value runFunctionBody(FunctionNode* fn, Context* fc, bool pend = false) {
+    Value runFunctionBody(FunctionNode* fn, Context* fc, bool pend = false, Node* site = nullptr) {
         // whether the body yields, remembered by the def (round 81: a hash
         // lookup per call)
         if (__builtin_expect(fn->body_yields < 0, 0)) fn->body_yields = bodyYields(fn->body) ? 1 : 0;
@@ -17003,7 +17290,7 @@ public:
             throw std::string("__exc__:RecursionError:maximum recursion depth exceeded");
         if (nycoro::stack_exhausted() || (!nycoro::current() && nycoro::native_stack_exhausted()))
             return nygen::body_on_new_stack(*this, fn, fc);
-        FrameGuard _frame(fn, fc);   // round 77: frames and tracebacks
+        FrameGuard _frame(fn, fc, pend ? site : nullptr);   // round 77: frames and tracebacks (round 88: the call node)
         // sys.settrace / sys.setprofile (round 79): one test per call
         if (__builtin_expect(nytrace::t_hooks & nytrace::ANY, 0) && !tbHiddenFile(fn->tok().fileName())) return runBodyHooked(fn, fn->body, fc, true);
         try { return evalBody(fn->body, fc, pend); }   // round 82: pend - see evalBody

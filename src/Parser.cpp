@@ -1,5 +1,6 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#include <cstring>
 #include "Parser.hpp"
 #include <functional>
 #include <map>
@@ -21,6 +22,10 @@ using nython::node::Script;
 using namespace nython::node;
 
 namespace nython::parser {
+
+// round 88: a node a parse loop made (an operator chain's inner node, a
+// call/subscript/attribute trailer) gets its span there (Parser::nodeSpan)
+#define NY_LOOP_SPAN(n, t0) do { if(span_mode_ && !ast_mode_) nodeSpan((n).get(), (t0)); } while(0)
 
 // A body's docstring: its first statement, when that is a string literal.
 static bool docstringOf(const node_ptr& body, std::string& out){
@@ -66,7 +71,11 @@ std::vector<std::string> binaries = {
     "and","or","xor","not","not in","in","is","is not"
 };
 
-Parser::Parser(Reporter* reporter, Runnable* runner_arg, Lexer* lexer): IParser(reporter), runner{runner_arg}, scanner{lexer}, param_defaults_{} {}
+Parser::Parser(Reporter* reporter, Runnable* runner_arg, Lexer* lexer): IParser(reporter), runner{runner_arg}, scanner{lexer}, param_defaults_{} {
+    // round 88: node spans (PEP 657) for every source but the prelude's,
+    // unless -X no_debug_ranges
+    span_mode_ = (nyrt::no_debug_ranges() || !scanner || scanner->source.fileName() == "stdin") ? 0 : 1;
+}
 
 node_ptr Parser::parse() {
     try {
@@ -120,6 +129,100 @@ void Parser::spanSet(const Node* n, int t0){
     int t1 = lastTok();
     if(t0 < 0 || t1 < t0) return;
     ast_spans_[n] = {t0, t1};
+}
+
+// ── node spans (round 88, PEP 657) ───────────────────────────────────────────
+// Outside ast mode the spanned functions (NY_AST_SPANNED) record the span of
+// the node they return in the node itself - from its first token through the
+// last one read, as spanSet does, in CPython's coordinates (lines from 1,
+// columns UTF-8 bytes from 0, the end just past the node) - unless it has
+// one already (the innermost function that made it wins: `(a + b)` is the
+// BinOp's span without the parentheses, as CPython's). Nodes made inside a
+// loop (a chain `a + b + c`, call/subscript/attribute trailers) are given
+// theirs there. What reads them: tracebacks (the interpreter's fault node),
+// the VM compiler's location table (VMCode::linetable), co_positions().
+uint32_t Parser::spanByteColSlow(uint32_t row, uint32_t ccol){
+    const std::string& src = scanner->source.codeRef();
+    const char* d = src.data();
+    size_t n = src.size();
+    if(span_ascii_ < 0){
+        // one look at the source, eight bytes at a time: an ASCII one (most)
+        // has the lexer's character columns as its byte columns
+        size_t i = 0;
+        uint64_t any = 0;
+        for(; i + 8 <= n; i += 8){ uint64_t w; std::memcpy(&w, d + i, 8); any |= w; }
+        for(; i < n; i++) any |= (unsigned char)d[i];
+        if(!(any & 0x8080808080808080ULL)){ span_ascii_ = 1; return ccol; }
+        span_ascii_ = 0;
+        // where the lines start; whether each holds a non-ASCII byte is
+        // looked at when a span is first on it (2: not yet)
+        span_line_starts_.assign(1, 0);
+        for(const char* q = d; (q = (const char*)std::memchr(q, '\n', (size_t)(d + n - q))) != nullptr; q++)
+            span_line_starts_.push_back((uint32_t)(q - d) + 1);
+        span_line_ascii_.assign(span_line_starts_.size(), 2);
+    }
+    if(row < 1 || row > span_line_starts_.size()) return ccol;
+    size_t b0 = span_line_starts_[row - 1];
+    size_t e0 = row < span_line_starts_.size() ? span_line_starts_[row] : n;
+    uint8_t& asc = span_line_ascii_[row - 1];
+    if(asc == 2){
+        uint64_t any = 0;
+        size_t k = b0;
+        for(; k + 8 <= e0; k += 8){ uint64_t w; std::memcpy(&w, d + k, 8); any |= w; }
+        for(; k < e0; k++) any |= (unsigned char)d[k];
+        asc = (any & 0x8080808080808080ULL) ? 0 : 1;
+    }
+    if(asc) return ccol;
+    size_t i = b0;
+    uint32_t c = 0;
+    while(i < e0 && d[i] != '\n' && c < ccol){
+        i++;
+        while(i < e0 && ((unsigned char)d[i] & 0xC0) == 0x80) i++;
+        c++;
+    }
+    return (uint32_t)(i - b0) + (ccol - c);
+}
+
+void Parser::nodeSpan(Node* n, int t0){
+    nodeSpanRange(n, t0, lastTok());
+}
+
+// the span of tokens [t0, t1] (an unpacking assignment's target list)
+void Parser::nodeSpanRange(Node* n, int t0, int t1){
+    if(!n || n->hasSpan() || !span_mode_) return;
+    int nt = (int)scanner->tokens.size();
+    while(t0 < nt){
+        TokenType t = scanner->tokens[(size_t)t0].type();
+        if(t != TokenType::NewLine && t != TokenType::Indent && t != TokenType::Dedent) break;
+        t0++;
+    }
+    if(t0 < 0 || t1 < t0 || t1 >= nt) return;
+    const Token& a = scanner->tokens[(size_t)t0];
+    const Token& b = scanner->tokens[(size_t)t1];
+    uint32_t l0 = (uint32_t)a.line(), l1 = b.end_row ? b.end_row : (uint32_t)b.line();
+    uint32_t tl = (uint32_t)n->tok().line();
+    if(l0 < 1 || tl < l0 || tl - l0 > 255 || l1 < l0 || l1 - l0 > 255) return;
+    uint32_t c0 = spanByteCol(l0, a.column() > 0 ? (uint32_t)a.column() - 1 : 0);
+    uint32_t ec = b.end_row ? b.end_col : (uint32_t)b.column() + (uint32_t)b.value.size();
+    uint32_t c1 = spanByteCol(l1, ec > 0 ? ec - 1 : 0);
+    // CPython's update_start_location_to_match_attr: an attribute (and a
+    // method call) spanning lines starts at the attribute's name -
+    // `(s\n  .nosuch())` is located at `nosuch`
+    if(n->type() == NodeType::ATTRIBUTE && l1 != l0){
+        uint32_t len = (uint32_t)static_cast<AttributeNode*>(n)->attr.size();
+        if(len <= c1){ l0 = l1; c0 = c1 - len; }
+    } else if(n->type() == NodeType::CALL){
+        Node* cal = static_cast<CallNode*>(n)->callee.get();
+        if(cal && cal->type() == NodeType::ATTRIBUTE && cal->hasSpan() && cal->spEndLine() != l0 && cal->spLine() >= l0){
+            l0 = cal->spLine(); c0 = cal->sp_col;
+        }
+    }
+    if(tl < l0) return;
+    if(c0 >= 0xFFFF || c1 >= 0xFFFF || (l0 == l1 && c1 < c0)) return;
+    n->sp_col = (uint16_t)c0;
+    n->sp_ecol = (uint16_t)c1;
+    n->sp_dl = (uint8_t)(tl - l0);
+    n->sp_el = (uint8_t)(l1 - l0);
 }
 
 // The tree for ast.parse(source, mode=...): "exec" a Script, "eval" one
@@ -1042,6 +1145,7 @@ node_ptr Parser::statement_(){   // round 83: statement() records its span in as
                 std::string src = tmp_name();
                 auto decl = make_node<VarDeclNode>(op, src, value, false, false);
                 static_cast<VarDeclNode*>(decl.get())->unpack = code_for(g);
+                if(span_mode_) nodeSpanRange(decl.get(), g.t0, g.t1);   // round 88: located at the targets (CPython's UNPACK_SEQUENCE)
                 block->add(decl);
                 unpack(g.ts, g.star, src);
                 return block;
@@ -1053,6 +1157,7 @@ node_ptr Parser::statement_(){   // round 83: statement() records its span in as
                 std::string gs = tmp_name();
                 auto decl = make_node<VarDeclNode>(op, gs, var_ref(src), false, false);
                 static_cast<VarDeclNode*>(decl.get())->unpack = code_for(g);
+                if(span_mode_) nodeSpanRange(decl.get(), g.t0, g.t1);   // round 88
                 block->add(decl);
                 unpack(g.ts, g.star, gs);
             }
@@ -1441,6 +1546,7 @@ node_ptr Parser::rangeExpr_(){   // round 83: rangeExpr() records its span in as
 }
 
 node_ptr Parser::logicalOr_(){   // round 83: logicalOr() records its span in ast mode (Parser.hpp)
+    int t0 = scanner->current;   // round 88
     node_ptr left = logicalAnd();
     while(have(TokenType::Or)||have(TokenType::Xor)){
         Token op = prev();
@@ -1448,6 +1554,7 @@ node_ptr Parser::logicalOr_(){   // round 83: logicalOr() records its span in as
         else op.value = "or";
         node_ptr right = logicalAnd();
         left = make_node<BinaryNode>(op, left, right);
+        NY_LOOP_SPAN(left, t0);
     }
     return left;
 }
@@ -1462,45 +1569,56 @@ node_ptr Parser::logicalAnd_(){   // round 83: logicalAnd() records its span in 
     // `(not 1) < 0`, false.
     std::function<node_ptr()> notLevel = [&]() -> node_ptr {
         if(see(TokenType::Not) && peek().type()!=TokenType::In){
+            int n0 = scanner->current;   // round 88
             next();
             Token op = prev(); op.value = "not";
             node_ptr operand = notLevel();
-            return make_node<UnaryNode>(op, operand);
+            node_ptr un = make_node<UnaryNode>(op, operand);
+            NY_LOOP_SPAN(un, n0);
+            return un;
         }
         return equality();
     };
+    int t0 = scanner->current;   // round 88
     node_ptr left = notLevel();
     while(have(TokenType::And)){
         Token op = prev(); op.value = "and";
         node_ptr right = notLevel();
         left = make_node<BinaryNode>(op, left, right);
+        NY_LOOP_SPAN(left, t0);
     }
     return left;
 }
 
 node_ptr Parser::bitwiseOr_(){   // round 83: bitwiseOr() records its span in ast mode (Parser.hpp)
+    int t0 = scanner->current;   // round 88
     node_ptr left = bitwiseXor();
     while(have(TokenType::BinOr)){
         Token op = prev(); node_ptr right = bitwiseXor();
         left = make_node<BinaryNode>(op, left, right);
+        NY_LOOP_SPAN(left, t0);
     }
     return left;
 }
 
 node_ptr Parser::bitwiseXor_(){   // round 83: bitwiseXor() records its span in ast mode (Parser.hpp)
+    int t0 = scanner->current;   // round 88
     node_ptr left = bitwiseAnd();
     while(have(TokenType::BinXor)){
         Token op = prev(); node_ptr right = bitwiseAnd();
         left = make_node<BinaryNode>(op, left, right);
+        NY_LOOP_SPAN(left, t0);
     }
     return left;
 }
 
 node_ptr Parser::bitwiseAnd_(){   // round 83: bitwiseAnd() records its span in ast mode (Parser.hpp)
+    int t0 = scanner->current;   // round 88
     node_ptr left = shift();
     while(have(TokenType::BinAnd)){
         Token op = prev(); node_ptr right = shift();
         left = make_node<BinaryNode>(op, left, right);
+        NY_LOOP_SPAN(left, t0);
     }
     return left;
 }
@@ -1518,6 +1636,7 @@ node_ptr Parser::equality(){
 // that is not a plain name or literal is evaluated once into a hidden
 // name.
 node_ptr Parser::comparison_(){   // round 83: comparison() records its span in ast mode (Parser.hpp)
+    int t0 = scanner->current;   // round 88: a chain's comparisons each have the chain's span (CPython's)
     node_ptr first = bitwiseOr();
     std::vector<Token> ops;
     std::vector<node_ptr> operands{first};
@@ -1551,7 +1670,11 @@ node_ptr Parser::comparison_(){   // round 83: comparison() records its span in 
          ->list("comparators", std::vector<node_ptr>(operands.begin() + 1, operands.end()));
         return c;
     }
-    if(ops.size() == 1) return make_node<BinaryNode>(ops[0], operands[0], operands[1]);
+    if(ops.size() == 1){
+        node_ptr b = make_node<BinaryNode>(ops[0], operands[0], operands[1]);
+        NY_LOOP_SPAN(b, t0);   // round 88
+        return b;
+    }
     auto simple = [](const node_ptr& n){
         if(!n) return true;
         switch(n->type()){
@@ -1573,32 +1696,38 @@ node_ptr Parser::comparison_(){   // round 83: comparison() records its span in 
             right_next = make_node<VariableNode>(t);
         }
         node_ptr cmp = make_node<BinaryNode>(ops[i], left, right_use);
+        NY_LOOP_SPAN(cmp, t0);
         if(!result) result = cmp;
-        else { Token at = ops[i]; at.value = "and"; result = make_node<BinaryNode>(at, result, cmp); }
+        else { Token at = ops[i]; at.value = "and"; result = make_node<BinaryNode>(at, result, cmp); NY_LOOP_SPAN(result, t0); }
         left = right_next;
     }
     return result;
 }
 
 node_ptr Parser::shift_(){   // round 83: shift() records its span in ast mode (Parser.hpp)
+    int t0 = scanner->current;   // round 88
     node_ptr left = addition();
     while(have(TokenType::ShiftLeft)||have(TokenType::ShiftRight)){
         Token op = prev(); node_ptr right = addition();
         left = make_node<BinaryNode>(op, left, right);
+        NY_LOOP_SPAN(left, t0);
     }
     return left;
 }
 
 node_ptr Parser::addition_(){   // round 83: addition() records its span in ast mode (Parser.hpp)
+    int t0 = scanner->current;   // round 88
     node_ptr left = multiplication();
     while(have(TokenType::Add)||have(TokenType::Sub)){
         Token op = prev(); node_ptr right = multiplication();
         left = make_node<BinaryNode>(op, left, right);
+        NY_LOOP_SPAN(left, t0);
     }
     return left;
 }
 
 node_ptr Parser::multiplication_(){   // round 83: multiplication() records its span in ast mode (Parser.hpp)
+    int t0 = scanner->current;   // round 88
     node_ptr left = power();
     // `a @ b` (matrix multiplication: __matmul__). At the start of a
     // statement `@` is a decorator; statement() takes that before this.
@@ -1606,6 +1735,7 @@ node_ptr Parser::multiplication_(){   // round 83: multiplication() records its 
         Token op = prev(); if(op.type() == TokenType::At) op.value = "@";
         node_ptr right = power();
         left = make_node<BinaryNode>(op, left, right);
+        NY_LOOP_SPAN(left, t0);
     }
     return left;
 }
@@ -1761,16 +1891,19 @@ node_ptr Parser::postfix_(){   // round 83: postfix() records its span in ast mo
             }
             expr = call;
             if(ast_mode_) spanSet(expr.get(), pf0);   // round 83
+            else NY_LOOP_SPAN(expr, pf0);             // round 88
         } else if(have(TokenType::BracketOpen)){
             // Subscript or slice
             expr = parseSubscriptTail(prev(), expr);
             if(ast_mode_) spanSet(expr.get(), pf0);   // round 83
+            else NY_LOOP_SPAN(expr, pf0);             // round 88
         } else if(have(TokenType::Dot)){
             // Attribute access.
             Token tok = token();
             std::string attr = memberName();
             expr = make_node<AttributeNode>(tok, expr, attr);
             if(ast_mode_) spanSet(expr.get(), pf0);   // round 83
+            else NY_LOOP_SPAN(expr, pf0);             // round 88
         } else if(see(TokenType::DoubleAdd) || see(TokenType::DoubleSub) || see(TokenType::RightArrow)
                   || see(TokenType::Identifier)){
             // Postfix ++/--, an arrow function or a dynamic infix operator
@@ -1828,10 +1961,14 @@ void Parser::parseCallArgs(std::shared_ptr<CallNode> call){
             node_ptr kw_val = expression();
             return make_node<KeywordArgNode>(kw_tok, kw_name, kw_val);
         }
+        int ga0 = scanner->current;   // round 88: a generator expression argument's span
         node_ptr first_expr = expression();
         // Generator expression argument: f(expr for t in it if c ...)
-        if(haveCompFor())
-            return comprehension(prev(), ComprehensionNode::GEN, first_expr, nullptr);
+        if(haveCompFor()) {
+            node_ptr ge = comprehension(prev(), ComprehensionNode::GEN, first_expr, nullptr);
+            NY_LOOP_SPAN(ge, ga0);
+            return ge;
+        }
         return first_expr;
     };
     int p0 = scanner->current - 1;   // round 83: the `(`

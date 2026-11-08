@@ -65,12 +65,13 @@
 # getgeneratorlocals, getcoroutinestate / getcoroutinelocals,
 # getasyncgenstate / getasyncgenlocals (3.12) with the GEN_* / CORO_* /
 # AGEN_* constants. A frame's f_locals is its locals now while it runs (a
-# new dict each read) and its last ones after; positions carry lines only.
+# new dict each read) and its last ones after; positions are the running
+# (a traceback's failing) instruction's span (round 88, PEP 657).
 #
 # Not here: signatures of builtins (they carry no __text_signature__:
 # ValueError "no signature found for builtin", as CPython for builtins
-# without one); getclosurevars (no __closure__ cells); BufferFlags; column
-# positions. (classify_class_attrs, walktree / getclasstree and getabsfile
+# without one); getclosurevars (no __closure__ cells); BufferFlags.
+# (classify_class_attrs, walktree / getclasstree and getabsfile
 # came in round 83, for pydoc.) A function's
 # __code__.co_varnames (and a frame's f_code.co_varnames) lists its
 # parameters, not its other locals.
@@ -1856,8 +1857,8 @@ def getcomments(object):
 
 # ── frames and the interpreter stack (round 78) ─────────────────────────────
 # The engines' frame objects (sys._getframe): f_code, f_lineno, f_locals,
-# f_globals, f_back ... - CPython 3.11's functions over them. Positions have
-# lines only (the runtime records no columns).
+# f_globals, f_back ... - CPython 3.11's functions over them. Positions are
+# the instruction's span (round 88; None columns under -X no_debug_ranges).
 class _InfoTuple:
     # a named tuple of CPython's (compares equal to a tuple of its fields)
     _fields = ()
@@ -1977,12 +1978,20 @@ def getframeinfo(frame, context=1):
     the source code, and the index of the current line within that list.
     The optional second argument specifies the number of lines of context
     to return, which are centered around the current line."""
+    # round 88: the positions of the failing / running instruction (PEP 657),
+    # CPython 3.12's code: the line is the position's
     var lineno = 0
+    var positions = (None, None, None, None)
     if istraceback(frame):
+        positions = _get_code_position_from_tb(frame)
         lineno = frame.tb_lineno
         frame = frame.tb_frame
     elif isframe(frame):
         lineno = frame.f_lineno
+        positions = _get_code_position(frame.f_code, frame.f_lasti)
+    if positions[0] is None:
+        positions = (lineno,) + tuple(positions[1:])
+    lineno = positions[0]
     if not isframe(frame):
         raise TypeError(repr(frame) + " is not a frame or traceback object")
     var filename = getsourcefile(frame) or getfile(frame)
@@ -2001,7 +2010,28 @@ def getframeinfo(frame, context=1):
             lines = all_lines[start:start + context]
             index = lineno - 1 - start
     return Traceback(filename, lineno, frame.f_code.co_name, lines, index,
-                     positions=Positions(lineno, lineno, None, None))
+                     positions=Positions(*positions))
+
+
+def _get_code_position_from_tb(tb):
+    # (Nython) the interpreter's entries keep the failing node's span
+    var sp = getattr(tb, "_ny_span", 0)
+    if sp:
+        return _ny_span_tuple(sp)
+    return _get_code_position(tb.tb_frame.f_code, tb.tb_lasti)
+
+
+def _get_code_position(code, instruction_index):
+    if instruction_index is None or instruction_index < 0:
+        return (None, None, None, None)
+    try:
+        var ps = list(code.co_positions())
+    except AttributeError:
+        return (None, None, None, None)
+    var k = instruction_index // 2
+    if k >= len(ps):
+        return (None, None, None, None)
+    return tuple(ps[k])
 
 
 def getlineno(frame):

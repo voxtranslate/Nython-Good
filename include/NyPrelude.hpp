@@ -36,6 +36,10 @@ const char* prelude_posix_source();
 // argument helpers, code.replace, types.FunctionType) is src/NyPreludeAudit.cpp,
 // the chunk "audit": the first sys.addaudithook loads it.
 const char* prelude_audit_source();
+// (round 88) What reads and draws positions (code objects' co_positions /
+// co_lines / co_linetable, the traceback marker lines, the operands' values)
+// is src/NyPreludePositions.cpp, the chunk "positions": its stubs load it.
+const char* prelude_positions_source();
 
 inline const char* prelude_source() {
     return R"NYPRELUDE(
@@ -1170,6 +1174,8 @@ class _NyCode:
         self.mode = mode
         self.co_name = "<module>"
         self._ny_pyrule = pyrule
+        self.co_firstlineno = 1
+        self._ny_lt = None
 
     def __repr__(self):
         return "<code object <module>, file \"" + self.co_filename + "\", line 1>"
@@ -1218,8 +1224,27 @@ class _NyFuncCode:
         self.co_flags = flags
         self.co_freevars = ()
         self.co_cellvars = ()
+        self._ny_ident = info[7] if len(info) > 7 else None   # round 88
+        self._ny_lt = None
     def __repr__(self):
         return "<code object " + self.co_name + ", file \"" + self.co_filename + "\", line " + str(self.co_firstlineno) + ">"
+
+# (round 88) the "positions" chunk's (src/NyPreludePositions.cpp)
+def _ny_co_positions(self):
+    _ny_load_chunk("positions")
+    return _ny_co_positions(self)
+def _ny_co_lines(self):
+    _ny_load_chunk("positions")
+    return _ny_co_lines(self)
+def _ny_co_linetable(self):
+    _ny_load_chunk("positions")
+    return _ny_co_linetable(self)
+_NyCode.co_positions = _ny_co_positions
+_NyCode.co_lines = _ny_co_lines
+_NyCode.co_linetable = property(_ny_co_linetable)
+_NyFuncCode.co_positions = _ny_co_positions
+_NyFuncCode.co_lines = _ny_co_lines
+_NyFuncCode.co_linetable = property(_ny_co_linetable)
 
 # (round 86) code.replace and types.FunctionType(code, globals, ...): the
 # "audit" chunk's (src/NyPreludeAudit.cpp), loaded on first use
@@ -2314,15 +2339,21 @@ def _ny_hexid(o):
     return "0x" + format(id(o), "x")
 
 class _NyCodeInfo:
-    # a frame's f_code
-    def __init__(self, filename, name):
+    # a frame's f_code; a generator expression's gi_code
+    def __init__(self, filename, name, ident=None, firstlineno=0):
         self.co_filename = filename
         self.co_name = name
         self.co_qualname = name
-        self.co_firstlineno = 0
+        self.co_firstlineno = firstlineno
+        self._ny_ident = ident
+        self._ny_lt = None
 
     def __repr__(self):
         return "<code object " + self.co_name + " at " + _ny_hexid(self) + ", file \"" + self.co_filename + "\", line " + str(self.co_firstlineno) + ">"
+
+_NyCodeInfo.co_positions = _ny_co_positions   # round 88
+_NyCodeInfo.co_lines = _ny_co_lines
+_NyCodeInfo.co_linetable = property(_ny_co_linetable)
 
 class _NyFrame:
     # A frame object (round 78). The engines make one only when a program
@@ -2382,7 +2413,12 @@ class _NyFrame:
     @property
     def f_lasti(self):
         _ny_frame_sync(self)
-        return self._ny_lasti
+        var v = self._ny_lasti
+        if v <= -3:
+            # round 88: the interpreter's
+            _ny_load_chunk("positions")
+            v = _ny_f_lasti_interp(self, -v - 2)
+        return v
 
     @property
     def f_locals(self):
@@ -2579,15 +2615,49 @@ def breakpoint(*args, **kws):
 class _NyTraceback:
     # Made by the engines without calling this (fields set directly);
     # types.TracebackType(tb_next, tb_frame, tb_lasti, tb_lineno) calls it.
-    tb_lasti = -1
+    # round 88: _ny_ln is the line and position (src/NyPreludePositions.cpp)
+    _ny_lasti_v = None
+    _ny_vals = None
     _ny_frame = None
+    _ny_ln = 0
 
     def __init__(self, tb_next=None, tb_frame=None, tb_lasti=-1, tb_lineno=0):
         self.tb_next = tb_next
-        self.tb_lasti = tb_lasti
-        self.tb_lineno = tb_lineno
+        self._ny_lasti_v = tb_lasti
+        self._ny_ln = tb_lineno
         self._ny_frame = tb_frame
         self._ny_loc = "<unknown>\x1f<module>\x1f__main__"
+
+    @property
+    def tb_lineno(self):
+        var v = self._ny_ln
+        if v < 0:
+            return (-v) & 4294967295
+        if v >= 4294967296:
+            return v >> 32
+        return v
+
+    @tb_lineno.setter
+    def tb_lineno(self, v):
+        self._ny_ln = v
+
+    @property
+    def _ny_span(self):
+        var v = self._ny_ln
+        return v if v >= 4294967296 else 0
+
+    @property
+    def tb_lasti(self):
+        var v = self._ny_lasti_v
+        if v is None:
+            _ny_load_chunk("positions")
+            v = _ny_tb_lasti(self)
+            self._ny_lasti_v = v
+        return v
+
+    @tb_lasti.setter
+    def tb_lasti(self, v):
+        self._ny_lasti_v = v
 
     @property
     def tb_frame(self):
@@ -2664,118 +2734,44 @@ def _ny_current_exceptions():
     var e = _ny_exc_current()
     return {} if e is None else {thread_os_id(): e}
 
-# What the engines print for an uncaught exception before their own line
-# ("[Nython] Uncaught exception - Type: message"): Python's traceback - the
-# chained exceptions first - without that last line.
-def _ny_tb_lines(tb, cache):
-    # as traceback.StackSummary.format: a run of more than three identical
-    # entries (deep recursion) ends with "[Previous line repeated N more times]"
-    var out = ""
-    var last = None
-    var count = 0
-    while tb is not None:
-        var fr = tb.tb_frame
-        var fn = fr.f_code.co_filename
-        var key = (fn, tb.tb_lineno, fr.f_code.co_name)
-        if key != last:
-            if count > 3:
-                out += "  [Previous line repeated " + str(count - 3) + " more time" + ("s" if count - 3 > 1 else "") + "]\n"
-            last = key
-            count = 0
-        count += 1
-        if count <= 3:
-            out += "  File \"" + fn + "\", line " + str(tb.tb_lineno) + ", in " + fr.f_code.co_name + "\n"
-            if fn not in cache:
-                var lines = []
-                try:
-                    var f = open(fn)
-                    lines = f.readlines()
-                    f.close()
-                except BaseException:
-                    lines = []
-                cache[fn] = lines
-            var src = cache[fn]
-            if tb.tb_lineno >= 1 and tb.tb_lineno <= len(src):
-                var line = src[tb.tb_lineno - 1].strip()
-                if line != "":
-                    out += "    " + line + "\n"
-        tb = tb.tb_next
-    if count > 3:
-        out += "  [Previous line repeated " + str(count - 3) + " more time" + ("s" if count - 3 > 1 else "") + "]\n"
-    return out
+# round 88: positions in tracebacks (src/NyPreludePositions.cpp)
+def _ny_span_tuple(sp):
+    var line = sp >> 32
+    return (line, line + ((sp >> 24) & 255), (sp >> 12) & 4095, sp & 4095)
 
-def _ny_exc_line(e):
-    var t = type(e)
-    var name = getattr(t, "__name__", "Exception")
-    var mod = getattr(t, "__module__", "builtins")
-    if mod is not None and mod != "builtins" and mod != "__main__":
-        name = mod + "." + name
-    var msg = ""
-    try:
-        msg = str(e)
-    except BaseException:
-        msg = "<exception str() failed>"
-    if msg == "":
-        return name + "\n"
-    return name + ": " + msg + "\n"
+def _ny_tb_values_text(line, pos, vals, base=None, code=None, filename=None):
+    _ny_load_chunk("positions")
+    return _ny_tb_values_text(line, pos, vals, base, code, filename)
 
+def _ny_xoptions_dict():
+    var d = {}
+    for o in _ny_sys_info("xoptions"):
+        var eq = o.find("=")
+        if eq >= 0:
+            d[o[:eq]] = o[eq + 1:]
+        else:
+            d[o] = True
+    return d
+
+def _ny_tb_values_on():
+    return _ny_sys_info("tb_values")
+
+# The engines' report of an uncaught exception (_ny_format_uncaught: Python's
+# traceback before their own line) and sys.excepthook (round 80): the
+# "positions" chunk's (round 88).
 def _ny_format_exc(e, last_line, seen, cache):
-    seen.append(id(e))
-    var out = ""
-    var cause = getattr(e, "__cause__", None)
-    var ctx = getattr(e, "__context__", None)
-    if cause is not None and id(cause) not in seen:
-        out += _ny_format_exc(cause, True, seen, cache) + "\nThe above exception was the direct cause of the following exception:\n\n"
-    elif ctx is not None and not getattr(e, "__suppress_context__", False) and id(ctx) not in seen:
-        out += _ny_format_exc(ctx, True, seen, cache) + "\nDuring handling of the above exception, another exception occurred:\n\n"
-    var tb = getattr(e, "__traceback__", None)
-    if tb is not None:
-        out += "Traceback (most recent call last):\n" + _ny_tb_lines(tb, cache)
-    if last_line:
-        out += _ny_exc_line(e)
-    return out
+    _ny_load_chunk("positions")
+    return _ny_format_exc(e, last_line, seen, cache)
 
-# sys.excepthook / sys.__excepthook__ (round 80): the traceback the engines
-# print for an uncaught exception, on the current sys.stderr. A program's
-# own hook is called instead (_ny_format_uncaught then gives None and the
-# engines print nothing more).
 _ny_sys_ref = [None]
 
 def _ny_excepthook(exc_type, value, tb):
-    var err = None
-    if _ny_sys_ref[0] is not None:
-        err = getattr(_ny_sys_ref[0], "stderr", None)
-    if err is None:
-        err = _ny_stderr
-    if not isinstance(value, BaseException):
-        # reported, not raised (CPython's sys.excepthook)
-        err.write("TypeError: print_exception(): Exception expected for value, " + type(value).__name__ + " found\n")
-        return
-    # the exception's own traceback; the one given only when it has none
-    # (CPython's _PyErr_Display puts it on the exception)
-    if tb is not None and getattr(value, "__traceback__", None) is None:
-        value.__traceback__ = tb
-    err.write(_ny_format_exc(value, True, [], {}))
+    _ny_load_chunk("positions")
+    _ny_excepthook_impl(exc_type, value, tb)
 
 def _ny_format_uncaught(e):
-    var s = _ny_sys_ref[0]
-    if s is not None:
-        var hook = getattr(s, "excepthook", None)
-        if hook is not None and _ny_audit_hooks and _ny_audit_excepthook(hook, e):   # round 86
-            return None
-        if hook is None:
-            _ny_stderr.write("sys.excepthook is missing\n")
-        elif hook is not _ny_excepthook:
-            try:
-                hook(type(e), e, getattr(e, "__traceback__", None))
-            except BaseException as he:
-                _ny_stderr.write("Error in sys.excepthook:\n" + _ny_format_exc(he, True, [], {}) +
-                                 "\nOriginal exception was:\n" + _ny_format_exc(e, True, [], {}))
-            return None
-    try:
-        return _ny_format_exc(e, False, [], {})
-    except BaseException:
-        return ""
+    _ny_load_chunk("positions")
+    return _ny_format_uncaught_impl(e)
 
 # atexit (round 77, lib/atexit.ny): the engines call _ny_run_atexit when
 # the program ends - normally, by sys.exit() or by an uncaught exception.
@@ -4033,6 +4029,7 @@ def _ny_sys_extend(sysmod):
     sysmod.__displayhook__ = _ny_displayhook
     sysmod.builtin_module_names = ("builtins", "math", "os", "sys")
     sysmod.orig_argv = _ny_sys_info("orig_argv")
+    sysmod._xoptions = _ny_xoptions_dict()       # round 88
     sysmod.modules = _ny_modules()
     sysmod.getrecursionlimit = _ny_getrecursionlimit
     sysmod.setrecursionlimit = _ny_setrecursionlimit
@@ -6282,6 +6279,7 @@ inline std::string builtin_mirror_chunk(const std::string& name) {
     if (name == "buffer") return prelude_buffer_source();   // (round 84) its own unit
     if (name == "posix") return prelude_posix_source();     // (round 85) its own unit
     if (name == "audit") return prelude_audit_source();     // (round 86) its own unit
+    if (name == "positions") return prelude_positions_source();   // (round 88) its own unit
     static const std::string src = builtin_mirrors_source();
     const std::string mark = "#@ " + name + "\n";
     size_t b = src.find(mark);

@@ -45,18 +45,38 @@
 #     .from_exception(exc, **kw), .stack, .exc_type, .__cause__, .__context__,
 #     .__suppress_context__, .__notes__, .format(chain=True),
 #     .format_exception_only(), .print(file=None, chain=True); SyntaxError's
-#     filename / lineno / text / offset shown with the caret line
+#     filename / lineno / text / offset shown with the caret line;
+#     show_values=False (Nython's: see below)
 #
 # The text is Python's byte for byte - "Traceback (most recent call last):",
-# '  File "f.ny", line 3, in g', the source line, "Type: message", notes
-# (add_note), the chained exceptions first with "The above exception was the
-# direct cause of the following exception:" / "During handling of the above
-# exception, another exception occurred:" - except for what the runtime does
-# not record: there are no column positions, so no "^^^^" lines under a
-# source line; exception groups are not formatted as groups; frames of the
-# runtime's own prelude
-# (the code behind builtins such as open() and print(file=)) are not shown,
-# as Python shows no frame for a function written in C.
+# '  File "f.ny", line 3, in g', the source line, the marker line under the
+# failing expression (round 88, PEP 657: "~~~~^~~~" for a binary operation,
+# "~~~^^^^^" for a subscript, "^^^^" for the rest, none when it is the whole
+# line - CPython 3.12's rules, its _extract_caret_anchors_from_line_segment
+# over lib/ast.ny), "Type: message", notes (add_note), the chained
+# exceptions first with "The above exception was the direct cause of the
+# following exception:" / "During handling of the above exception, another
+# exception occurred:" - except that exception groups are not formatted as
+# groups, and frames of the runtime's own prelude (the code behind builtins
+# such as open() and print(file=)) are not shown, as Python shows no frame
+# for a function written in C. FrameSummary has CPython's colno, end_colno,
+# end_lineno: the entry's position (tb_lasti in co_positions(); the
+# interpreter keeps the failing node's own span). -X no_debug_ranges /
+# PYTHONNODEBUGRANGES: no columns, no marker lines.
+#
+# Nython's addition (round 88): the operands the failing operation held,
+# under the marker line -
+#
+#         return d["a"]["b"] + 1
+#                ~~~~~~~~~~~~^~~
+#                |            |
+#                None         1
+#
+# with TracebackException(..., show_values=True), or for every traceback
+# when the process runs with -X ny_tb_values / NY_TB_VALUES=1 (the engines
+# capture them only then, as the exception unwinds the failing operation -
+# nothing is evaluated again). A variable's value names the variable and the
+# line that last assigned it in that function.
 
 import sys
 import linecache
@@ -405,14 +425,36 @@ def walk_tb(tb):
 
 
 def _walk_tb_with_full_positions(tb):
-    # (frame, (lineno, end_lineno, colno, end_colno)): no column positions here
+    # Internal version of walk_tb that yields full code positions including
+    # end line and column information.
     while tb is not None:
-        yield (tb.tb_frame, (tb.tb_lineno, None, None, None))
+        var positions = _tb_positions(tb)
+        # Yield tb_lineno when co_positions does not have a line number to
+        # maintain behavior with walk_tb.
+        if positions[0] is None:
+            yield (tb.tb_frame, (tb.tb_lineno, ) + tuple(positions[1:]))
+        else:
+            yield (tb.tb_frame, positions)
         tb = tb.tb_next
 
 
+def _tb_positions(tb):
+    # (Nython) the interpreter's entries keep the failing node's span itself
+    # (_ny_span); the VM's are found from tb_lasti, as CPython's
+    var sp = getattr(tb, "_ny_span", 0)
+    if sp:
+        return _ny_span_tuple(sp)
+    return _get_code_position(tb.tb_frame.f_code, tb.tb_lasti)
+
+
 def _get_code_position(code, instruction_index):
-    return (None, None, None, None)
+    if instruction_index is None or instruction_index < 0:
+        return (None, None, None, None)
+    var positions = list(code.co_positions())
+    var k = instruction_index // 2
+    if k >= len(positions):
+        return (None, None, None, None)
+    return tuple(positions[k])
 
 
 class StackSummary:
@@ -601,6 +643,63 @@ class StackSummary:
         if frame_summary.line:
             var stripped_line = frame_summary.line.strip()
             row.append("    " + stripped_line + "\n")
+
+            var line = frame_summary._original_line
+            var orig_line_len = len(line)
+            var frame_line_len = len(frame_summary.line.lstrip())
+            var stripped_characters = orig_line_len - frame_line_len
+            if (frame_summary.colno is not None
+                    and frame_summary.end_colno is not None):
+                var start_offset = _byte_offset_to_character_offset(
+                    line, frame_summary.colno)
+                var end_offset = _byte_offset_to_character_offset(
+                    line, frame_summary.end_colno)
+                var code_segment = line[start_offset:end_offset]
+
+                var anchors = None
+                if frame_summary.lineno == frame_summary.end_lineno:
+                    try:
+                        anchors = _extract_caret_anchors_from_line_segment(code_segment)
+                    except Exception:
+                        anchors = None
+                else:
+                    # Don't count the newline since the anchors only need to
+                    # go up until the last character of the line.
+                    end_offset = len(line.rstrip())
+
+                # show indicators if primary char doesn't span the frame line
+                if end_offset - start_offset < len(stripped_line) or (
+                        anchors and anchors.right_start_offset - anchors.left_end_offset > 0):
+                    # When showing this on a terminal, some of the non-ASCII characters
+                    # might be rendered as double-width characters, so we need to take
+                    # that into account when calculating the length of the line.
+                    var dp_start_offset = _display_width(line, start_offset) + 1
+                    var dp_end_offset = _display_width(line, end_offset) + 1
+
+                    row.append("    ")
+                    row.append(" " * (dp_start_offset - stripped_characters))
+
+                    if anchors:
+                        var dp_left_end_offset = _display_width(code_segment, anchors.left_end_offset)
+                        var dp_right_start_offset = _display_width(code_segment, anchors.right_start_offset)
+                        row.append(anchors.primary_char * dp_left_end_offset)
+                        row.append(anchors.secondary_char * (dp_right_start_offset - dp_left_end_offset))
+                        row.append(anchors.primary_char * (dp_end_offset - dp_start_offset - dp_right_start_offset))
+                    else:
+                        row.append("^" * (dp_end_offset - dp_start_offset))
+
+                    row.append("\n")
+            # (Nython, round 88) the operands of the failing operation
+            if getattr(frame_summary, "_ny_vals", None) is not None:
+                var pos = (frame_summary.lineno, frame_summary.end_lineno,
+                           frame_summary.colno, frame_summary.end_colno)
+                try:
+                    var vtext = _ny_tb_values_text(line.rstrip("\n"), pos, frame_summary._ny_vals, None,
+                                                   getattr(frame_summary, "_ny_code", None), frame_summary.filename)
+                    if vtext:
+                        row.append(vtext)
+                except Exception:
+                    pass
         if frame_summary.locals:
             for name in sorted(frame_summary.locals.keys()):
                 row.append("    " + name + " = " + str(frame_summary.locals[name]) + "\n")
@@ -650,6 +749,98 @@ class StackSummary:
         return result
 
 
+def _byte_offset_to_character_offset(str, offset):
+    var as_utf8 = str.encode("utf-8")
+    return len(as_utf8[:offset].decode("utf-8", errors="replace"))
+
+
+class _Anchors:
+    # collections.namedtuple("_Anchors", ["left_end_offset",
+    # "right_start_offset", "primary_char", "secondary_char"],
+    # defaults=["~", "^"])
+    def __init__(self, left_end_offset, right_start_offset, primary_char="~", secondary_char="^"):
+        self.left_end_offset = left_end_offset
+        self.right_start_offset = right_start_offset
+        self.primary_char = primary_char
+        self.secondary_char = secondary_char
+
+    def __iter__(self):
+        return iter([self.left_end_offset, self.right_start_offset, self.primary_char, self.secondary_char])
+
+    def __eq__(self, other):
+        return tuple(self) == tuple(other)
+
+    def __repr__(self):
+        return ("_Anchors(left_end_offset=" + repr(self.left_end_offset) + ", right_start_offset=" +
+                repr(self.right_start_offset) + ", primary_char=" + repr(self.primary_char) +
+                ", secondary_char=" + repr(self.secondary_char) + ")")
+
+
+def _extract_caret_anchors_from_line_segment(segment):
+    import ast
+
+    try:
+        tree = ast.parse(segment)
+    except SyntaxError:
+        return None
+
+    if len(tree.body) != 1:
+        return None
+
+    normalize = lambda offset: _byte_offset_to_character_offset(segment, offset)
+    statement = tree.body[0]
+    if isinstance(statement, ast.Expr):
+        expr = statement.value
+        if isinstance(expr, ast.BinOp):
+            operator_start = normalize(expr.left.end_col_offset)
+            operator_end = normalize(expr.right.col_offset)
+            operator_str = segment[operator_start:operator_end]
+            operator_offset = len(operator_str) - len(operator_str.lstrip())
+
+            left_anchor = expr.left.end_col_offset + operator_offset
+            right_anchor = left_anchor + 1
+            if (
+                operator_offset + 1 < len(operator_str)
+                and not operator_str[operator_offset + 1].isspace()
+            ):
+                right_anchor += 1
+
+            while left_anchor < len(segment) and (segment[left_anchor].isspace() or segment[left_anchor] in ")#"):
+                left_anchor += 1
+                right_anchor += 1
+            return _Anchors(normalize(left_anchor), normalize(right_anchor))
+        if isinstance(expr, ast.Subscript):
+            left_anchor = normalize(expr.value.end_col_offset)
+            right_anchor = normalize(expr.slice.end_col_offset + 1)
+            while left_anchor < len(segment) and (segment[left_anchor].isspace() or segment[left_anchor] != "["):
+                left_anchor += 1
+            while right_anchor < len(segment) and (segment[right_anchor].isspace() or segment[right_anchor] != "]"):
+                right_anchor += 1
+            if right_anchor < len(segment):
+                right_anchor += 1
+            return _Anchors(left_anchor, right_anchor)
+
+    return None
+
+_WIDE_CHAR_SPECIFIERS = "WF"
+
+def _display_width(line, offset):
+    """Calculate the extra amount of width space the given source
+    code segment might take if it were to be displayed on a fixed
+    width output device. Supports wide unicode characters and emojis."""
+
+    # Fast track for ASCII-only strings
+    if line.isascii():
+        return offset
+
+    import unicodedata
+
+    return sum([
+        2 if unicodedata.east_asian_width(char) in _WIDE_CHAR_SPECIFIERS else 1
+        for char in line[:offset]
+    ])
+
+
 class _ExceptionPrintContext:
     def __init__(self):
         self.seen = []
@@ -695,6 +886,30 @@ def _exc_qualname(t):
     return q
 
 
+def _attach_values(stack, tb, limit):
+    # (Nython) each entry's captured operands (the traceback's _ny_vals),
+    # the entries chosen as _extract_from_extended_frame_gen chose them
+    var vals = []
+    while tb is not None:
+        vals.append((getattr(tb, "_ny_vals", None), tb.tb_frame.f_code))
+        tb = tb.tb_next
+    if limit is None:
+        limit = getattr(sys, "tracebacklimit", None)
+        if limit is not None and limit < 0:
+            limit = 0
+    if limit is not None:
+        if limit >= 0:
+            vals = vals[:limit]
+        else:
+            vals = vals[len(vals) + limit:] if -limit < len(vals) else vals
+    var i = 0
+    for fs in stack:
+        if i < len(vals) and vals[i][0] is not None:
+            fs._ny_vals = vals[i][0]
+            fs._ny_code = vals[i][1]
+        i += 1
+
+
 class TracebackException:
     """An exception ready for rendering.
 
@@ -732,7 +947,7 @@ class TracebackException:
 
     def __init__(self, exc_type, exc_value, exc_traceback, *, limit=None,
             lookup_lines=True, capture_locals=False, compact=False,
-            max_group_width=15, max_group_depth=10, _seen=None):
+            max_group_width=15, max_group_depth=10, show_values=None, _seen=None):
         # NB: we need to accept exc_traceback, exc_value, exc_traceback to
         # permit backwards compat with the existing API, otherwise we
         # need stub thunk objects just to glue it together.
@@ -748,6 +963,13 @@ class TracebackException:
             _walk_tb_with_full_positions(exc_traceback),
             limit=limit, lookup_lines=lookup_lines,
             capture_locals=capture_locals)
+        # (Nython, round 88) the failing operations' operands: show_values,
+        # or every traceback under -X ny_tb_values / NY_TB_VALUES=1
+        if show_values is None:
+            show_values = _ny_tb_values_on()
+        self.show_values = show_values
+        if show_values:
+            _attach_values(self.stack, exc_traceback, limit)
         self.exc_type = exc_type
         # Capture now to permit freeing resources: only complication is in the
         # unofficial API _format_final_exc_line
@@ -796,6 +1018,7 @@ class TracebackException:
                         capture_locals=capture_locals,
                         max_group_width=max_group_width,
                         max_group_depth=max_group_depth,
+                        show_values=show_values,
                         _seen=_seen)
                 var need_context = True
                 if compact:
@@ -814,6 +1037,7 @@ class TracebackException:
                         capture_locals=capture_locals,
                         max_group_width=max_group_width,
                         max_group_depth=max_group_depth,
+                        show_values=show_values,
                         _seen=_seen)
                 te.__cause__ = cause
                 te.__context__ = context
