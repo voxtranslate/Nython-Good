@@ -893,8 +893,19 @@ VM - so the program runs unchanged and at full speed with the option off.
   session's uncaught error shows its line, marker line and operand values
   in the Debug view); ide_lint, `ide_memprobe.py --check` (idle 0, typing 0
   KB), cbp (85 units), ny_classcheck and the API baseline clean.
-- SWEEP
-- WINDOWS
+- `python3 tools/sweep.py --timeout 900 -j 2 --base /tmp/t88/nython_base`:
+  486 runs, 0 not ok; 0 regressions; "fixed": vm_audit131 (new),
+  vm_audit108 (its updated check fails on the base) and vm_audit101 (the
+  base binary run in this tree imports this tree's lib/traceback.ny, which
+  calls the new prelude's helpers: its debug server's exceptionInfo fails).
+- Windows (`tools/cross_windows.sh build`, 64-bit, under Wine): vm_audit131
+  451 on both engines (its `__file__` checks with GetFullPathName's
+  answers); vm_audit83 158, 89 62, 76 243, 127 157 on both engines. The main
+  script's, a module beside it's and a library module's `__file__` are
+  `Z:\...\sub\main1.py`, `Z:\...\sub\modx.py`,
+  `Z:\...\lib\json\__init__.ny` ("\\" throughout: §0z9's "a module's
+  `__file__` joins with "/" there" is done); `sys.argv[0]` stays
+  `sub/main1.py`. No new warning (pe_unwind_check clean).
 - **Costs** (callgrind instructions, the base e1a8f8d against this):
   `-c pass` interpreter +1.6% (196.5M -> 199.6M), VM +2.0% (222.3M ->
   226.8M): the startup prelude's stubs and the traceback object's
