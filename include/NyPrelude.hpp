@@ -1202,11 +1202,7 @@ class _NyFuncCode:
     def __repr__(self):
         return "<code object " + self.co_name + ", file \"" + self.co_filename + "\", line " + str(self.co_firstlineno) + ">"
 
-# (round 88) positions (PEP 626/657): co_positions() / co_lines() /
-# co_linetable of a code object - the engines' location table for the code
-# (_ny_code_lt: the VM's code as it runs; on the interpreter the code as the
-# VM compiles it, the instructions dis shows), CPython 3.12's co_linetable
-# format, one entry per instruction - the "positions" chunk's
+# (round 88) the "positions" chunk's (src/NyPreludePositions.cpp)
 def _ny_co_positions(self):
     _ny_load_chunk("positions")
     return _ny_co_positions(self)
@@ -2316,8 +2312,7 @@ def _ny_hexid(o):
     return "0x" + format(id(o), "x")
 
 class _NyCodeInfo:
-    # a frame's f_code; a generator expression's gi_code (round 88: with
-    # its positions - `ident` the engine's code, as _NyFuncCode's)
+    # a frame's f_code; a generator expression's gi_code
     def __init__(self, filename, name, ident=None, firstlineno=0):
         self.co_filename = filename
         self.co_name = name
@@ -2393,8 +2388,7 @@ class _NyFrame:
         _ny_frame_sync(self)
         var v = self._ny_lasti
         if v <= -3:
-            # round 88: the interpreter's (it runs no instructions): the first
-            # of its line's in the code as the VM compiles it (co_lines)
+            # round 88: the interpreter's
             _ny_load_chunk("positions")
             v = _ny_f_lasti_interp(self, -v - 2)
         return v
@@ -2594,14 +2588,7 @@ def breakpoint(*args, **kws):
 class _NyTraceback:
     # Made by the engines without calling this (fields set directly);
     # types.TracebackType(tb_next, tb_frame, tb_lasti, tb_lineno) calls it.
-    # round 88: tb_lineno is the failing expression's line and tb_lasti the
-    # failing instruction (2 * its index in co_positions()). The engines
-    # keep both in one int, _ny_ln (a fifth attribute would take the
-    # instance's fields out of their inline chunk): the line; on the
-    # interpreter the packed span of the node that raised (line << 32 | ...,
-    # _ny_span_tuple's - its instruction is found when tb_lasti is first
-    # read); on the VM -((lasti + 1) << 32 | line). _ny_vals: the operands
-    # the failing operation held (NY_TB_VALUES, -X ny_tb_values).
+    # round 88: _ny_ln is the line and position (src/NyPreludePositions.cpp)
     _ny_lasti_v = None
     _ny_vals = None
     _ny_frame = None
@@ -2720,14 +2707,7 @@ def _ny_current_exceptions():
     var e = _ny_exc_current()
     return {} if e is None else {thread_os_id(): e}
 
-# ── positions in tracebacks (round 88, PEP 657) ───────────────────────────
-# What reads and draws them - code objects' co_positions / co_lines /
-# co_linetable, the marker lines, the operands' values - is the chunk
-# "positions" (src/NyPreludePositions.cpp), loaded on first use by the stubs
-# below (parsing it at every start cost ~9% of `-c pass`).
-# A traceback entry's position: (line, end_line, col, end_col) - CPython's
-# columns, UTF-8 bytes from 0 - from the interpreter's packed span (line << 32
-# | (end line - line) << 24 | col << 12 | end col).
+# round 88: positions in tracebacks (src/NyPreludePositions.cpp)
 def _ny_span_tuple(sp):
     var line = sp >> 32
     return (line, line + ((sp >> 24) & 255), (sp >> 12) & 4095, sp & 4095)
@@ -2736,7 +2716,6 @@ def _ny_tb_values_text(line, pos, vals, base=None, code=None, filename=None):
     _ny_load_chunk("positions")
     return _ny_tb_values_text(line, pos, vals, base, code, filename)
 
-# -X options (round 88): sys._xoptions, as CPython makes it
 def _ny_xoptions_dict():
     var d = {}
     for o in _ny_sys_info("xoptions"):
@@ -2750,86 +2729,22 @@ def _ny_xoptions_dict():
 def _ny_tb_values_on():
     return _ny_sys_info("tb_values")
 
-# What the engines print for an uncaught exception before their own line
-# ("[Nython] Uncaught exception - Type: message"): Python's traceback - the
-# chained exceptions first - without that last line.
-def _ny_tb_lines(tb, cache):
-    # round 88: the "positions" chunk's (the entries with their marker lines)
-    _ny_load_chunk("positions")
-    return _ny_tb_lines(tb, cache)
-
-def _ny_exc_line(e):
-    var t = type(e)
-    var name = getattr(t, "__name__", "Exception")
-    var mod = getattr(t, "__module__", "builtins")
-    if mod is not None and mod != "builtins" and mod != "__main__":
-        name = mod + "." + name
-    var msg = ""
-    try:
-        msg = str(e)
-    except BaseException:
-        msg = "<exception str() failed>"
-    if msg == "":
-        return name + "\n"
-    return name + ": " + msg + "\n"
-
+# The engines' report of an uncaught exception (_ny_format_uncaught: Python's
+# traceback before their own line) and sys.excepthook (round 80): the
+# "positions" chunk's (round 88).
 def _ny_format_exc(e, last_line, seen, cache):
-    seen.append(id(e))
-    var out = ""
-    var cause = getattr(e, "__cause__", None)
-    var ctx = getattr(e, "__context__", None)
-    if cause is not None and id(cause) not in seen:
-        out += _ny_format_exc(cause, True, seen, cache) + "\nThe above exception was the direct cause of the following exception:\n\n"
-    elif ctx is not None and not getattr(e, "__suppress_context__", False) and id(ctx) not in seen:
-        out += _ny_format_exc(ctx, True, seen, cache) + "\nDuring handling of the above exception, another exception occurred:\n\n"
-    var tb = getattr(e, "__traceback__", None)
-    if tb is not None:
-        out += "Traceback (most recent call last):\n" + _ny_tb_lines(tb, cache)
-    if last_line:
-        out += _ny_exc_line(e)
-    return out
+    _ny_load_chunk("positions")
+    return _ny_format_exc(e, last_line, seen, cache)
 
-# sys.excepthook / sys.__excepthook__ (round 80): the traceback the engines
-# print for an uncaught exception, on the current sys.stderr. A program's
-# own hook is called instead (_ny_format_uncaught then gives None and the
-# engines print nothing more).
 _ny_sys_ref = [None]
 
 def _ny_excepthook(exc_type, value, tb):
-    var err = None
-    if _ny_sys_ref[0] is not None:
-        err = getattr(_ny_sys_ref[0], "stderr", None)
-    if err is None:
-        err = _ny_stderr
-    if not isinstance(value, BaseException):
-        # reported, not raised (CPython's sys.excepthook)
-        err.write("TypeError: print_exception(): Exception expected for value, " + type(value).__name__ + " found\n")
-        return
-    # the exception's own traceback; the one given only when it has none
-    # (CPython's _PyErr_Display puts it on the exception)
-    if tb is not None and getattr(value, "__traceback__", None) is None:
-        value.__traceback__ = tb
-    err.write(_ny_format_exc(value, True, [], {}))
+    _ny_load_chunk("positions")
+    _ny_excepthook_impl(exc_type, value, tb)
 
 def _ny_format_uncaught(e):
-    var s = _ny_sys_ref[0]
-    if s is not None:
-        var hook = getattr(s, "excepthook", None)
-        if hook is not None and _ny_audit_hooks and _ny_audit_excepthook(hook, e):   # round 86
-            return None
-        if hook is None:
-            _ny_stderr.write("sys.excepthook is missing\n")
-        elif hook is not _ny_excepthook:
-            try:
-                hook(type(e), e, getattr(e, "__traceback__", None))
-            except BaseException as he:
-                _ny_stderr.write("Error in sys.excepthook:\n" + _ny_format_exc(he, True, [], {}) +
-                                 "\nOriginal exception was:\n" + _ny_format_exc(e, True, [], {}))
-            return None
-    try:
-        return _ny_format_exc(e, False, [], {})
-    except BaseException:
-        return ""
+    _ny_load_chunk("positions")
+    return _ny_format_uncaught_impl(e)
 
 # atexit (round 77, lib/atexit.ny): the engines call _ny_run_atexit when
 # the program ends - normally, by sys.exit() or by an uncaught exception.

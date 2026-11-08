@@ -223,7 +223,7 @@ struct Token extends IToken {
     }
     // round 88: the same without a copy (a traceback entry compares it)
     inline const std::string& fileNameRef() const {
-        return _location.filename;
+        return _location.filename.str();
     }
 
     inline int line() const {

@@ -80,7 +80,7 @@ static void report_compiler_error(const std::string& kind,
 
     // Echo the source line and point at the column. Best effort: if the file
     // cannot be re-read (stdin, a deleted temp) the message above still stands.
-    std::ifstream in(loc.filename);
+    std::ifstream in(loc.filename.str());
     if (in) {
         std::string line;
         uint32_t n = 0;

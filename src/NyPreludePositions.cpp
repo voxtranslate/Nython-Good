@@ -8,10 +8,21 @@
 // printer's rules, Python/traceback.c), and Nython's operand values under
 // them (-X ny_tb_values).
 //
+// The traceback object (_NyTraceback in NyPrelude.hpp) keeps an entry's line
+// and position in one int, _ny_ln (a fifth attribute would take the
+// instance's fields out of their inline chunk): the line; on the
+// interpreter the packed span of the node that raised (line << 32 | (end
+// line - line) << 24 | col << 12 | end col, as _ny_span_tuple reads it - its
+// instruction is found when tb_lasti is first read); on the VM
+// -((lasti + 1) << 32 | line). The interpreter's frames give f_lasti as
+// -(line + 2): the first instruction of the line in the code as the VM
+// compiles it.
+//
 // Loaded as the mirror chunk "positions" (builtin_mirror_chunk) by the
 // stubs in the startup prelude (code objects' members, tb_lasti, f_lasti,
-// _ny_tb_values_text, _ny_tb_lines - the entries of the engines' report of
-// an uncaught exception, with their marker lines): only a program that
+// _ny_tb_values_text, and the engines' report of an uncaught exception and
+// sys.excepthook - _ny_format_uncaught, _ny_excepthook, _ny_format_exc): only
+// a program that
 // prints a traceback or asks for positions parses it (it cost ~9% of
 // `-c pass` in the startup prelude). A unit of its own: editing it rebuilds
 // one file. Prelude rule: locals are declared with var.
@@ -366,6 +377,9 @@ def _ny_tb_values_text(line, pos, vals, base=None, code=None, filename=None):
     return out
 
 # ── the engines' report of an uncaught exception (_ny_format_uncaught) ─────
+# What the engines print for an uncaught exception before their own line
+# ("[Nython] Uncaught exception - Type: message"): Python's traceback - the
+# chained exceptions first - without that last line.
 def _ny_tb_lines(tb, cache):
     # as traceback.StackSummary.format: a run of more than three identical
     # entries (deep recursion) ends with "[Previous line repeated N more times]"
@@ -421,6 +435,77 @@ def _ny_tb_lines(tb, cache):
     if count > 3:
         out += "  [Previous line repeated " + str(count - 3) + " more time" + ("s" if count - 3 > 1 else "") + "]\n"
     return out
+def _ny_exc_line(e):
+    var t = type(e)
+    var name = getattr(t, "__name__", "Exception")
+    var mod = getattr(t, "__module__", "builtins")
+    if mod is not None and mod != "builtins" and mod != "__main__":
+        name = mod + "." + name
+    var msg = ""
+    try:
+        msg = str(e)
+    except BaseException:
+        msg = "<exception str() failed>"
+    if msg == "":
+        return name + "\n"
+    return name + ": " + msg + "\n"
+
+def _ny_format_exc(e, last_line, seen, cache):
+    seen.append(id(e))
+    var out = ""
+    var cause = getattr(e, "__cause__", None)
+    var ctx = getattr(e, "__context__", None)
+    if cause is not None and id(cause) not in seen:
+        out += _ny_format_exc(cause, True, seen, cache) + "\nThe above exception was the direct cause of the following exception:\n\n"
+    elif ctx is not None and not getattr(e, "__suppress_context__", False) and id(ctx) not in seen:
+        out += _ny_format_exc(ctx, True, seen, cache) + "\nDuring handling of the above exception, another exception occurred:\n\n"
+    var tb = getattr(e, "__traceback__", None)
+    if tb is not None:
+        out += "Traceback (most recent call last):\n" + _ny_tb_lines(tb, cache)
+    if last_line:
+        out += _ny_exc_line(e)
+    return out
+
+# sys.excepthook / sys.__excepthook__ (round 80): the traceback the engines
+# print for an uncaught exception, on the current sys.stderr. A program's
+# own hook is called instead (_ny_format_uncaught then gives None and the
+# engines print nothing more). The startup prelude's _ny_excepthook /
+# _ny_format_uncaught load this chunk and call these.
+def _ny_excepthook_impl(exc_type, value, tb):
+    var err = None
+    if _ny_sys_ref[0] is not None:
+        err = getattr(_ny_sys_ref[0], "stderr", None)
+    if err is None:
+        err = _ny_stderr
+    if not isinstance(value, BaseException):
+        # reported, not raised (CPython's sys.excepthook)
+        err.write("TypeError: print_exception(): Exception expected for value, " + type(value).__name__ + " found\n")
+        return
+    # the exception's own traceback; the one given only when it has none
+    # (CPython's _PyErr_Display puts it on the exception)
+    if tb is not None and getattr(value, "__traceback__", None) is None:
+        value.__traceback__ = tb
+    err.write(_ny_format_exc(value, True, [], {}))
+
+def _ny_format_uncaught_impl(e):
+    var s = _ny_sys_ref[0]
+    if s is not None:
+        var hook = getattr(s, "excepthook", None)
+        if hook is not None and _ny_audit_hooks and _ny_audit_excepthook(hook, e):   # round 86
+            return None
+        if hook is None:
+            _ny_stderr.write("sys.excepthook is missing\n")
+        elif hook is not _ny_excepthook:
+            try:
+                hook(type(e), e, getattr(e, "__traceback__", None))
+            except BaseException as he:
+                _ny_stderr.write("Error in sys.excepthook:\n" + _ny_format_exc(he, True, [], {}) +
+                                 "\nOriginal exception was:\n" + _ny_format_exc(e, True, [], {}))
+            return None
+    try:
+        return _ny_format_exc(e, False, [], {})
+    except BaseException:
+        return ""
 )NYPOSPRELUDE";
 }
 
