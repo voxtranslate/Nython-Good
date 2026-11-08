@@ -881,11 +881,64 @@ VM - so the program runs unchanged and at full speed with the option off.
 
 ### Verified / measured
 
-MEASURED
+- `examples/vm_audit131.ny`: 451 checks pass on both engines; the 432
+  CPython-shaped ones pass under python3.12 (the footer and values checks
+  are skipped there; under python3.11 / 3.13 the CPython-shaped part is
+  skipped: they draw some marker lines differently).
+- The suites that print or parse tracebacks, both engines: vm_audit83 158,
+  89 62, 91 104, 99 125, 101 125, 108 224 (its Nython-only "Instruction
+  details" check asserted positions without columns; it asserts the
+  columns now, in tools/gen_vm_audit108.py too), 117 33, 121 109, 127 159,
+  76 280, 125 14, 126 63. `tools/ide_e2e.py` 466 passed (three new: a live
+  session's uncaught error shows its line, marker line and operand values
+  in the Debug view); ide_lint, `ide_memprobe.py --check` (idle 0, typing 0
+  KB), cbp (85 units), ny_classcheck and the API baseline clean.
+- SWEEP
+- WINDOWS
+- **Costs** (callgrind instructions, the base e1a8f8d against this):
+  `-c pass` interpreter +1.6% (196.5M -> 199.6M), VM +2.0% (222.3M ->
+  226.8M): the startup prelude's stubs and the traceback object's
+  properties (before the "positions" chunk: +9.9% / +10.2%). Parsing
+  ide_core.ny (1649 lines, the same absolute path for both) +2.8% (the
+  whole `--check` +2.1%; before the binary-operator levels lost their
+  wrappers and the byte columns were looked at per line: +24%). The
+  benchmarks' work (each run less the same file without its final main()
+  call): fib interpreter +0.5%, VM 0.0%; richards +0.4% / +0.2%; closures
+  +0.3% / 0.0%; exceptions +2.3% / +0.9% - the interpreter's C++ throws
+  unwind through evalNode's FaultNote landing pads (the personality routine
+  reads ~40% more call-site entries: ~4,000 instructions more per throw;
+  4,800 throws in the benchmark), the VM's `tb_lasti_of` per entry. Before
+  the traceback object kept four fields, a fifth (`_ny_span`) cost
+  bm_exceptions +7% on the interpreter (two allocations per entry). The IDE's
+  memory per frame / key / scroll is unchanged (ide_memprobe).
 
 ### Not done
 
-NOTDONE
+- **A token's file name is a std::string** (`Location::filename`): a
+  short relative name fitted its 15-byte inline buffer, an absolute one
+  allocates on every token copy. With `__file__` absolute, importing a
+  1,500-line module found beside the script (`import tmcopy`, which was
+  "tmcopy.ny") parses ~17% slower than at e1a8f8d; library modules were
+  already absolute and are unchanged. The remedy is to intern file names
+  (a pointer into a process-wide table) in `Location` - a change to the
+  lexer's Token, which every unit includes and part O's parser work
+  touches; not done here.
+- The VM's `[VMError]` report has no "  at file:line" footer (as before;
+  CPython prints none either).
+- co_positions() lists Nython's instructions (on the interpreter, those the
+  VM's compiler makes for the code): the failing instruction's span is
+  CPython's, the table as a whole is not CPython's instruction for
+  instruction. The interpreter's `f_lasti` is the first instruction of the
+  running line (it runs no instructions).
+- Operand values: the VM annotates the main thread's exceptions only (a
+  thread starts with its hook byte clear); the operations annotated are
+  binary operations, comparisons, subscripts, attribute reads and unary
+  operations - a call's arguments are not; a variable's last assignment is
+  found statically (text_defuse), not from a `--trace` / live-debug ring.
+- A module's "__x" names (not dunders) are not in its `globals()` /
+  `f_globals` views on either engine (`isInternalKey`; as at e1a8f8d):
+  unittest's `'__unittest' in f_globals` is backed by its `__name__`.
+- pdb's `where` prints no marker lines (CPython 3.12's does not either).
 
 ## 0z9. Round 87 (main session) — the merge of parts K, L and M, errno on Windows, vm_audit127 under Wine
 
