@@ -278,7 +278,11 @@ private:
     void nodeSpan(Node* n, int t0);
     void nodeSpanRange(Node* n, int t0, int t1);
     // a 0-based character column in bytes (the lexer counts characters)
-    uint32_t spanByteCol(uint32_t row, uint32_t ccol){ return span_ascii_ == 1 ? ccol : spanByteColSlow(row, ccol); }
+    // (an ASCII source, or an ASCII line of another: inline)
+    uint32_t spanByteCol(uint32_t row, uint32_t ccol){
+        if(span_ascii_ == 1 || (row - 1 < span_line_ascii_.size() && span_line_ascii_[row - 1] == 1)) return ccol;
+        return spanByteColSlow(row, ccol);
+    }
     uint32_t spanByteColSlow(uint32_t row, uint32_t ccol);
     uint8_t span_mode_ = 1;          // 1 record node spans (set in the constructor)
     int8_t  span_ascii_ = -1;        // the source is ASCII (-1: not looked at yet)

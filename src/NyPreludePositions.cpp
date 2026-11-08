@@ -9,8 +9,9 @@
 // them (-X ny_tb_values).
 //
 // Loaded as the mirror chunk "positions" (builtin_mirror_chunk) by the
-// stubs in the startup prelude (code objects' members, _ny_span_lasti,
-// _ny_tb_values_text, f_lasti) and by _ny_tb_lines: only a program that
+// stubs in the startup prelude (code objects' members, tb_lasti, f_lasti,
+// _ny_tb_values_text, _ny_tb_lines - the entries of the engines' report of
+// an uncaught exception, with their marker lines): only a program that
 // prints a traceback or asks for positions parses it (it cost ~9% of
 // `-c pass` in the startup prelude). A unit of its own: editing it rebuilds
 // one file. Prelude rule: locals are declared with var.
@@ -56,6 +57,19 @@ def _ny_f_lasti_interp(fr, ln):
                 return r[0]
     except BaseException:
         pass
+    return -1
+
+def _ny_tb_lasti(tb):
+    # a traceback entry's tb_lasti from its _ny_ln: the VM's instruction, or
+    # the interpreter's - the one located at the span of the node that raised
+    var n = tb._ny_ln
+    if n < 0:
+        return ((-n) >> 32) - 1
+    if n >= 4294967296 and tb._ny_frame is not None:
+        try:
+            return _ny_span_lasti(_ny_code_of(tb._ny_frame._ny_info), n)
+        except BaseException:
+            pass
     return -1
 
 def _ny_span_lasti(code, sp):
@@ -351,6 +365,62 @@ def _ny_tb_values_text(line, pos, vals, base=None, code=None, filename=None):
         i -= 1
     return out
 
+# ── the engines' report of an uncaught exception (_ny_format_uncaught) ─────
+def _ny_tb_lines(tb, cache):
+    # as traceback.StackSummary.format: a run of more than three identical
+    # entries (deep recursion) ends with "[Previous line repeated N more times]"
+    var out = ""
+    var last = None
+    var count = 0
+    while tb is not None:
+        var fr = tb.tb_frame
+        var fn = fr.f_code.co_filename
+        # round 88: the line of the failing expression (CPython's tb_lineno)
+        var pos = _ny_tb_pos(tb)
+        var lineno = tb.tb_lineno
+        if pos is not None and pos[0] is not None:
+            lineno = pos[0]
+        var key = (fn, lineno, fr.f_code.co_name)
+        if key != last:
+            if count > 3:
+                out += "  [Previous line repeated " + str(count - 3) + " more time" + ("s" if count - 3 > 1 else "") + "]\n"
+            last = key
+            count = 0
+        count += 1
+        if count <= 3:
+            out += "  File \"" + fn + "\", line " + str(lineno) + ", in " + fr.f_code.co_name + "\n"
+            if fn not in cache:
+                var lines = []
+                try:
+                    var f = open(fn, encoding="utf-8", errors="replace")
+                    lines = f.readlines()
+                    f.close()
+                except BaseException:
+                    lines = []
+                cache[fn] = lines
+            var src = cache[fn]
+            if lineno >= 1 and lineno <= len(src):
+                # CPython's: the line without its indentation and newline,
+                # then the marker line (round 88; no ranges: -X no_debug_ranges)
+                var raw = src[lineno - 1]
+                if raw.endswith("\n"):
+                    raw = raw[:-1]
+                var line = raw.lstrip(" \t\f")
+                if line.strip() != "":
+                    out += "    " + line + "\n"
+                    try:
+                        out += _ny_tb_marks(raw, pos)
+                    except BaseException:
+                        pass
+                    if tb._ny_vals is not None and _ny_tb_values_on():
+                        try:
+                            out += _ny_tb_values_text(raw, pos, tb._ny_vals, None, fr.f_code, fn)
+                        except BaseException:
+                            pass
+        tb = tb.tb_next
+    if count > 3:
+        out += "  [Previous line repeated " + str(count - 3) + " more time" + ("s" if count - 3 > 1 else "") + "]\n"
+    return out
 )NYPOSPRELUDE";
 }
 

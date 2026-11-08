@@ -2636,15 +2636,8 @@ class _NyTraceback:
     def tb_lasti(self):
         var v = self._ny_lasti_v
         if v is None:
-            v = -1
-            var n = self._ny_ln
-            if n < 0:
-                v = ((-n) >> 32) - 1
-            elif n >= 4294967296 and self._ny_frame is not None:
-                try:
-                    v = _ny_span_lasti(_ny_code_of(self._ny_frame._ny_info), n)
-                except BaseException:
-                    v = -1
+            _ny_load_chunk("positions")
+            v = _ny_tb_lasti(self)
             self._ny_lasti_v = v
         return v
 
@@ -2739,10 +2732,6 @@ def _ny_span_tuple(sp):
     var line = sp >> 32
     return (line, line + ((sp >> 24) & 255), (sp >> 12) & 4095, sp & 4095)
 
-def _ny_span_lasti(code, sp):
-    _ny_load_chunk("positions")
-    return _ny_span_lasti(code, sp)
-
 def _ny_tb_values_text(line, pos, vals, base=None, code=None, filename=None):
     _ny_load_chunk("positions")
     return _ny_tb_values_text(line, pos, vals, base, code, filename)
@@ -2765,61 +2754,9 @@ def _ny_tb_values_on():
 # ("[Nython] Uncaught exception - Type: message"): Python's traceback - the
 # chained exceptions first - without that last line.
 def _ny_tb_lines(tb, cache):
-    # as traceback.StackSummary.format: a run of more than three identical
-    # entries (deep recursion) ends with "[Previous line repeated N more times]"
-    _ny_load_chunk("positions")   # round 88: the marker lines' helpers
-    var out = ""
-    var last = None
-    var count = 0
-    while tb is not None:
-        var fr = tb.tb_frame
-        var fn = fr.f_code.co_filename
-        # round 88: the line of the failing expression (CPython's tb_lineno)
-        var pos = _ny_tb_pos(tb)
-        var lineno = tb.tb_lineno
-        if pos is not None and pos[0] is not None:
-            lineno = pos[0]
-        var key = (fn, lineno, fr.f_code.co_name)
-        if key != last:
-            if count > 3:
-                out += "  [Previous line repeated " + str(count - 3) + " more time" + ("s" if count - 3 > 1 else "") + "]\n"
-            last = key
-            count = 0
-        count += 1
-        if count <= 3:
-            out += "  File \"" + fn + "\", line " + str(lineno) + ", in " + fr.f_code.co_name + "\n"
-            if fn not in cache:
-                var lines = []
-                try:
-                    var f = open(fn, encoding="utf-8", errors="replace")
-                    lines = f.readlines()
-                    f.close()
-                except BaseException:
-                    lines = []
-                cache[fn] = lines
-            var src = cache[fn]
-            if lineno >= 1 and lineno <= len(src):
-                # CPython's: the line without its indentation and newline,
-                # then the marker line (round 88; no ranges: -X no_debug_ranges)
-                var raw = src[lineno - 1]
-                if raw.endswith("\n"):
-                    raw = raw[:-1]
-                var line = raw.lstrip(" \t\f")
-                if line.strip() != "":
-                    out += "    " + line + "\n"
-                    try:
-                        out += _ny_tb_marks(raw, pos)
-                    except BaseException:
-                        pass
-                    if tb._ny_vals is not None and _ny_tb_values_on():
-                        try:
-                            out += _ny_tb_values_text(raw, pos, tb._ny_vals, None, fr.f_code, fn)
-                        except BaseException:
-                            pass
-        tb = tb.tb_next
-    if count > 3:
-        out += "  [Previous line repeated " + str(count - 3) + " more time" + ("s" if count - 3 > 1 else "") + "]\n"
-    return out
+    # round 88: the "positions" chunk's (the entries with their marker lines)
+    _ny_load_chunk("positions")
+    return _ny_tb_lines(tb, cache)
 
 def _ny_exc_line(e):
     var t = type(e)

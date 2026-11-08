@@ -2081,6 +2081,13 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   pending flag outside `evalP`'s dispatch calls `noteFault(node)`.**
   `tb_lasti`/`f_lasti` are computed when read, from the VM compiler's table
   of the same function (`_ny_code_lt`).
+- **A traceback object has four fields** (tb_next, `_ny_ln` - the line and
+  the position in one int -, `_ny_loc`, `_ny_frame`; `tb_lineno` /
+  `tb_lasti` are the prelude's properties over `_ny_ln`): a fifth field
+  takes an instance's fields out of their inline chunk, two allocations per
+  entry on every raise. **What reads or draws positions lives in the prelude
+  chunk "positions"** (src/NyPreludePositions.cpp), loaded by stubs: keep
+  new helpers of that kind there, not in the startup prelude.
 - `co_positions()` / `co_lines()` / `co_linetable` / `co_firstlineno` on
   every code object both engines make, `dis.Instruction.positions`,
   `inspect.getframeinfo().positions`; marker lines (`~~~^~~~`) in the

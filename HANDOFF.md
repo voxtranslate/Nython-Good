@@ -715,7 +715,8 @@ now prints, on both engines, as python3.12 does:
   decodes. A method call's name load is located at `o.m`
   (`VMCode::meth_name_at`), so a method that is not there fails there as
   CPython's LOAD_ATTR. `tb_lasti` is 2 * the failing instruction's index
-  (`tb_lasti_of`), set where the entry is made (`tb_here`, one store).
+  (`tb_lasti_of`), kept where the entry is made (`tb_here`) with the line
+  in one int, `_ny_ln = -((lasti + 1) << 32 | line)`.
 - **The interpreter**: a traceback entry is located at the node that raised
   in its frame. `evalNode` holds a `FaultNote` whose destructor only an
   unwinding C++ exception runs (the normal return disarms it and GCC drops
@@ -727,9 +728,20 @@ now prints, on both engines, as python3.12 does:
   `PyFrame::site` (runFunctionBody's two pend call sites). `tbRecord` takes
   the slot for its frame (a stale one is told apart by statement, depth and
   span) and keeps the node's span in the entry (`TbRec::span` -> the
-  traceback's `_ny_span`); its line is the span's (CPython's tb_lineno).
-  `tb_lasti` is computed when read (the prelude's `_ny_span_lasti`): the
-  instruction of the code as the VM compiles it located at that span.
+  traceback's `_ny_ln`, the packed span `line << 32 | (end line - line) <<
+  24 | col << 12 | end col`, whose line is CPython's tb_lineno). `tb_lasti`
+  is computed when read (`_ny_span_lasti`): the instruction of the code as
+  the VM compiles it located at that span.
+- **A traceback object keeps four fields** (tb_next, `_ny_ln`, `_ny_loc`,
+  `_ny_frame`): an instance's first four are inline, a fifth allocates a
+  chunk (two allocations and frees per entry - measured on bm_exceptions).
+  `tb_lineno` / `tb_lasti` / `_ny_span` are the prelude's properties over
+  `_ny_ln`.
+- **What reads and draws positions is a lazily loaded prelude chunk**,
+  "positions" (src/NyPreludePositions.cpp: code objects' co_positions /
+  co_lines / co_linetable, f_lasti / tb_lasti on the interpreter, the marker
+  lines, the values renderer), loaded by stubs and by `_ny_tb_lines`: in the
+  startup prelude it cost ~9% of `-c pass`.
 
 ### Code objects
 
