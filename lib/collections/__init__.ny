@@ -417,6 +417,14 @@ class odict_items(dict_items):
         return "odict_items(" + repr(list(self)) + ")"
 
 
+# (CPython's collections module has no such names: the classes keep their
+# names, the module only private ones)
+_odict_keys = odict_keys
+_odict_values = odict_values
+_odict_items = odict_items
+del odict_keys, odict_values, odict_items
+
+
 def _ny_odict_view(cls, od):
     v = object.__new__(cls)
     object.__setattr__(v, "_ny_mapping", od.data)
@@ -425,13 +433,13 @@ def _ny_odict_view(cls, od):
 
 class OrderedDict(_DictWrapper):
     def keys(self):
-        return _ny_odict_view(odict_keys, self)
+        return _ny_odict_view(_odict_keys, self)
 
     def values(self):
-        return _ny_odict_view(odict_values, self)
+        return _ny_odict_view(_odict_values, self)
 
     def items(self):
-        return _ny_odict_view(odict_items, self)
+        return _ny_odict_view(_odict_items, self)
 
     def __init__(self, data=None, **kw):
         self.data = {}
