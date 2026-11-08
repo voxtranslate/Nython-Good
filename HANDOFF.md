@@ -667,7 +667,7 @@ cbp (80 units) and the API baseline clean; under Wine (64-bit) vm_audit124
 
 ## 0z10. Round 88, part N — dict keys are objects, and stateful model-based differential testing of mappings (vm_audit129, `tools/difftest.py --stateful`)
 
-`examples/vm_audit129.ny` (@@CHECKS@@ checks; a `# nython: python` file) passes on
+`examples/vm_audit129.ny` (146 checks; a `# nython: python` file) passes on
 both engines and under python3.11, 3.12 and 3.13 with the same results. Sweep
 against e1a8f8d (`/tmp/t88/nython_base`, inside a checkout of its commit):
 @@SWEEP@@
@@ -774,6 +774,14 @@ a bigger view is iterated over the smaller, else other's elements in the view
   instance whose class has no `__iter__` and a `__getitem__` of its own reaches
   the iterating builtins as itself (`iterByGetitem` / `iter_by_getitem`,
   `nyrt::iter_consumer`).
+- The same rule reaches a list subclass's `+=` and its delegated methods that
+  iterate an argument (`extend`, `update`, `union`, ... - `_ny_bdelegate`'s
+  `imethod`), and the int/float mirrors' `< <= > >=` decline what is no int or
+  float, so the other side's reflected method answers or the error names the
+  subclass (`I(1) < frozenset()`).
+- Interpreter: `max` asked an object's `__lt__` (`orderValues`) where CPython's
+  min_max asks `item > best` - `__gt__`, or the other side's `__lt__`; the VM
+  already did (`sortOrder<true>` now does).
 - Left: `super(int, 1).x`'s message and `'a'(*None)`'s callee text (messages
   about calls, not values or keys).
 
@@ -784,7 +792,19 @@ a bigger view is iterated over the smaller, else other's elements in the view
   a function doing `a |= b`, did not change. They change in place now (the
   interpreter's evalAugAssignment, the VM's `binop_inplace`), the objects kept
   as the binary operation keeps them; `d |= pairs` takes any update argument
-  (CPython's dict_ior); a frozenset's `|=` still makes a new one.
+  (CPython's dict_ior); a frozenset's `|=` still makes a new one. On the VM a
+  dict or set subclass's instance on the right was asked first (`D.__ror__`,
+  the mirror's: a new object) - a plain dict's / set's own in-place operation
+  comes first now, as CPython's `dict.__ior__` / `set.__ior__`; the
+  interpreter takes a set subclass's instance on the right as its set.
+- VM: `d.setdefault(B(b'a'), v)` on a dict subclass's instance stored the
+  plain bytes (the builtin-method argument unwrap stripped the key):
+  `dict.setdefault` stores its arguments as given, as `list.append` does.
+- **The VM's builtin bridge handed the interpreter key texts that name a VM
+  object** (`"\x01ov0x..."`, an id only the VM's key table knows): pickle of
+  `{H(): 0}` on the VM wrote `None` as the key (on the base too). Such keys
+  now cross with their object as the key object, and `copy_back` leaves them
+  to the VM's table.
 - **"dictionary keys changed during iteration"** (CPython's
   dictiter_iternextkey: an entry found after as many as the dict held when the
   walk began - a key deleted and another added, the size unchanged): the
@@ -820,6 +840,18 @@ a bigger view is iterated over the smaller, else other's elements in the view
   methods).
 - `x is x` of a NaN was False (identity of an immediate float compared it with
   ==); it is True (two NaNs are one value here - floats have no identity).
+- lib/collections (Nython's own wrappers, see "Not done"): OrderedDict
+  iterates as CPython's odict iterator (`_NyODictIter`: "OrderedDict mutated
+  during iteration" while a next key remains - none once the last key was
+  yielded -, "changed size", `reversed`), its views are `odict_keys` /
+  `odict_values` / `odict_items` (private module names, as CPython's module
+  has none), it and defaultdict pickle as CPython's (`__reduce__` with an
+  items iterator); the wrappers iterate the live dict (a change in the loop
+  is CPython's RuntimeError; they walked a copy), have `__reversed__` (it walked
+  `c[0]`, `c[1]` ...) and `clear()` empties the dict itself; Counter's binary
+  operators decline a non-Counter (so `Counter | OrderedDict` is OrderedDict's),
+  `Counter | dict` is the dict's reflected union, `del c[missing]` is no
+  KeyError, `update` adds in CPython's order (count + old).
 - lib/collections: `Counter(mapping)` into an empty Counter copies the items as
   they are (CPython's fast path; it added counts, `0 + 'w'`), `most_common` and
   the repr sort by the count alone and fall back to the items when counts do
@@ -898,9 +930,20 @@ as the oracle.
   its containers compare by identity first).
 - lib/collections' OrderedDict, defaultdict and Counter wrap a dict instead of
   deriving from it (`isinstance(Counter(), dict)` is False, CPython True);
-  ChainMap's `keys()`/`items()` are lists (CPython's KeysView/ItemsView);
-  OrderedDict and defaultdict do not pickle as CPython's bytes. Their key
-  objects are right (they come from the wrapped dict).
+  ChainMap's `keys()`/`items()` are lists (CPython's KeysView/ItemsView); an
+  odict view iterates as a dict view (CPython's odict iterator rules apply to
+  the OrderedDict itself only). Their key objects are right (they come from
+  the wrapped dict). Messages name them `collections.Counter`,
+  `collections.odict_keys` (round 87's rule for the library's classes, which
+  CPython's C types follow - not its pure-Python ones).
+- Iteration that deletes a key and adds another (undefined behaviour in the
+  language) raises "keys changed" where CPython's own answer depends on its
+  table layout: a non-str key added to a str-only dict converts CPython's
+  table (a compaction), so CPython does not raise there; the stateful
+  generator leaves that one case out.
+- pickle memoizes equal str objects as one (Nython's strings are values), so a
+  protocol 0 pickle of a bytes subclass next to an equal str key reuses the
+  memo entry where CPython writes the string again.
 - `f(**{S('a'): 1})`: the function's kwargs have the plain str key (CPython
   keeps the S object); `obj.__dict__[S('x')] = 1` stores the field as a str.
 - A tuple key is rebuilt from its text when it holds no key object of its own

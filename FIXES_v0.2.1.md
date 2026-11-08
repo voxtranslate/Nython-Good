@@ -5830,7 +5830,7 @@ both engines and under python3).
 
 ### Round 88, part N — dict keys are objects, stateful differential testing of mappings (`HANDOFF.md` §0z10)
 
-New test: `vm_audit129` (131 checks; both engines, all of them under python3.11/3.12/3.13). New tool mode: `tools/difftest.py --stateful` (state-machine differential testing of dicts, sets and views over a key universe of ==/hash equivalence classes, shrinking operations then keys).
+New test: `vm_audit129` (146 checks; both engines, all of them under python3.11/3.12/3.13). New tool mode: `tools/difftest.py --stateful` (state-machine differential testing of dicts, sets and views over a key universe of ==/hash equivalence classes, shrinking operations then keys).
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -5848,7 +5848,13 @@ New test: `vm_audit129` (131 checks; both engines, all of them under python3.11/
 | `max(C1(1), C1(2))` of an int subclass with `__getitem__`: a TypeError naming 'list'; `list(C1(1))` iterated the int | min/max read their first argument as an iterable even with several; the payload was iterated | several arguments are compared; such an instance is iterated by `__getitem__` |
 | `x is x` False for a NaN (both engines) | identity of an immediate float compared with == | two NaNs are one value |
 | collections: `Counter({1: 'w'})` raised; `Counter` repr/most_common with non-number counts; Counter pickled with NEWOBJ; `OrderedDict.fromkeys` missing; OrderedDict/defaultdict/UserDict had no `|`/`|=`; `c |= d` of Counters not in place; `d.update(Counter(...))` read it as pairs (both engines) | Nython's own wrappers | CPython's behaviours (`__reduce__`, `fromkeys`, `__or__`/`__ror__`/`__ior__`, in-place multiset operators; dict.update takes any object with `keys()`) |
-| set/frozenset subclasses copied and pickled empty (`FS()`) | no `__reduce__` on the mirrors | CPython's set_reduce |
+| set/frozenset subclasses copied and pickled empty (`FS()`) | no `__reduce__` on the mirrors | CPython's set_reduce (and pickle uses it for them) |
+| VM: `a |= D(...)` in a function (a dict subclass on the right) made a new dict | the right operand's reflected `__ror__` (the mirror's) was asked first | a plain dict's / set's in-place operation first, as CPython |
+| VM: `d.setdefault(B(b'a'), v)` of a dict subclass stored plain bytes | the builtin-method argument unwrap stripped the key | `dict.setdefault` stores its arguments as given |
+| VM: pickle of `{H(): 0}` wrote `None` as the key (base too) | the builtin bridge handed over a key text naming a VM object | such keys cross with their object |
+| Interpreter: `max(a, b)` of objects called `__lt__` | the ordering helper asked `<` first | CPython's min_max: `item > best` (`__gt__`, reflected `__lt__`) |
+| `.py`: a list subclass's `+=` / `extend(2)`, a set subclass's `update(3)` iterated the int; `I(1) < frozenset()` named 'int' | the mirrors' Nython code | `_ny_py_iterable` in those methods; the int/float mirrors decline non-numbers |
+| collections: OrderedDict iterated a copy (no "OrderedDict mutated during iteration"), its views were dict_keys, it and defaultdict pickled with NEWOBJ; `reversed(Counter())` walked `c[0]`, `c[1]`...; `Counter | OrderedDict` used the other's values; `del c[missing]` raised | Nython's wrappers | CPython's odict iterator rules, odict_keys/values/items, `__reduce__`s, `__reversed__`, Counter's operators declining non-Counters, its `__delitem__` |
 
 ## Round 87
 
