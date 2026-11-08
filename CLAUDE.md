@@ -2166,7 +2166,14 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   takes an instance's fields out of their inline chunk, two allocations per
   entry on every raise. **What reads or draws positions lives in the prelude
   chunk "positions"** (src/NyPreludePositions.cpp), loaded by stubs: keep
-  new helpers of that kind there, not in the startup prelude.
+  new helpers of that kind there, not in the startup prelude (the engines'
+  uncaught report, `_ny_format_exc` and sys.excepthook's body are there too).
+- **File names are interned**: `Location::filename` is a `FileName`
+  (include/Location.hpp), a pointer into a never-freed, mutex-guarded table
+  that reads as a std::string (`str()`, `c_str()`, conversion, ==); a token
+  copies a pointer. Read it with `Token::fileNameRef()` / `.str()`, not
+  `fileName()` (a copy), on any path that runs per token or per call; pass
+  `.str()` to fmt::format.
 - `co_positions()` / `co_lines()` / `co_linetable` / `co_firstlineno` on
   every code object both engines make, `dis.Instruction.positions`,
   `inspect.getframeinfo().positions`; marker lines (`~~~^~~~`) in the

@@ -895,7 +895,8 @@ VM - so the program runs unchanged and at full speed with the option off.
   session's uncaught error shows its line, marker line and operand values
   in the Debug view); ide_lint, `ide_memprobe.py --check` (idle 0, typing 0
   KB), cbp (85 units), ny_classcheck and the API baseline clean.
-- `python3 tools/sweep.py --timeout 900 -j 2 --base /tmp/t88/nython_base`:
+- `python3 tools/sweep.py --timeout 900 -j 2 --base /tmp/t88/nython_base`
+  (again after the file names were interned):
   486 runs, 0 not ok; 0 regressions; "fixed": vm_audit131 (new),
   vm_audit108 (its updated check fails on the base) and vm_audit101 (the
   base binary run in this tree imports this tree's lib/traceback.ny, which
@@ -908,34 +909,42 @@ VM - so the program runs unchanged and at full speed with the option off.
   `Z:\...\lib\json\__init__.ny` ("\\" throughout: §0z9's "a module's
   `__file__` joins with "/" there" is done); `sys.argv[0]` stays
   `sub/main1.py`. No new warning (pe_unwind_check clean).
+- **File names interned** (follow-up): `Location::filename` is a
+  `FileName` (include/Location.hpp) - a pointer into a process-wide table
+  of names, never freed, guarded by a mutex, that reads as the std::string
+  it names (conversion, `str()`, `c_str()`, `size()`, comparisons, `<<`;
+  equal names are one pointer). Every token copied its file name as a
+  std::string, an allocation per copy once the name passed the 15-byte
+  inline buffer - every absolute path, library modules' included; the lexer
+  now copies a pointer. `Token::fileNameRef()` reads it without a copy.
 - **Costs** (callgrind instructions, the base e1a8f8d against this):
-  `-c pass` interpreter +1.6% (196.5M -> 199.6M), VM +2.0% (222.3M ->
-  226.8M): the startup prelude's stubs and the traceback object's
-  properties (before the "positions" chunk: +9.9% / +10.2%). Parsing
-  ide_core.ny (1649 lines, the same absolute path for both) +2.8% (the
-  whole `--check` +2.1%; before the binary-operator levels lost their
-  wrappers and the byte columns were looked at per line: +24%). The
-  benchmarks' work (each run less the same file without its final main()
-  call): fib interpreter +0.5%, VM 0.0%; richards +0.4% / +0.2%; closures
-  +0.3% / 0.0%; exceptions +2.3% / +0.9% - the interpreter's C++ throws
-  unwind through evalNode's FaultNote landing pads (the personality routine
-  reads ~40% more call-site entries: ~4,000 instructions more per throw;
-  4,800 throws in the benchmark), the VM's `tb_lasti_of` per entry. Before
-  the traceback object kept four fields, a fifth (`_ny_span`) cost
-  bm_exceptions +7% on the interpreter (two allocations per entry). The IDE's
-  memory per frame / key / scroll is unchanged (ide_memprobe).
+  `-c pass` interpreter -9.0% (196.5M -> 178.8M), VM -8.5% (222.3M ->
+  203.5M); `-c "import asyncio, email.message, decimal"` -13.8% / -13.1%;
+  parsing ide_core.ny (1649 lines, the same absolute path for both) -22.7%
+  (the whole `--check` -17.1%); importing a 1,500-line module beside the
+  script by a short relative name (`import tmcopy`, which was "tmcopy.ny"
+  with its name inline before) -6.5% / -5.5%. Before the names were
+  interned: +1.6% / +2.0%, +2.8% and ~+17% respectively. The startup
+  prelude is smaller than at e1a8f8d (154,440 bytes against 155,914): what
+  only tracebacks and code objects need - code objects' positions, the
+  marker lines, the values, the engines' report of an uncaught exception
+  and sys.excepthook's body (`_ny_format_uncaught` / `_ny_excepthook` /
+  `_ny_format_exc` are stubs) - is the "positions" chunk. The benchmarks'
+  work (each run less the same file without its final main() call): fib
+  interpreter +0.9%, VM +0.3%; exceptions +2.6% / +0.9% (their setup -8.5%
+  / -7.9%, so each whole run costs less than at e1a8f8d); before the names
+  were interned richards +0.4% / +0.2%, closures +0.3% / 0.0%. The
+  exceptions benchmark: the
+  interpreter's C++ throws unwind through evalNode's FaultNote landing pads
+  (the personality routine reads ~40% more call-site entries: ~4,000
+  instructions more per throw; 4,800 throws in the benchmark), the VM's
+  `tb_lasti_of` per entry. Before the traceback object kept four fields, a
+  fifth (`_ny_span`) cost bm_exceptions +7% on the interpreter (two
+  allocations per entry). The IDE's memory per frame / key / scroll is
+  unchanged (ide_memprobe).
 
 ### Not done
 
-- **A token's file name is a std::string** (`Location::filename`): a
-  short relative name fitted its 15-byte inline buffer, an absolute one
-  allocates on every token copy. With `__file__` absolute, importing a
-  1,500-line module found beside the script (`import tmcopy`, which was
-  "tmcopy.ny") parses ~17% slower than at e1a8f8d; library modules were
-  already absolute and are unchanged. The remedy is to intern file names
-  (a pointer into a process-wide table) in `Location` - a change to the
-  lexer's Token, which every unit includes and part O's parser work
-  touches; not done here.
 - The VM's `[VMError]` report has no "  at file:line" footer (as before;
   CPython prints none either).
 - co_positions() lists Nython's instructions (on the interpreter, those the
