@@ -155,6 +155,9 @@ def _t_norm_dim(d, nd):
     return d
 
 # ── scalar fast paths (0-d op 0-d): plain arithmetic, no native call ────────
+# comparisons make bool tensors that carry no gradient
+var _t_cmp = {"eq": true, "ne": true, "lt": true, "le": true, "gt": true, "ge": true}
+
 def _t_bin_scalar(op, a, b):
     var x = a.data
     var y = b.data
@@ -168,6 +171,9 @@ def _t_bin_scalar(op, a, b):
     else:
         v = nt_binary(op, x, [], y, [])[0][0]
     var out = Tensor(v, false, [])
+    if _t_cmp.has_key(op):
+        out._dtype = "bool"
+        return out
     if _grad_state[0] and (a.requires_grad or b.requires_grad):
         out.requires_grad = true
         out._prev = [a, b]
@@ -220,6 +226,16 @@ def _t_bin_generic_bw(op, a, b, out, g):
         else:
             a._acc(0.0)
             b._acc(g)
+    elif op == "atan2":
+        var den = a.data * a.data + b.data * b.data
+        a._acc(g * b.data / den)
+        b._acc(0.0 - g * a.data / den)
+    elif op == "fmod":
+        a._acc(g)
+        b._acc(0.0 - g * nt_unary("trunc", a.data / b.data)[0])
+    elif op == "floordiv":
+        a._acc(0.0)
+        b._acc(0.0)
     else:
         raise RuntimeError("no gradient for comparison op '" + op + "'")
 
@@ -278,6 +294,9 @@ def _t_bin(op, a, b):
     if len(so) == 0:
         d = d[0]
     var out = Tensor(d, false, so)
+    if _t_cmp.has_key(op):
+        out._dtype = "bool"
+        return out
     if _grad_state[0] and (a.requires_grad or b.requires_grad):
         out.requires_grad = true
         out._prev = [a, b]
@@ -322,6 +341,26 @@ def _t_bin(op, a, b):
                 if b.requires_grad:
                     var mb = nt_binary("sub", 1.0, [], ma, so)[0]
                     _t_acc(b, nt_binary("mul", g, so, mb, so)[0], so)
+            elif op == "atan2":
+                # d atan2(y, x): y = a, x = b;  da = x / (x^2 + y^2),  db = -y / (x^2 + y^2)
+                var den = nt_binary("add", nt_unary("square", a.data), sa, nt_unary("square", b.data), sb)
+                var dd2 = den[0]
+                if a.requires_grad:
+                    _t_acc(a, nt_binary("mul", g, so, nt_binary("div", b.data, sb, dd2, den[1])[0], so)[0], so)
+                if b.requires_grad:
+                    var q2 = nt_binary("div", a.data, sa, dd2, den[1])[0]
+                    _t_acc(b, nt_unary("neg", nt_binary("mul", g, so, q2, so)[0]), so)
+            elif op == "fmod":
+                if a.requires_grad:
+                    _t_acc(a, g, so)
+                if b.requires_grad:
+                    var qq = nt_unary("trunc", nt_binary("div", a.data, sa, b.data, sb)[0])
+                    _t_acc(b, nt_unary("neg", nt_binary("mul", g, so, qq, so)[0]), so)
+            elif op == "floordiv":
+                if a.requires_grad:
+                    _t_acc(a, nt_binary("mul", g, so, 0.0, [])[0], so)
+                if b.requires_grad:
+                    _t_acc(b, nt_binary("mul", g, so, 0.0, [])[0], so)
             else:
                 raise RuntimeError("no gradient for comparison op '" + op + "'")
         out._bw = _bw
@@ -699,10 +738,26 @@ class Tensor:
     # past ~900 nodes. A non-scalar output is seeded with ones unless a
     # gradient is given (PyTorch requires the gradient for non-scalars; the
     # older Variable API seeded ones, and code relies on that).
-    def backward(self, gradient=none):
+    def backward(self, gradient=none, retain_graph=none, create_graph=false, inputs=none):
         if not self.requires_grad:
-            raise RuntimeError("backward(): tensor does not require grad and has no grad_fn")
+            raise RuntimeError("element 0 of tensors does not require grad and does not have a grad_fn")
+        if create_graph:
+            raise NotImplementedError("backward(create_graph=True): higher-order gradients go through torch.autograd.functional.hessian / hvp (finite-difference over exact first-order gradients)")
         var s = self.shape
+        var topo = _t_topo(self)
+        # gradients already stored in the leaves are set aside, so hooks and
+        # `inputs=` see only what this sweep produces, then added back
+        var prior = []
+        var i = 0
+        while i < len(topo):
+            var nd = topo[i]
+            if nd._prev == none:
+                prior.append(nd.grad)
+                nd.grad = none
+            else:
+                prior.append(none)
+                nd.grad = none
+            i = i + 1
         if gradient == none:
             if len(s) == 0:
                 self.grad = 1.0
@@ -712,39 +767,45 @@ class Tensor:
             self.grad = gradient.data
         else:
             self.grad = gradient
-        var topo = []
-        var seen = {}
-        var stack = [self]
-        var state = [0]
-        while len(stack) > 0:
-            var top = len(stack) - 1
-            var node = stack[top]
-            if state[top] == 0:
-                var key = id(node)
-                if seen.has_key(key):
-                    stack.pop()
-                    state.pop()
-                else:
-                    seen[key] = true
-                    state[top] = 1
-                    var ps = node._prev
-                    if ps != none:
-                        var j = 0
-                        while j < len(ps):
-                            if ps[j].requires_grad and not seen.has_key(id(ps[j])):
-                                stack.append(ps[j])
-                                state.append(0)
-                            j = j + 1
-            else:
-                stack.pop()
-                state.pop()
-                topo.append(node)
-        var i = len(topo) - 1
+        i = len(topo) - 1
         while i >= 0:
             var v = topo[i]
-            if v._bw != none and v.grad != none:
-                v._bw(v.grad)
+            if v.grad != none:
+                if v._hooks != none:
+                    var hk = 0
+                    while hk < len(v._hooks):
+                        var rr = v._hooks[hk](Tensor(v.grad, false, v.shape))
+                        if rr != none:
+                            v.grad = _t_wrap(rr).data
+                        hk = hk + 1
+                if v._bw != none:
+                    v._bw(v.grad)
+                    if not v._retain:
+                        v.grad = none
             i = i - 1
+        # restore the earlier leaf gradients, summed with this sweep's
+        i = 0
+        while i < len(topo):
+            var lf = topo[i]
+            if lf._prev == none:
+                var keep = true
+                if inputs != none:
+                    keep = false
+                    var q = 0
+                    while q < len(inputs):
+                        if inputs[q] is lf:
+                            keep = true
+                        q = q + 1
+                if not keep:
+                    lf.grad = prior[i]
+                elif prior[i] != none:
+                    if lf.grad == none:
+                        lf.grad = prior[i]
+                    elif type(lf.grad) == "list":
+                        lf.grad = tensor_add(prior[i], lf.grad)
+                    else:
+                        lf.grad = prior[i] + lf.grad
+            i = i + 1
 
     def zero_grad(self):
         self.grad = none
@@ -757,6 +818,7 @@ class Tensor:
         return self
 
     def retain_grad(self):
+        self._retain = true
         return self
 
     # ── info ────────────────────────────────────────────────────────────────
@@ -1148,6 +1210,43 @@ class Tensor:
     def _accum(self, g):
         self._acc(g)
 
+
+# dtype tag: "bool" for comparison results, none otherwise (see torch_ops.ny)
+Tensor._dtype = none
+Tensor._hooks = none
+Tensor._retain = false
+
+# every node reachable from root through _prev that requires grad, parents
+# before children (an explicit stack: graphs of any depth)
+def _t_topo(root):
+    var topo = []
+    var seen = {}
+    var stack = [root]
+    var state = [0]
+    while len(stack) > 0:
+        var top = len(stack) - 1
+        var node = stack[top]
+        if state[top] == 0:
+            var key = id(node)
+            if seen.has_key(key):
+                stack.pop()
+                state.pop()
+            else:
+                seen[key] = true
+                state[top] = 1
+                var ps = node._prev
+                if ps != none:
+                    var j = 0
+                    while j < len(ps):
+                        if ps[j].requires_grad and not seen.has_key(id(ps[j])):
+                            stack.append(ps[j])
+                            state.append(0)
+                        j = j + 1
+        else:
+            stack.pop()
+            state.pop()
+            topo.append(node)
+    return topo
 
 # ── Parameter / Variable (factories, not subclasses: see LANGUAGE NOTES) ────
 def Parameter(data, requires_grad=true):

@@ -30,6 +30,12 @@
 #include <random>
 #include <sstream>
 #include <unordered_map>
+#ifndef M_LN2
+#define M_LN2 0.69314718055994530942
+#endif
+#ifndef M_LN10
+#define M_LN10 2.30258509299404568402
+#endif
 #ifndef M_PI   // not in strict C++20 on MinGW (the Windows build)
 #define M_PI 3.14159265358979323846
 #endif
@@ -262,6 +268,50 @@ BinF bin_fn(const std::string& op) {
     if (it == m.end()) fail("ValueError", "unknown binary op '" + op + "'");
     return it->second;
 }
+
+// special functions for the unary table
+double digamma_(double x) {
+    if (x != x) return x;
+    if (x <= 0 && x == std::floor(x)) return x == 0 ? (std::signbit(x) ? INFINITY : -INFINITY) : NAN;
+    double r = 0;
+    if (x < 0) return digamma_(1.0 - x) - M_PI / std::tan(M_PI * x);   // reflection
+    while (x < 10) { r -= 1.0 / x; x += 1.0; }
+    double f = 1.0 / (x * x);
+    return r + std::log(x) - 0.5 / x - f * (1.0 / 12 - f * (1.0 / 120 - f * (1.0 / 252 - f * (1.0 / 240 - f * (1.0 / 132)))));
+}
+double trigamma_(double x) {
+    if (x != x) return x;
+    if (x <= 0 && x == std::floor(x)) return INFINITY;
+    if (x < 0) { double s = std::sin(M_PI * x); return -trigamma_(1.0 - x) + M_PI * M_PI / (s * s); }
+    double r = 0;
+    while (x < 10) { r += 1.0 / (x * x); x += 1.0; }
+    double f = 1.0 / (x * x);
+    return r + 1.0 / x + 0.5 * f + (1.0 / x) * f * (1.0 / 6 - f * (1.0 / 30 - f * (1.0 / 42 - f * (1.0 / 30))));
+}
+double erfinv_(double y) {
+    if (y != y || y < -1 || y > 1) return NAN;
+    if (y == 1) return INFINITY;
+    if (y == -1) return -INFINITY;
+    // Giles' single-precision start, then Halley steps on erf(x) = y
+    double w = -std::log((1.0 - y) * (1.0 + y)), x;
+    if (w < 5.0) {
+        w -= 2.5;
+        x = 2.81022636e-08; x = 3.43273939e-07 + x * w; x = -3.5233877e-06 + x * w; x = -4.39150654e-06 + x * w;
+        x = 0.00021858087 + x * w; x = -0.00125372503 + x * w; x = -0.00417768164 + x * w; x = 0.246640727 + x * w; x = 1.50140941 + x * w;
+    } else {
+        w = std::sqrt(w) - 3.0;
+        x = -0.000200214257; x = 0.000100950558 + x * w; x = 0.00134934322 + x * w; x = -0.00367342844 + x * w;
+        x = 0.00573950773 + x * w; x = -0.0076224613 + x * w; x = 0.00943887047 + x * w; x = 1.00167406 + x * w; x = 2.83297682 + x * w;
+    }
+    x *= y;
+    for (int i = 0; i < 3; i++) {
+        double e = std::erf(x) - y, d = 2.0 / std::sqrt(M_PI) * std::exp(-x * x);
+        x -= e / (d + x * e);
+    }
+    return x;
+}
+double sinc_(double x) { if (x == 0) return 1.0; double t = M_PI * x; return std::sin(t) / t; }
+const double SELU_ALPHA = 1.6732632423543772848170429916717, SELU_SCALE = 1.0507009873554804934193349852946;
 using UnF = double (*)(double);
 UnF un_fn(const std::string& op) {
     static const std::unordered_map<std::string, UnF> m = {
@@ -297,6 +347,32 @@ UnF un_fn(const std::string& op) {
         {"hardswish", [](double x) { return x <= -3 ? 0.0 : (x >= 3 ? x : x * (x + 3.0) / 6.0); }},
         {"softsign", [](double x) { return x / (1.0 + std::fabs(x)); }},
         {"logsigmoid", [](double x) { return -softplus(-x); }},
+        {"asin", [](double x) { return std::asin(x); }},
+        {"acos", [](double x) { return std::acos(x); }},
+        {"atan", [](double x) { return std::atan(x); }},
+        {"sinh", [](double x) { return std::sinh(x); }},
+        {"cosh", [](double x) { return std::cosh(x); }},
+        {"asinh", [](double x) { return std::asinh(x); }},
+        {"acosh", [](double x) { return std::acosh(x); }},
+        {"atanh", [](double x) { return std::atanh(x); }},
+        {"log2", [](double x) { return std::log2(x); }},
+        {"log10", [](double x) { return std::log10(x); }},
+        {"exp2", [](double x) { return std::exp2(x); }},
+        {"erfc", [](double x) { return std::erfc(x); }},
+        {"erfinv", [](double x) { return erfinv_(x); }},
+        {"lgamma", [](double x) { return std::lgamma(x); }},
+        {"digamma", [](double x) { return digamma_(x); }},
+        {"frac", [](double x) { return x - std::trunc(x); }},
+        {"sinc", [](double x) { return sinc_(x); }},
+        {"logit", [](double x) { return std::log(x / (1.0 - x)); }},
+        {"relu6", [](double x) { return x < 0 ? 0.0 : (x > 6 ? 6.0 : x); }},
+        {"selu", [](double x) { return SELU_SCALE * (x > 0 ? x : SELU_ALPHA * std::expm1(x)); }},
+        {"tanhshrink", [](double x) { return x - std::tanh(x); }},
+        {"isinf", [](double x) { return std::isinf(x) ? 1.0 : 0.0; }},
+        {"isfinite", [](double x) { return std::isfinite(x) ? 1.0 : 0.0; }},
+        {"isposinf", [](double x) { return (std::isinf(x) && x > 0) ? 1.0 : 0.0; }},
+        {"isneginf", [](double x) { return (std::isinf(x) && x < 0) ? 1.0 : 0.0; }},
+        {"signbit", [](double x) { return std::signbit(x) ? 1.0 : 0.0; }},
     };
     auto it = m.find(op);
     if (it == m.end()) fail("ValueError", "unknown unary op '" + op + "'");
@@ -333,6 +409,28 @@ double un_grad(const std::string& op, double x, double y, double g) {
     if (op == "hardswish") return x <= -3 ? 0.0 : (x >= 3 ? g : g * (2.0 * x + 3.0) / 6.0);
     if (op == "softsign") { double d = 1.0 + std::fabs(x); return g / (d * d); }
     if (op == "logsigmoid") return g * sigm(-x);
+    if (op == "asin") return g / std::sqrt(1.0 - x * x);
+    if (op == "acos") return -g / std::sqrt(1.0 - x * x);
+    if (op == "atan") return g / (1.0 + x * x);
+    if (op == "sinh") return g * std::cosh(x);
+    if (op == "cosh") return g * std::sinh(x);
+    if (op == "asinh") return g / std::sqrt(x * x + 1.0);
+    if (op == "acosh") return g / std::sqrt(x * x - 1.0);
+    if (op == "atanh") return g / (1.0 - x * x);
+    if (op == "log2") return g / (x * M_LN2);
+    if (op == "log10") return g / (x * M_LN10);
+    if (op == "exp2") return g * y * M_LN2;
+    if (op == "erfc") return -g * 2.0 / std::sqrt(M_PI) * std::exp(-x * x);
+    if (op == "erfinv") return g * 0.5 * std::sqrt(M_PI) * std::exp(y * y);
+    if (op == "lgamma") return g * digamma_(x);
+    if (op == "digamma") return g * trigamma_(x);
+    if (op == "frac") return g;
+    if (op == "sinc") { if (x == 0) return 0.0; double t = M_PI * x; return g * (std::cos(t) * t - std::sin(t)) / (t * x); }
+    if (op == "logit") return g / (x * (1.0 - x));
+    if (op == "relu6") return (x > 0 && x < 6) ? g : 0.0;
+    if (op == "selu") return g * SELU_SCALE * (x > 0 ? 1.0 : SELU_ALPHA * std::exp(x));
+    if (op == "tanhshrink") { double t = std::tanh(x); return g * t * t; }
+    if (op == "isinf" || op == "isfinite" || op == "isposinf" || op == "isneginf" || op == "signbit") return 0.0;
     if (op == "sign" || op == "floor" || op == "ceil" || op == "round" || op == "trunc" || op == "isnan") return 0.0;
     fail("ValueError", "no gradient rule for unary op '" + op + "'");
 }
@@ -1455,6 +1553,406 @@ NT_OP("nt_gather", {
         out[e] = (*x.d)[off];
     }
     return Val::vec(std::move(out));
+});
+
+
+// ── scans, sorting, scatter ──
+// Cumulative sum / product along dim.
+static Vec cumulate(const std::string& op, const Vec& x, const Shape& s, int64_t dim) {
+    int64_t outer, n, inner;
+    outer_inner(s, dim, outer, n, inner);
+    Vec out(x.size());
+    bool prod = op == "prod";
+    if (!prod && op != "sum") fail("ValueError", "unknown cumulative op '" + op + "'");
+    for (int64_t o = 0; o < outer; o++)
+        for (int64_t q = 0; q < inner; q++) {
+            double acc = prod ? 1.0 : 0.0;
+            for (int64_t j = 0; j < n; j++) {
+                int64_t i = (o * n + j) * inner + q;
+                acc = prod ? acc * x[i] : acc + x[i];
+                out[i] = acc;
+            }
+        }
+    return out;
+}
+NT_OP("nt_cumulate", {
+    need(a, 4, "nt_cumulate(op, x, shape, dim)");
+    std::string op = Sstr(a[0], "op");
+    T x = TS(a, 1, "x");
+    int64_t dim = norm_dim(I(a[3], "dim"), (int64_t)x.s.size());
+    if (x.s.empty()) return Val::vec(Vec(*x.d));
+    return Val::vec(cumulate(op, *x.d, x.s, dim));
+});
+NT_OP("nt_cumulate_bw", {
+    need(a, 5, "nt_cumulate_bw(op, x, shape, dim, grad)");
+    std::string op = Sstr(a[0], "op");
+    T x = TS(a, 1, "x");
+    Vec& g = V(a[4], "grad");
+    if (g.size() != x.d->size()) fail("ValueError", "cumulative gradient has the wrong size");
+    if (x.s.empty()) return Val::vec(Vec(g));
+    int64_t dim = norm_dim(I(a[3], "dim"), (int64_t)x.s.size());
+    int64_t outer, n, inner;
+    outer_inner(x.s, dim, outer, n, inner);
+    Vec dx(x.d->size(), 0.0);
+    for (int64_t o = 0; o < outer; o++)
+        for (int64_t q = 0; q < inner; q++) {
+            auto at = [&](int64_t j) { return (o * n + j) * inner + q; };
+            if (op == "sum") {
+                double acc = 0;
+                for (int64_t j = n - 1; j >= 0; j--) { acc += g[at(j)]; dx[at(j)] = acc; }
+            } else {
+                // d out_k / d x_j = prod_{i<=k, i != j} x_i: exact with zeros in x
+                double pre = 1.0;
+                for (int64_t j = 0; j < n; j++) {
+                    double run = pre, sum = 0;
+                    for (int64_t k = j; k < n; k++) {
+                        if (k > j) run *= (*x.d)[at(k)];
+                        sum += g[at(k)] * run;
+                    }
+                    dx[at(j)] = sum;
+                    pre *= (*x.d)[at(j)];
+                }
+            }
+        }
+    return Val::vec(std::move(dx));
+});
+// Index of the running maximum / minimum (cummax / cummin), first occurrence
+// of a tie replaced by the later one as torch does (>=).
+NT_OP("nt_cumarg", {
+    need(a, 4, "nt_cumarg(op, x, shape, dim)");
+    std::string op = Sstr(a[0], "op");
+    T x = TS(a, 1, "x");
+    bool mx = op == "max";
+    if (!mx && op != "min") fail("ValueError", "unknown cumulative op '" + op + "'");
+    if (x.s.empty()) return Val::vec(Vec{0.0}, true);
+    int64_t dim = norm_dim(I(a[3], "dim"), (int64_t)x.s.size());
+    int64_t outer, n, inner;
+    outer_inner(x.s, dim, outer, n, inner);
+    Vec out(x.d->size());
+    for (int64_t o = 0; o < outer; o++)
+        for (int64_t q = 0; q < inner; q++) {
+            int64_t best = 0;
+            for (int64_t j = 0; j < n; j++) {
+                double v = (*x.d)[(o * n + j) * inner + q], b = (*x.d)[(o * n + best) * inner + q];
+                if (v != v || (b == b && (mx ? v >= b : v <= b))) best = j;
+                if (b != b && v != v) best = j;
+                out[(o * n + j) * inner + q] = (double)best;
+            }
+        }
+    return Val::vec(std::move(out), true);
+});
+// Indices that sort each lane (stable; NaN sorts as the largest, as torch).
+NT_OP("nt_argsort", {
+    need(a, 4, "nt_argsort(x, shape, dim, descending)");
+    T x = TS(a, 0, "x");
+    bool desc = truthy(a[3]);
+    if (x.s.empty()) return Val::vec(Vec{0.0}, true);
+    int64_t dim = norm_dim(I(a[2], "dim"), (int64_t)x.s.size());
+    int64_t outer, n, inner;
+    outer_inner(x.s, dim, outer, n, inner);
+    Vec out(x.d->size());
+    std::vector<int64_t> idx((size_t)n);
+    for (int64_t o = 0; o < outer; o++)
+        for (int64_t q = 0; q < inner; q++) {
+            for (int64_t j = 0; j < n; j++) idx[j] = j;
+            auto val = [&](int64_t j) { return (*x.d)[(o * n + j) * inner + q]; };
+            std::stable_sort(idx.begin(), idx.end(), [&](int64_t i, int64_t j) {
+                double u = val(i), v = val(j);
+                bool nu = u != u, nv = v != v;
+                if (nu || nv) return desc ? (nu && !nv) : (!nu && nv);
+                return desc ? u > v : u < v;
+            });
+            for (int64_t j = 0; j < n; j++) out[(o * n + j) * inner + q] = (double)idx[j];
+        }
+    return Val::vec(std::move(out), true);
+});
+// scatter: out = base; for every element of index, out[.. index ..] (op)= src[same coordinate]
+NT_OP("nt_scatter", {
+    need(a, 8, "nt_scatter(base, shape, dim, index, index_shape, src, src_shape, mode)");
+    T base = TS(a, 0, "base");
+    T ix = TS(a, 3, "index");
+    T src = TS(a, 5, "src");
+    std::string mode = Sstr(a[7], "mode");
+    int64_t nd = (int64_t)base.s.size();
+    if ((int64_t)ix.s.size() != nd || (int64_t)src.s.size() != nd) fail("ValueError", "index, src and base must have the same number of dims");
+    int64_t dim = norm_dim(I(a[2], "dim"), nd);
+    auto bst = contiguous_strides(base.s), sst = contiguous_strides(src.s);
+    Vec out(*base.d);
+    std::vector<int64_t> cnt(out.size(), 0);
+    std::vector<int64_t> cid(nd, 0);
+    for (size_t e = 0; e < ix.d->size(); e++) {
+        int64_t rem = (int64_t)e, boff = 0, soff = 0;
+        for (int64_t d = nd - 1; d >= 0; --d) { cid[d] = rem % ix.s[d]; rem /= ix.s[d]; }
+        for (int64_t d = 0; d < nd; d++) {
+            int64_t c = cid[d], sc = cid[d];
+            if (d == dim) {
+                double v = (*ix.d)[e];
+                c = (int64_t)v;
+                if ((double)c != v || c < 0 || c >= base.s[d]) fail("IndexError", "scatter index " + std::to_string(v) + " out of range for size " + std::to_string(base.s[d]));
+            } else if (c >= base.s[d]) fail("ValueError", "index shape " + sstr(ix.s) + " exceeds the tensor's shape " + sstr(base.s));
+            if (sc >= src.s[d]) fail("ValueError", "index shape " + sstr(ix.s) + " exceeds src's shape " + sstr(src.s));
+            boff += c * bst[d]; soff += sc * sst[d];
+        }
+        double v = (*src.d)[soff], &t = out[boff];
+        if (mode == "set") t = v;
+        else if (mode == "add") t += v;
+        else if (mode == "mul") t *= v;
+        else if (mode == "amax") t = (t != t || v >= t) ? v : t;
+        else if (mode == "amin") t = (t != t || v <= t) ? v : t;
+        else if (mode == "mean") { t += v; cnt[boff]++; }
+        else fail("ValueError", "unknown scatter mode '" + mode + "'");
+    }
+    if (mode == "mean")
+        for (size_t i = 0; i < out.size(); i++) if (cnt[i] > 0) out[i] /= (double)(cnt[i] + 1);
+    return Val::vec(std::move(out));
+});
+
+
+// ── dense linear algebra (batched over leading dims; LAPACK conventions) ──
+namespace la {
+using M = std::vector<double>;
+// LU with partial pivoting of an n x n row-major matrix; returns sign (0 if singular)
+static int lu(M& a, int64_t n, std::vector<int64_t>& piv) {
+    int sign = 1;
+    piv.assign((size_t)n, 0);
+    for (int64_t k = 0; k < n; k++) {
+        int64_t p = k; double best = std::fabs(a[k * n + k]);
+        for (int64_t i = k + 1; i < n; i++) if (std::fabs(a[i * n + k]) > best) { best = std::fabs(a[i * n + k]); p = i; }
+        piv[k] = p;
+        if (best == 0.0) return 0;
+        if (p != k) { for (int64_t j = 0; j < n; j++) std::swap(a[k * n + j], a[p * n + j]); sign = -sign; }
+        for (int64_t i = k + 1; i < n; i++) {
+            a[i * n + k] /= a[k * n + k];
+            double f = a[i * n + k];
+            if (f != 0.0) for (int64_t j = k + 1; j < n; j++) a[i * n + j] -= f * a[k * n + j];
+        }
+    }
+    return sign;
+}
+static void lu_solve(const M& lu_, const std::vector<int64_t>& piv, int64_t n, M& b, int64_t k) {
+    for (int64_t i = 0; i < n; i++) if (piv[i] != i) for (int64_t j = 0; j < k; j++) std::swap(b[i * k + j], b[piv[i] * k + j]);
+    for (int64_t i = 0; i < n; i++) for (int64_t r = 0; r < i; r++) { double f = lu_[i * n + r]; if (f != 0.0) for (int64_t j = 0; j < k; j++) b[i * k + j] -= f * b[r * k + j]; }
+    for (int64_t i = n - 1; i >= 0; i--) {
+        for (int64_t r = i + 1; r < n; r++) { double f = lu_[i * n + r]; if (f != 0.0) for (int64_t j = 0; j < k; j++) b[i * k + j] -= f * b[r * k + j]; }
+        for (int64_t j = 0; j < k; j++) b[i * k + j] /= lu_[i * n + i];
+    }
+}
+// Cyclic Jacobi eigen-decomposition of a symmetric matrix: ascending eigenvalues, eigenvectors in columns.
+static void jacobi_eigh(M a, int64_t n, M& w, M& v) {
+    v.assign((size_t)(n * n), 0.0);
+    for (int64_t i = 0; i < n; i++) v[i * n + i] = 1.0;
+    for (int sweep = 0; sweep < 100; sweep++) {
+        double off = 0;
+        for (int64_t i = 0; i < n; i++) for (int64_t j = i + 1; j < n; j++) off += a[i * n + j] * a[i * n + j];
+        double dg = 0; for (int64_t i = 0; i < n; i++) dg += a[i * n + i] * a[i * n + i];
+        if (off <= 1e-30 * (off + dg) || off == 0.0) break;
+        for (int64_t p = 0; p < n; p++) for (int64_t q = p + 1; q < n; q++) {
+            double apq = a[p * n + q];
+            if (std::fabs(apq) < 1e-300) continue;
+            double theta = (a[q * n + q] - a[p * n + p]) / (2.0 * apq);
+            double t = (theta >= 0 ? 1.0 : -1.0) / (std::fabs(theta) + std::sqrt(theta * theta + 1.0));
+            double c = 1.0 / std::sqrt(t * t + 1.0), s = t * c;
+            for (int64_t k = 0; k < n; k++) {
+                double akp = a[k * n + p], akq = a[k * n + q];
+                a[k * n + p] = c * akp - s * akq; a[k * n + q] = s * akp + c * akq;
+            }
+            for (int64_t k = 0; k < n; k++) {
+                double apk = a[p * n + k], aqk = a[q * n + k];
+                a[p * n + k] = c * apk - s * aqk; a[q * n + k] = s * apk + c * aqk;
+            }
+            for (int64_t k = 0; k < n; k++) {
+                double vkp = v[k * n + p], vkq = v[k * n + q];
+                v[k * n + p] = c * vkp - s * vkq; v[k * n + q] = s * vkp + c * vkq;
+            }
+        }
+    }
+    std::vector<int64_t> ord((size_t)n);
+    for (int64_t i = 0; i < n; i++) ord[i] = i;
+    std::sort(ord.begin(), ord.end(), [&](int64_t x, int64_t y) { return a[x * n + x] < a[y * n + y]; });
+    w.assign((size_t)n, 0.0);
+    M v2((size_t)(n * n));
+    for (int64_t j = 0; j < n; j++) {
+        w[j] = a[ord[j] * n + ord[j]];
+        for (int64_t i = 0; i < n; i++) v2[i * n + j] = v[i * n + ord[j]];
+    }
+    v = v2;
+}
+} // namespace la
+
+// nt_linalg(op, x, shape[, y, yshape, mode]) -> list of (data, shape) pairs
+NT_OP("nt_linalg", {
+    need(a, 3, "nt_linalg(op, x, shape[, y, y_shape, mode])");
+    std::string op = Sstr(a[0], "op");
+    T x = TS(a, 1, "x");
+    int64_t nd = (int64_t)x.s.size();
+    if (nd < 2) fail("ValueError", "linalg." + op + ": expected a tensor with 2 or more dimensions");
+    int64_t m = x.s[nd - 2], n = x.s[nd - 1];
+    Shape lead(x.s.begin(), x.s.end() - 2);
+    int64_t batch = numel(lead);
+    auto sub = [&](int64_t b, int64_t rows, int64_t cols) { return la::M(x.d->begin() + b * rows * cols, x.d->begin() + (b + 1) * rows * cols); };
+    std::vector<Val> res;
+    auto push = [&](Vec&& d, Shape s) { res.push_back(pair(std::move(d), s)); };
+    auto with = [&](Shape tail) { Shape s = lead; s.insert(s.end(), tail.begin(), tail.end()); return s; };
+    if (op == "inv" || op == "det" || op == "slogdet" || op == "solve") {
+        if (m != n) fail("RuntimeError", "linalg." + op + ": A must be batches of square matrices, but they are " + std::to_string(m) + " by " + std::to_string(n) + " matrices");
+    }
+    if (op == "inv") {
+        Vec out((size_t)(batch * n * n));
+        for (int64_t b = 0; b < batch; b++) {
+            la::M A = sub(b, n, n); std::vector<int64_t> piv;
+            if (la::lu(A, n, piv) == 0) fail("RuntimeError", "linalg.inv: The diagonal element is zero, the inversion could not be completed because the input matrix is singular.");
+            la::M I((size_t)(n * n), 0.0); for (int64_t i = 0; i < n; i++) I[i * n + i] = 1.0;
+            la::lu_solve(A, piv, n, I, n);
+            std::copy(I.begin(), I.end(), out.begin() + b * n * n);
+        }
+        push(std::move(out), x.s);
+    } else if (op == "det" || op == "slogdet") {
+        Vec dets((size_t)batch), sg((size_t)batch), lg((size_t)batch);
+        for (int64_t b = 0; b < batch; b++) {
+            la::M A = sub(b, n, n); std::vector<int64_t> piv;
+            int sign = la::lu(A, n, piv);
+            if (sign == 0) { dets[b] = 0.0; sg[b] = 0.0; lg[b] = -INFINITY; continue; }
+            double ld = 0, d = (double)sign, sgn = (double)sign;
+            for (int64_t i = 0; i < n; i++) { double u = A[i * n + i]; d *= u; ld += std::log(std::fabs(u)); if (u < 0) sgn = -sgn; }
+            dets[b] = d; sg[b] = sgn; lg[b] = ld;
+        }
+        if (op == "det") push(std::move(dets), lead);
+        else { push(std::move(sg), lead); push(std::move(lg), lead); }
+    } else if (op == "cholesky") {
+        if (m != n) fail("RuntimeError", "linalg.cholesky: A must be batches of square matrices, but they are " + std::to_string(m) + " by " + std::to_string(n) + " matrices");
+        Vec out((size_t)(batch * n * n), 0.0);
+        for (int64_t b = 0; b < batch; b++) {
+            la::M A = sub(b, n, n);
+            for (int64_t j = 0; j < n; j++) {
+                double d = A[j * n + j];
+                for (int64_t k = 0; k < j; k++) d -= out[b * n * n + j * n + k] * out[b * n * n + j * n + k];
+                if (!(d > 0)) fail("RuntimeError", "linalg.cholesky: The factorization could not be completed because the input is not positive-definite (the leading minor of order " + std::to_string(j + 1) + " is not positive-definite).");
+                double l = std::sqrt(d);
+                out[b * n * n + j * n + j] = l;
+                for (int64_t i = j + 1; i < n; i++) {
+                    double v = A[i * n + j];
+                    for (int64_t k = 0; k < j; k++) v -= out[b * n * n + i * n + k] * out[b * n * n + j * n + k];
+                    out[b * n * n + i * n + j] = v / l;
+                }
+            }
+        }
+        push(std::move(out), x.s);
+    } else if (op == "qr") {
+        std::string mode = a.size() > 5 ? Sstr(a[5], "mode") : "reduced";
+        int64_t k = std::min(m, n);
+        int64_t qc = mode == "complete" ? m : k;
+        Vec Q((size_t)(batch * m * qc), 0.0), R((size_t)(batch * (mode == "complete" ? m : k) * n), 0.0);
+        int64_t rr = mode == "complete" ? m : k;
+        for (int64_t b = 0; b < batch; b++) {
+            la::M A = sub(b, m, n);
+            std::vector<la::M> vs; std::vector<double> taus;
+            for (int64_t j = 0; j < k; j++) {
+                double alpha = A[j * n + j], nrm = 0;
+                for (int64_t i = j + 1; i < m; i++) nrm += A[i * n + j] * A[i * n + j];
+                double tau = 0; la::M v((size_t)m, 0.0); v[j] = 1.0;
+                if (nrm != 0.0) {
+                    double beta = -std::copysign(std::sqrt(alpha * alpha + nrm), alpha);
+                    tau = (beta - alpha) / beta;
+                    for (int64_t i = j + 1; i < m; i++) v[i] = A[i * n + j] / (alpha - beta);
+                    A[j * n + j] = beta;
+                    for (int64_t i = j + 1; i < m; i++) A[i * n + j] = 0.0;
+                    for (int64_t c = j + 1; c < n; c++) {
+                        double dot = 0; for (int64_t i = j; i < m; i++) dot += v[i] * A[i * n + c];
+                        dot *= tau; for (int64_t i = j; i < m; i++) A[i * n + c] -= dot * v[i];
+                    }
+                }
+                vs.push_back(v); taus.push_back(tau);
+            }
+            for (int64_t i = 0; i < rr; i++) for (int64_t j = 0; j < n; j++) R[b * rr * n + i * n + j] = j >= i ? A[i * n + j] : 0.0;
+            // Q = H0 H1 ... applied to the identity's first qc columns
+            la::M q((size_t)(m * qc), 0.0); for (int64_t i = 0; i < qc; i++) q[i * qc + i] = 1.0;
+            for (int64_t j = k - 1; j >= 0; j--) {
+                if (taus[j] == 0.0) continue;
+                for (int64_t c = 0; c < qc; c++) {
+                    double dot = 0; for (int64_t i = j; i < m; i++) dot += vs[j][i] * q[i * qc + c];
+                    dot *= taus[j]; for (int64_t i = j; i < m; i++) q[i * qc + c] -= dot * vs[j][i];
+                }
+            }
+            std::copy(q.begin(), q.end(), Q.begin() + b * m * qc);
+        }
+        push(std::move(Q), with({m, qc}));
+        push(std::move(R), with({rr, n}));
+    } else if (op == "eigh") {
+        if (m != n) fail("RuntimeError", "linalg.eigh: A must be batches of square matrices");
+        Vec W((size_t)(batch * n)), V((size_t)(batch * n * n));
+        for (int64_t b = 0; b < batch; b++) {
+            la::M A = sub(b, n, n), w, v;
+            for (int64_t i = 0; i < n; i++) for (int64_t j = i + 1; j < n; j++) A[i * n + j] = A[j * n + i];   // lower triangle is read
+            la::jacobi_eigh(A, n, w, v);
+            std::copy(w.begin(), w.end(), W.begin() + b * n);
+            std::copy(v.begin(), v.end(), V.begin() + b * n * n);
+        }
+        push(std::move(W), with({n}));
+        push(std::move(V), with({n, n}));
+    } else if (op == "svd") {
+        // thin SVD from the eigen-decomposition of A^T A (n <= m) or A A^T, refined by one-sided Jacobi
+        bool tall = m >= n;
+        int64_t k = std::min(m, n);
+        Vec U((size_t)(batch * m * k)), S((size_t)(batch * k)), Vt((size_t)(batch * k * n));
+        for (int64_t b = 0; b < batch; b++) {
+            la::M A = sub(b, m, n);
+            // work on the tall orientation: B is r x c with r >= c
+            int64_t r = tall ? m : n, c = tall ? n : m;
+            la::M B((size_t)(r * c));
+            for (int64_t i = 0; i < r; i++) for (int64_t j = 0; j < c; j++) B[i * c + j] = tall ? A[i * n + j] : A[j * n + i];
+            la::M Vm((size_t)(c * c), 0.0); for (int64_t i = 0; i < c; i++) Vm[i * c + i] = 1.0;
+            for (int sweep = 0; sweep < 60; sweep++) {
+                bool rotated = false;
+                for (int64_t p = 0; p < c; p++) for (int64_t q = p + 1; q < c; q++) {
+                    double alpha = 0, beta = 0, gamma = 0;
+                    for (int64_t i = 0; i < r; i++) { alpha += B[i * c + p] * B[i * c + p]; beta += B[i * c + q] * B[i * c + q]; gamma += B[i * c + p] * B[i * c + q]; }
+                    if (std::fabs(gamma) <= 1e-15 * std::sqrt(alpha * beta) || gamma == 0.0) continue;
+                    rotated = true;
+                    double zeta = (beta - alpha) / (2.0 * gamma);
+                    double t = (zeta >= 0 ? 1.0 : -1.0) / (std::fabs(zeta) + std::sqrt(1.0 + zeta * zeta));
+                    double cs = 1.0 / std::sqrt(1.0 + t * t), sn = cs * t;
+                    for (int64_t i = 0; i < r; i++) { double bp = B[i * c + p], bq = B[i * c + q]; B[i * c + p] = cs * bp - sn * bq; B[i * c + q] = sn * bp + cs * bq; }
+                    for (int64_t i = 0; i < c; i++) { double vp = Vm[i * c + p], vq = Vm[i * c + q]; Vm[i * c + p] = cs * vp - sn * vq; Vm[i * c + q] = sn * vp + cs * vq; }
+                }
+                if (!rotated) break;
+            }
+            std::vector<double> sv((size_t)c);
+            for (int64_t j = 0; j < c; j++) { double s2 = 0; for (int64_t i = 0; i < r; i++) s2 += B[i * c + j] * B[i * c + j]; sv[j] = std::sqrt(s2); }
+            std::vector<int64_t> ord((size_t)c); for (int64_t j = 0; j < c; j++) ord[j] = j;
+            std::stable_sort(ord.begin(), ord.end(), [&](int64_t x1, int64_t y1) { return sv[x1] > sv[y1]; });
+            // left vectors of B (r x c) = B_j / s_j ; right vectors Vm_j
+            la::M Lm((size_t)(r * c), 0.0), Rm((size_t)(c * c));
+            for (int64_t jj = 0; jj < c; jj++) {
+                int64_t j = ord[jj];
+                S[b * k + jj] = sv[j];
+                for (int64_t i = 0; i < r; i++) Lm[i * c + jj] = sv[j] > 1e-300 ? B[i * c + j] / sv[j] : 0.0;
+                for (int64_t i = 0; i < c; i++) Rm[i * c + jj] = Vm[i * c + j];
+            }
+            // B = Lm S Rm^T. tall: A = U S Vt with U = Lm (m x k), V = Rm.  wide: A^T = Lm S Rm^T so A = Rm S Lm^T.
+            for (int64_t i = 0; i < m; i++) for (int64_t j = 0; j < k; j++) U[b * m * k + i * k + j] = tall ? Lm[i * c + j] : Rm[i * c + j];
+            for (int64_t i = 0; i < k; i++) for (int64_t j = 0; j < n; j++) Vt[b * k * n + i * n + j] = tall ? Rm[j * c + i] : Lm[j * c + i];
+        }
+        push(std::move(U), with({m, k}));
+        push(std::move(S), with({k}));
+        push(std::move(Vt), with({k, n}));
+    } else if (op == "solve") {
+        T y = TS(a, 3, "B");
+        int64_t yn = (int64_t)y.s.size();
+        if (yn != nd || y.s[yn - 2] != n) fail("RuntimeError", "linalg.solve: Incompatible shapes of A and B for the equation AX = B");
+        int64_t kk = y.s[yn - 1];
+        Shape ylead(y.s.begin(), y.s.end() - 2);
+        if (ylead != lead) fail("RuntimeError", "linalg.solve: batch dimensions of A and B must match here");
+        Vec out((size_t)(batch * n * kk));
+        for (int64_t b = 0; b < batch; b++) {
+            la::M A = sub(b, n, n); std::vector<int64_t> piv;
+            if (la::lu(A, n, piv) == 0) fail("RuntimeError", "torch.linalg.solve: The solver failed because the input matrix is singular.");
+            la::M B(y.d->begin() + b * n * kk, y.d->begin() + (b + 1) * n * kk);
+            la::lu_solve(A, piv, n, B, kk);
+            std::copy(B.begin(), B.end(), out.begin() + b * n * kk);
+        }
+        push(std::move(out), y.s);
+    } else fail("ValueError", "unknown linalg op '" + op + "'");
+    return Val::list(std::move(res));
 });
 
 // ── softmax / log_softmax ──

@@ -4,6 +4,8 @@
 # one of them can be imported on its own (imports are loaded once).
 
 import "lib/nytorch/tensor.ny"
+import "lib/nytorch/torch_ops.ny"
+import "lib/nytorch/linalg.ny"
 import "lib/nytorch/module.ny"
 import "lib/nytorch/activations.ny"
 import "lib/nytorch/layers.ny"
