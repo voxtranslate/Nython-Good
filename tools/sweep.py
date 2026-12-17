@@ -106,6 +106,13 @@ def main(argv):
         nyt = subprocess.run([shutil.which("python3"), os.path.join(REPO, "tools", "nytorch_api_diff.py"), "--check", nb,
                               "--bin", binary], capture_output=True, text=True, errors="replace")
         cur[("tools/nytorch_api_baseline.json", "api")] = ("ok" if nyt.returncode == 0 else "fail", nyt.stdout + nyt.stderr)
+    # round 91: lib/psutil.ny keeps psutil's public names and the values that
+    # do not depend on the machine (tools/psutil_diff.py; skipped when the host
+    # python3 has no psutil)
+    if shutil.which("python3") and subprocess.run([shutil.which("python3"), "-c", "import psutil"], capture_output=True).returncode == 0:
+        pd = subprocess.run([shutil.which("python3"), os.path.join(REPO, "tools", "psutil_diff.py"), "--bin", binary],
+                            capture_output=True, text=True, errors="replace")
+        cur[("tools/psutil_diff.py", "api")] = ("ok" if pd.returncode == 0 else "fail", pd.stdout + pd.stderr)
     # round 88: the engines trust the installation's Python-language library
     # files to pass CPython 3.12's front end (src/Lexer.cpp, NY_PYFRONT):
     # each must (tools/pyfront_libcheck.py), and none may use Nython's `var`

@@ -859,6 +859,104 @@ def t_kill_process(s, a):
     return "sent " + sig + " to " + str(pid)
 
 
+def _need_sys():
+    var ns = _nysys()
+    if ns == none:
+        raise ImportError("nysys needs psutil (lib/psutil.ny)")
+    return ns
+
+
+def t_system_overview(s, a):
+    """The snapshot an agent reasons over, then the advice it implies."""
+    var ns = _need_sys()
+    var snap = ns.snapshot()
+    var out = ns.describe(snap)
+    for h in snap["top_cpu"][0:3]:
+        out.append("busy: " + str(h["name"]) + " (" + str(h["pid"]) + ") " + str(round(h["cpu"], 1)) + "% cpu")
+    for sg in ns.advise(snap):
+        out.append("advice (" + str(sg.confidence) + "): " + sg.reason + " -> " + sg.action + " " + str(sg.args))
+    return "\n".join(out)
+
+
+def t_process_info(s, a):
+    var ps = _psutil()
+    if ps == none:
+        return "psutil is not available"
+    try:
+        var p = ps.Process(int(a["pid"]))
+        var d = p.as_dict(["pid", "name", "status", "username", "ppid", "num_threads", "nice", "create_time", "cmdline", "cwd", "exe"], ad_value="?")
+        d["cpu_percent"] = p.cpu_percent(0.2)
+        d["rss"] = p.memory_info().rss
+        d["children"] = [c.pid for c in p.children()]
+        try:
+            d["open_files"] = [f.path for f in p.open_files()][0:10]
+            d["connections"] = [str(c.laddr) + " " + str(c.status) for c in p.net_connections()][0:10]
+        except Exception as e:
+            pass
+        return "\n".join([k + ": " + str(d[k]) for k in sorted(d)])
+    except Exception as e:
+        return "process " + str(a["pid"]) + ": " + str(e)
+
+
+def t_disk_usage(s, a):
+    var ps = _psutil()
+    if ps == none:
+        return "psutil is not available"
+    var u = ps.disk_usage(a.get("path", "."))
+    return a.get("path", ".") + ": " + _gb(u.used) + " used of " + _gb(u.total) + " (" + str(u.percent) + "%), " + _gb(u.free) + " free"
+
+
+def t_net_connections(s, a):
+    var ps = _psutil()
+    if ps == none:
+        return "psutil is not available"
+    var rows = []
+    for c in ps.net_connections(a.get("kind", "inet")):
+        var st = c.status if c.status != none else ""
+        if a.get("listening", false) and st != "LISTEN":
+            continue
+        rows.append(str(c.pid) + " " + str(c.laddr) + " -> " + str(c.raddr if c.raddr else "-") + " " + st)
+    return "\n".join(rows[0:int(a.get("limit", 40))]) if len(rows) > 0 else "no connections"
+
+
+def t_limit_process(s, a):
+    var ns = _need_sys()
+    var g = ns.Governor()
+    var pid = int(a["pid"])
+    g.limit_cpu(pid, float(a["percent"]))
+    var secs = float(a.get("seconds", 30))
+    g.run(secs)
+    var rate = g.rate(pid)
+    g.close()
+    return "process " + str(pid) + " held to " + str(a["percent"]) + "% cpu for " + str(secs) + " s (last measured " + (str(round(rate, 1)) if rate != none else "gone") + "%); released and continued"
+
+
+def t_cap_memory(s, a):
+    var ns = _need_sys()
+    var g = ns.Governor()
+    var pid = int(a["pid"])
+    g.cap_memory(pid, int(float(a["megabytes"]) * 1048576), a.get("action", "term"), 3)
+    g.run(float(a.get("seconds", 30)))
+    var ev = [e[3] for e in g.events if e[1] == "cap-hit"]
+    g.close()
+    return "memory cap of " + str(a["megabytes"]) + " MB on " + str(pid) + ": " + ("; ".join(ev) if len(ev) > 0 else "never exceeded")
+
+
+def t_set_priority(s, a):
+    var ns = _need_sys()
+    var old = ns.set_priority(int(a["pid"]), int(a["nice"]))
+    return "process " + str(a["pid"]) + " nice " + str(old) + " -> " + str(a["nice"])
+
+
+def t_resource_watch(s, a):
+    var ns = _need_sys()
+    var m = ns.ResourceMonitor()
+    var alerts = m.watch(float(a.get("seconds", 10)), 1.0)
+    if len(alerts) == 0:
+        return "nothing unusual in " + str(a.get("seconds", 10)) + " s"
+    return "\n".join([al.kind + ": " + al.message for al in alerts])
+
+
 # ── the registry ─────────────────────────────────────────────────────────────
 def build_registry():
     var r = Registry()
@@ -899,4 +997,12 @@ def build_registry():
     r.add("system_info", "read", "The machine: CPU, memory, disks, battery, GPUs", {}, [], t_system_info)
     r.add("processes", "read", "The busiest processes", {"sort": [S, "cpu or memory"], "limit": [I, "how many"]}, [], t_processes)
     r.add("kill_process", "system", "Stop a process", {"pid": [I, "process id"], "signal": [S, "term (default), kill, stop, cont"]}, ["pid"], t_kill_process)
+    r.add("system_overview", "read", "CPU, memory, pressure stalls, disks, GPUs, the busiest processes, and what to do about them", {}, [], t_system_overview)
+    r.add("process_info", "read", "Everything about one process", {"pid": [I, "process id"]}, ["pid"], t_process_info)
+    r.add("disk_usage", "read", "Used and free space of a path", {"path": [S, "path (default .)"]}, [], t_disk_usage)
+    r.add("net_connections", "read", "Open sockets and their processes", {"kind": [S, "inet, tcp, udp, unix, all"], "listening": [B, "only listening sockets"], "limit": [I, "how many"]}, [], t_net_connections)
+    r.add("resource_watch", "read", "Watch the machine for unusual changes (EWMA anomaly + limits)", {"seconds": [I, "how long"]}, [], t_resource_watch)
+    r.add("limit_process", "system", "Hold a process (and its children) to a CPU percentage, closed loop, for some seconds", {"pid": [I, "process id"], "percent": [I, "percent of one core"], "seconds": [I, "how long (30)"]}, ["pid", "percent"], t_limit_process)
+    r.add("cap_memory", "system", "End or freeze a process that stays over a memory ceiling", {"pid": [I, "process id"], "megabytes": [I, "resident memory ceiling"], "action": [S, "term (default), kill, stop"], "seconds": [I, "how long to watch (30)"]}, ["pid", "megabytes"], t_cap_memory)
+    r.add("set_priority", "system", "Change a process's niceness", {"pid": [I, "process id"], "nice": [I, "-20..19"]}, ["pid", "nice"], t_set_priority)
     return r

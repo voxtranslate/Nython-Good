@@ -669,6 +669,80 @@ Verified merged (G, H, I, the main session's fixes and J): sweep 478 runs,
 cbp (80 units) and the API baseline clean; under Wine (64-bit) vm_audit124
 219, vm_audit119 85 and vm_audit125 14 pass on both engines.
 
+## 0z18. Round 91 (main session, part 3) — the OS resources layer: psutil, and the AI that controls it (vm_audit134, vm_audit135)
+
+Asked: "Couche OS psutil" - the last open piece of "complete our operating system
+... make sure the AI is fully integrated in the OS and interacts with and controls
+all the resources (hardware and software)".
+
+**`lib/psutil.ny`** (`# nython: module` + `# nython: python`, ~1,900 lines) is psutil
+7.2's API over /proc, /sys and ioctl, written in the subset CPython runs: the same
+file imported under python3 next to the real psutil is how `tools/psutil_diff.py`
+checks it (99 / 99 public module names, 44 / 44 `Process` methods, and every value
+that does not depend on the machine: cpu_count, memory/swap totals, disk usage of
+`/`, the namedtuple fields, ppid/uids/status/cmdline/name/username/num_fds of a
+child). Linux is complete: cpu_times/percent/stats/freq/load, virtual/swap memory
+(psutil 7's `used = total - available`), disk usage/partitions/io, net io/addrs/
+stats/connections (/proc/net/* mapped to pids through /proc/*/fd), sensors,
+boot_time, users, pids, `Process` (pid-reuse identity, `oneshot`, children/parents,
+memory maps summary, threads, fds, ctx switches, io, open files, rlimit, signals,
+terminal from the device number, `wait`), `Popen`, `process_iter`, `wait_procs`,
+`heap_info`/`heap_trim` (glibc mallinfo2/malloc_trim through ctypes), `debug`.
+Other systems get the POSIX parts and `NotImplementedError` for the rest - said, not
+faked. `__version__` is the API level (7.2.2), as `sys.version_info` is the language's.
+`ionice` raises NotImplementedError (no ioprio syscall wrapper yet).
+
+**`lib/nysys.ny`** - what the agents see of the machine and how they act on it.
+Each part is a published technique, composed:
+- *Detection*: `Ewma` (an EWMA control chart, Roberts 1959 / Lucas & Saccucci 1990,
+  with Finch's incremental weighted variance and a deviation floor so a flat history
+  does not make every wobble an anomaly), `Schmitt` (two-threshold alarm: one alert,
+  not a stream), `ResourceMonitor` (one chart + one trigger per metric; `poll()`
+  returns `Alert`s as data).
+- *Pressure, not utilisation*: `pressure()` reads Linux PSI (`/proc/pressure/*`, the
+  signal oomd acts on); the monitor and `advise()` use it next to percentages.
+- *Actuation*: `Governor` - `limit_cpu(pid, percent)` is cpulimit's SIGSTOP/SIGCONT
+  duty cycling, but the duty cycle is a `PI` controller with back-calculation
+  anti-windup (Astrom & Hagglund) on the CPU time the whole process tree used in the
+  last window, so the achieved rate tracks the target (30% target: 30-31% measured on
+  a busy loop); `cap_memory(pid, bytes, action=stop|term|kill, grace=N)` acts when
+  the tree's RSS stays over the ceiling N samples in a row.
+- *Safety is structural*: `_protected_pids()` (init, this process, its ancestors) are
+  refused by `kill_process`, `set_priority`, `limit_cpu`, `cap_memory` (`Refused`);
+  every stopped process is continued on `release`, `close`, `run`'s exit and at
+  interpreter exit (atexit); `advise()` never proposes a protected process, tiny
+  or read-only mounts, or a read-only "full disk".
+- `snapshot()` (one JSON-able dict), `describe()`, `top_processes()`, `advise()`
+  (deterministic rules; confidence = how many independent signals agree), `gpus()`
+  (nvidia-smi), `kill_process(pid, sig, tree=)` (children first), `set_priority`.
+
+**nyx** gained the resource tools (`lib/nyx/tools.ny`): `system_overview` (snapshot +
+advice), `process_info`, `disk_usage`, `net_connections`, `resource_watch` (read);
+`limit_process`, `cap_memory`, `set_priority` (system - asked in `ask` mode) and the
+existing `kill_process` now goes through nysys's refusals. Planner rules (placed
+*before* the generic "what is X"/"check X" rules - those swallowed "what is using the
+cpu" and "check the machine"): "what is using the cpu", "why is my machine slow",
+"limit process 123 to 25% for 30 seconds", "cap the memory of process 9 at 500 mb",
+"renice process 5 to 10", "show listening ports", "watch the machine for 10 seconds",
+"describe process 42". `limit_process`/`cap_memory` run the governor for `seconds`
+(default 30), blocking, then release.
+
+**Open**: `os.environ` / `os_environ()` loses every variable whose name starts with
+`__` (`__QQ=1 nython -c 'import os; print(os.environ.get("__QQ"))'` is None;
+`os.getenv("__QQ")` is "1"). It is not `map_items`, `make_map`, `Object::property`
+or `NyOrderedMap`: the key is gone between `os_environ`'s loop (src/builtins/os.cpp
+~1424) and the Nython value - find where a `__` prefix is treated as hidden.
+psutil's `Process.environ()` is unaffected (it reads /proc/PID/environ), so
+`tools/psutil_diff.py` does not compare it with `os.environ`.
+Not done: a daemonised governor (`limit_process` blocks for its duration; nothing
+persists after nyx exits), `ionice`, per-cgroup limits (cgroup v2 `cpu.max`/
+`memory.max` would be the kernel-side form of the governor), GPUs beyond nvidia-smi,
+macOS/Windows backends of psutil.
+
+Verification: `vm_audit134` 99 (passes under python3 with the real psutil, and on
+both engines), `vm_audit135` 83 (both engines), `tools/psutil_diff.py` 0 differing
+groups, sweep row `tools/psutil_diff.py`.
+
 ## 0z17. Round 91 (main session, part 2) — nytorch after PyTorch (vm_audit133)
 
 Asked: "complete our ... nytorch framework since it is still incomplete (use
@@ -761,7 +835,7 @@ integrated into the resources of the machine. Three sub-agents were started
 for nytorch (REA of PyTorch), the OS resources layer (psutil) and the
 language's open items; all three were cut by the usage limit before their
 first commit. nytorch was then done by the main session (§0z17); the psutil
-layer and the language's open items are still not done.
+layer is §0z18; the language's open items are still not done.
 
 **nyx** (`lib/nyx/`, `nython -m nyx [options] "directive"`; also `nyx <directive>`
 typed in the IDE's terminal):

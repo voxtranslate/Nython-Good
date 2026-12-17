@@ -5828,6 +5828,20 @@ both engines and under python3).
 
 ## Round 91
 
+### Round 91 (main session, part 3) — psutil and nysys (`HANDOFF.md` §0z18)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| No `psutil` | no module; nyx's `system_info`/`processes` fell back to /proc and `ps` | `lib/psutil.ny`: psutil 7.2's API over /proc, /sys and ioctl; `tools/psutil_diff.py` compares names and values with the real one |
+| `virtual_memory().used` disagreed with psutil 7 | used was computed from free/buffers/cached | `used = total - available` |
+| `/proc/PID/stat` fields (cpu_times, iowait, cpu_num, num_threads, tty_nr) read one place off | the field list was `[state, name] + rest[1:]`: field k is `st[k-2]` | indices fixed |
+| `is_running`/pid-reuse check used a cached create time | compared the cache with itself | compares the raw start time read now |
+| `net_if_stats` lacked "running"; `net_if_addrs` gave lo a broadcast | flags read from sysfs | SIOCGIFFLAGS/SIOCGIFBRDADDR through ioctl |
+| `pid_exists(0)` | 0 is not in /proc | `0 in pids()` as psutil |
+| An agent could not limit or watch resources | nothing between "kill" and "ps" | `lib/nysys.ny`: EWMA monitor + Schmitt alarms, PSI, PI-controlled SIGSTOP/SIGCONT governor, memory caps, snapshot/advice, protected pids; nyx tools `system_overview`, `process_info`, `disk_usage`, `net_connections`, `resource_watch`, `limit_process`, `cap_memory`, `set_priority` |
+| nyx: "what is using the cpu" asked the code index; "check the machine" syntax-checked a path | the generic "what is X" / "check X" rules ran before the machine rules | the resource rules come first |
+| Open: `os.environ` drops names starting with `__` | not found (see HANDOFF §0z18) | - |
+
 ### Round 91 (main session, part 2) — nytorch after PyTorch (`HANDOFF.md` §0z17)
 
 | Symptom | Cause | Fix |

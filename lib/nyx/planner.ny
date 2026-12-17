@@ -195,6 +195,34 @@ class Planner:
             var f4 = self._file(m.group(1)) if string_strip(m.group(1)) != "" else self.s.current_file
             p.add("review", {"path": f4}, "review " + (f4 if f4 != "" else "the project"))
             return
+        # the machine's resources first: "what is using the cpu", "check the machine"
+        var lowc = string_lower(c)
+        if re.match(r"(?:what(?:'s| is)\s+(?:using|eating|hogging)\s+(?:the\s+)?(?:cpu|memory|ram|resources)|(?:why is (?:the|my) (?:machine|computer|system|laptop) slow)|(?:diagnose|check)\s+(?:the\s+)?(?:machine|system|computer))\??$", lowc):
+            p.add("system_overview", {}, "what the machine is doing and what to do about it")
+            return
+        m = re.match(r"(?:show\s+|tell me about\s+)?(?:info (?:on|about)|details of|describe)\s+process\s+(\d+)$", lowc)
+        if m:
+            p.add("process_info", {"pid": int(m.group(1))}, "everything about process " + m.group(1))
+            return
+        m = re.match(r"(?:limit|throttle|cap)\s+(?:process\s+)?(\d+)\s+(?:to|at)\s+(\d+)\s*%(?:\s+cpu)?(?:\s+for\s+(\d+)\s*(?:s|sec|seconds)?)?$", lowc)
+        if m:
+            p.add("limit_process", {"pid": int(m.group(1)), "percent": int(m.group(2)), "seconds": int(m.group(3)) if m.group(3) else 30}, "hold process " + m.group(1) + " to " + m.group(2) + "% cpu")
+            return
+        m = re.match(r"(?:limit|cap)\s+(?:the\s+)?memory\s+of\s+(?:process\s+)?(\d+)\s+(?:to|at)\s+(\d+)\s*(?:mb|m)$", lowc)
+        if m:
+            p.add("cap_memory", {"pid": int(m.group(1)), "megabytes": int(m.group(2))}, "cap process " + m.group(1) + " at " + m.group(2) + " MB")
+            return
+        m = re.match(r"(?:renice|set (?:the )?priority of)\s+(?:process\s+)?(\d+)\s+(?:to\s+)?(-?\d+)$", lowc)
+        if m:
+            p.add("set_priority", {"pid": int(m.group(1)), "nice": int(m.group(2))}, "renice " + m.group(1))
+            return
+        if re.match(r"(?:show\s+)?(?:the\s+)?(?:open\s+)?(?:network\s+)?(?:connections|sockets|listening ports|open ports)$", lowc):
+            p.add("net_connections", {"listening": "listening" in lowc or "ports" in lowc}, "the open sockets")
+            return
+        m = re.match(r"watch\s+(?:the\s+)?(?:machine|system|resources)(?:\s+for\s+(\d+)\s*(?:s|sec|seconds)?)?$", lowc)
+        if m:
+            p.add("resource_watch", {"seconds": int(m.group(1)) if m.group(1) else 10}, "watch the machine")
+            return
         m = re.match(r"check\s+(?:the\s+)?(?:syntax\s+(?:of\s+)?)?(.*)$", c, re.I)
         if m:
             var f5 = self._file(m.group(1))
