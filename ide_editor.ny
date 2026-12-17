@@ -849,8 +849,78 @@ class SyntaxHighlighter:
         self._st = {}
         self._bi = {}
         self._ty = {}
+        # Python-language files (.py) are coloured by Python's words only:
+        # Nython's extra keywords (var, true, none, unless ...) are ordinary
+        # names there, as the engines read them (round 85/86).
+        self.py = false
+        self.py_keywords = ["if", "elif", "else", "while", "for", "in", "return", "not", "and", "or",
+                            "break", "continue", "try", "except", "finally", "raise", "with", "pass",
+                            "yield", "assert", "match", "case", "is", "await", "async"]
+        self.py_storage = ["def", "class", "lambda", "import", "from", "as", "global", "nonlocal", "del",
+                           "self", "cls", "True", "False", "None", "super"]
+        self.py_builtins = ["abs", "aiter", "all", "anext", "any", "ascii", "bin", "bool", "breakpoint",
+                            "bytearray", "bytes", "callable", "chr", "classmethod", "compile", "complex",
+                            "delattr", "dict", "dir", "divmod", "enumerate", "eval", "exec", "filter",
+                            "float", "format", "frozenset", "getattr", "globals", "hasattr", "hash",
+                            "help", "hex", "id", "input", "int", "isinstance", "issubclass", "iter",
+                            "len", "list", "locals", "map", "max", "memoryview", "min", "next", "object",
+                            "oct", "open", "ord", "pow", "print", "property", "range", "repr", "reversed",
+                            "round", "set", "setattr", "slice", "sorted", "staticmethod", "str", "sum",
+                            "tuple", "vars", "zip", "__import__", "NotImplemented", "Ellipsis",
+                            "__name__", "__file__", "__doc__", "exit", "quit"]
+        self._pkw = {}
+        self._pst = {}
+        self._pbi = {}
+        self.language_loaded = false
         self._index_words()
         self.set_dark(true)
+
+    # The whole language, asked of the runtime: every word the lexer takes
+    # for a keyword (_ny_keywords) and every builtin the engines define
+    # (_ny_builtins_dict) - the hand-written lists above were a third of it
+    # (no unless/until/let/const/nonlocal/fn/typeof ..., no chan_*/gui_*/
+    # tensor builtins, no exception classes). Called once by the IDE.
+    def load_language(self):
+        if self.language_loaded:
+            return 0
+        self.language_loaded = true
+        var control = {"elseif": 1, "unless": 1, "until": 1, "loop": 1, "then": 1, "do": 1,
+                       "end": 1, "repeat": 1, "switch": 1, "default": 1, "case": 1, "match": 1,
+                       "block": 1, "execute": 1, "equals": 1, "parentof": 1, "subclassof": 1,
+                       "typeof": 1, "sizeof": 1, "instanceof": 1, "xor": 1, "print": 1}
+        var added = 0
+        var kws = _ny_keywords()
+        var i = 0
+        while i < len(kws):
+            var w = kws[i]
+            if not self._kw.has_key(w) and not self._st.has_key(w):
+                if control.has_key(w) or self.py_keywords.count(w) > 0:
+                    self.keywords.append(w)
+                    self._kw[w] = true
+                else:
+                    self.storage.append(w)
+                    self._st[w] = true
+                added = added + 1
+            i = i + 1
+        for w in ["nonlocal", "cls"]:
+            if not self._st.has_key(w):
+                self.storage.append(w)
+                self._st[w] = true
+        var d = _ny_builtins_dict()
+        for k in d:
+            if len(k) == 0 or k[0:1] == "_":
+                continue
+            if self._kw.has_key(k) or self._st.has_key(k) or self._bi.has_key(k) or self._ty.has_key(k):
+                continue
+            var v = d[k]
+            if isinstance(v, type):
+                self.type_names.append(k)
+                self._ty[k] = true
+            else:
+                self.builtins.append(k)
+                self._bi[k] = true
+            added = added + 1
+        return added
 
     # Word -> category lookups as maps: _word_color used to scan four lists
     # linearly for every identifier on every line it tokenised.
@@ -875,6 +945,15 @@ class SyntaxHighlighter:
         while i < len(self.type_names):
             self._ty[self.type_names[i]] = true
             i = i + 1
+        self._pkw = {}
+        self._pst = {}
+        self._pbi = {}
+        for w in self.py_keywords:
+            self._pkw[w] = true
+        for w in self.py_storage:
+            self._pst[w] = true
+        for w in self.py_builtins:
+            self._pbi[w] = true
 
     # ── extension API ────────────────────────────────────────────────────────
     # add_keyword / add_builtin / add_type put a word into an existing category
@@ -1124,6 +1203,16 @@ class SyntaxHighlighter:
             return self.custom[word]
         if word == "self":
             return self.c_self
+        if self.py:
+            if self._pkw.has_key(word):
+                return self.c_keyword
+            if self._pst.has_key(word):
+                return self.c_storage
+            if self._pbi.has_key(word):
+                return self.c_builtin
+            if len(word) > 0 and word[0:1] >= "A" and word[0:1] <= "Z":
+                return self.c_type
+            return self.c_var
         if self._kw.has_key(word):
             return self.c_keyword
         if self._st.has_key(word):

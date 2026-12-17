@@ -1008,7 +1008,7 @@ class IDEOps(IDECore):
     def _language_picker(self):
         if not self._is_text():
             return
-        self._pick("lang", "Select Language Mode", ["Nython (nython)", "Markdown (markdown)", "Plain Text (plaintext)"], ["nython", "markdown", "plaintext"], self.doc().lang)
+        self._pick("lang", "Select Language Mode", ["Nython (nython)", "Python (python)", "Markdown (markdown)", "Plain Text (plaintext)"], ["nython", "python", "markdown", "plaintext"], self.doc().lang)
 
     def _open_recent_picker(self):
         var labels = []
@@ -1327,7 +1327,10 @@ class IDEOps(IDECore):
             return d.path
         self.run_seq = self.run_seq + 1
         # The session's own name, as the job and terminal files have.
-        var tmp = self.tmp + "/nyide_run_" + str(self.session_id) + "_" + str(self.run_seq) + ".ny"
+        var ext = ".ny"
+        if d.lang == "python":
+            ext = ".py"
+        var tmp = self.tmp + "/nyide_run_" + str(self.session_id) + "_" + str(self.run_seq) + ext
         write_file(tmp, d.buf.get_all_text())
         return tmp
 
@@ -1709,7 +1712,7 @@ class IDEOps(IDECore):
         # (round 88: a .py file is checked as CPython 3.12 reads it, every
         # error with its first-ranked repair)
         var is_py = d.path != "" and os_path_ext(d.path) == ".py"
-        if d.lang != "nython" and not is_py:
+        if not self._code_lang(d.lang) and not is_py:
             return
         # In process, through the real lexer and parser (ny_check_syntax).
         # This used to write the buffer to a temp file and wait for a second

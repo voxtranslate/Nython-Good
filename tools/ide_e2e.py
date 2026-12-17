@@ -2153,13 +2153,17 @@ def sc_workshop(s):
     s.write("notes.ny", "# keeps a TODO list of things\n# TODO, FIXME and BUG are tags\n# TODO: a real one\nx = 1  # FIXME(al): another\n")
     ide = s.start()
     c = s.res.check
-    panel = R(318, 684, 1282, 256)
+    panel = R(318, 640, 1282, 300)
     palette(s, "View: Language Workshop")
     f = ide.snap()
     c(f.has("DEFINE AN EXTENSION", exact=True, region=panel) and f.has("TRY IT", exact=True, region=panel),
       "workshop: the panel is drawn")
     st = ide.state()
     c(st["panel"] == "workshop" and st["workshop"]["entries"] == 0, "workshop: empty registry", st["workshop"])
+
+    def field_box(n):
+        hm = [h for h in ide.hitmap() if h[4] == "@ws.field" and h[5] == str(n)]
+        return (hm[-1][0] + hm[-1][2] // 2, hm[-1][1] + hm[-1][3] // 2) if hm else (0, 0)
 
     def example(title):
         ide.click_text(title, region=panel)
@@ -2183,6 +2187,17 @@ def sc_workshop(s):
     c(w["out"][-2:] == ["> [1, 2, 3] has 2", "true"], "workshop: an infix word runs", w["out"])
     f = ide.snap()
     c(f.has("has_op", exact=False, region=panel), "workshop: the registry lists it")
+    # the word it defined takes the keyword colour in the editor
+    s.write("uses_has.ny", "if [1] has 1:\n    pass\n")
+    s.open_file("uses_has.ny")
+    ide.wait(4)
+    f = ide.snap()
+    ed = R(330, 80, 900, 120)
+    w_has = f.find("has", exact=True, region=ed)
+    w_if = f.find("if", exact=True, region=ed)
+    c(w_has and w_if and w_has[0].color == w_if[0].color, "workshop: a defined word is coloured as a keyword",
+      [(t.text, t.color) for t in (w_has or []) + (w_if or [])])
+    palette(s, "View: Language Workshop")
     example("sq (prefix word)")
     ide.click_text("Register", exact=True, region=panel)
     w = run_and_wait(len(ide.state()["workshop"]["out"]))
@@ -2198,7 +2213,7 @@ def sc_workshop(s):
       w["out"][-3:])
     # typed code, Enter runs it; an error is shown, not swallowed
     w0 = ide.state()["workshop"]
-    ide.click(int(D(1300)), int(D(758)))
+    ide.click(*field_box(4))
     st = ide.state()
     c(st["focus"] == "workshop" and st["workshop"]["field"] == 4, "workshop: a click puts the caret in the Code box",
       (st["focus"], st["workshop"]["field"]))
@@ -2212,7 +2227,7 @@ def sc_workshop(s):
     w = ide.state()["workshop"]
     c(w["kind"] == "token", "workshop: a kind chip selects the kind", w["kind"])
     ide.click_text("Clear", exact=True, region=panel)
-    ide.click(int(D(600)), int(D(790)))
+    ide.click(*field_box(0))
     ide.type("kw1")
     ide.key("tab")
     ide.type("k[0-9]+")
@@ -2264,6 +2279,88 @@ def sc_workshop(s):
           "editor: under the ':'", (x0, colon[0].x))
     c(not ide.log().count("Traceback"), "workshop: no traceback in the log", ide.log()[-800:])
 
+PYPROG = "x = None\nif x is None:\n    print('py ok', True)\n"
+NYLANG = "unless false:\n    let n = 3\n    print(typeof(n))\n"
+
+
+def sc_language(s):
+    """The whole language in the editor: every keyword the lexer has and
+    every runtime builtin coloured, Python files coloured and completed by
+    Python's words, run with Ctrl+F5."""
+    ide = s.start()
+    c = s.res.check
+    s.write("lang.ny", NYLANG)
+    s.write("prog.py", PYPROG)
+    st = s.open_file("lang.ny")
+    c(st["lang"] == "nython", "language: .ny is Nython", st["lang"])
+    f = ide.snap()
+    def col(word, frame):
+        t = frame.find(word, exact=True, region=R(330, 80, 900, 300))
+        return t[0].color if t else None
+    kw_if = None
+    c(col("unless", f) is not None and col("unless", f) != col("n", f), "language: unless coloured as a keyword",
+      (col("unless", f), col("n", f)))
+    c(col("let", f) is not None and col("let", f) == col("false", f), "language: let coloured as storage like false",
+      (col("let", f), col("false", f)))
+    c(col("typeof", f) is not None and col("typeof", f) == col("unless", f), "language: typeof coloured as a keyword")
+    # completion offers keywords and builtins the old lists lacked
+    ide.key("ctrl+end")
+    ide.type("\nchan_cr")
+    ide.key("ctrl+space")
+    st = s.wait_until(lambda st: st["ac_open"], timeout=6, step=2)
+    c(any("chan_create" in x for x in st["ac_items"]), "language: chan_create offered by completion", st["ac_items"][:8])
+    ide.key("escape")
+    ide.key("ctrl+z")
+    ide.key("ctrl+z")
+    ide.key("ctrl+z")
+    # a docstring's body is a string, not code
+    s.write("doc.ny", 'def f():\n    """Return the\n    if value here\n    """\n    return value2\n')
+    s.open_file("doc.ny")
+    ide.wait(4)
+    f = ide.snap()
+    body = [t for t in f.find("if value here", exact=False, region=R(330, 80, 900, 300))]
+    head = [t for t in f.find("Return the", exact=False, region=R(330, 80, 900, 300))]
+    c(len(body) == 1 and len(head) == 1 and body[0].color == head[0].color and "if" not in [t.text for t in f.texts],
+      "language: a docstring's body is one string-coloured run", [(t.text, t.color) for t in body + head])
+    c(col("return", f) is not None and col("return", f) != head[0].color if head else False,
+      "language: code after the docstring is code again")
+    # a Python file
+    st = s.open_file("prog.py")
+    c(st["lang"] == "python", "language: .py is Python", st["lang"])
+    ide.wait(4)
+    st = ide.state()
+    c(st["st_lang"] == "Python", "language: status bar says Python", st["st_lang"])
+    f = ide.snap()
+    c(col("None", f) is not None and col("None", f) == col("if", f) or col("None", f) != col("x", f),
+      "language: None coloured in a .py file", (col("None", f), col("x", f)))
+    c(col("print", f) is not None and col("print", f) != col("if", f), "language: print is a builtin in Python",
+      (col("print", f), col("if", f)))
+    ide.key("ctrl+end")
+    ide.type("\nnonl")
+    ide.key("ctrl+space")
+    st = s.wait_until(lambda st: st["ac_open"], timeout=6, step=2)
+    items = st["ac_items"]
+    c(any("nonlocal" in x for x in items), "language: Python completion offers nonlocal", items[:8])
+    ide.key("escape")
+    ide.type("\nunle")
+    ide.key("ctrl+space")
+    ide.wait(4)
+    st = ide.state()
+    c(not any("'unless'" in x or "\"unless\"" in x for x in st["ac_items"]),
+      "language: Python completion does not offer Nython's unless", st["ac_items"][:8])
+    ide.key("escape")
+    ide.key("ctrl+a")
+    ide.type(PYPROG)
+    ide.key("ctrl+s")
+    ide.key("ctrl+f5")
+    ok = False
+    for _ in range(80):
+        if ide.snap().has("py ok True", exact=False):
+            ok = True
+            break
+        time.sleep(0.1)
+    c(ok, "language: Ctrl+F5 runs a .py file", (s.read("prog.py"), ide.snap().all_text()[-600:]))
+
 
 SCENARIOS = [
     ("boot", sc_boot), ("edit", sc_edit_undo_save), ("clipboard", sc_clipboard_lines),
@@ -2277,7 +2374,7 @@ SCENARIOS = [
     ("cbtools", sc_cb_tools), ("cbdebug", sc_cb_debug), ("responsive", sc_responsive),
     ("session", sc_session), ("columns", sc_column_select),
     ("split", sc_split), ("window", sc_window_events), ("hidpi", sc_hidpi_live),
-    ("agent", sc_agent), ("workshop", sc_workshop),
+    ("agent", sc_agent), ("workshop", sc_workshop), ("language", sc_language),
 ]
 
 

@@ -294,6 +294,13 @@ class IDEPaint(IDEOps):
             ph = ch - self.TAB_H - self.dp(40)
         if ph < self.dp(100):
             ph = self.dp(100)
+        # The Language Workshop's form needs ~290 dp: a short panel grows to
+        # it while that tab shows (keeping 120 dp of editor), as VS Code's
+        # views keep their minimum size.
+        if self.active_panel == "workshop" and ph < self.dp(290):
+            ph = self.dp(290)
+            if ph > ch - self.TAB_H - self.dp(120):
+                ph = ch - self.TAB_H - self.dp(120)
         if ph > ch - self.TAB_H - self.dp(60):
             ph = ch - self.TAB_H - self.dp(60)
         if ph < 0:
@@ -718,9 +725,38 @@ class IDEPaint(IDEOps):
         self.actions_w = aw * 3 + self.dp(8)
         var ax = self.col_x + self.col_w - self.actions_w + self.dp(4)
         var strip_w = self.col_w - self.actions_w
+        # Keep the active tab in view when it changes or the strip is
+        # resized (a narrower window used to leave it scrolled off, or
+        # under the editor actions); a wheel scroll may still move it away.
+        var i = 0
+        var total = 0
+        var a_x = 0
+        var a_w = 0
+        while i < len(self.docs):
+            var tw0 = self.f_ui.width(self.docs[i].title) + self.dp(58)
+            if tw0 < self.dp(100):
+                tw0 = self.dp(100)
+            if i == self.active:
+                a_x = total
+                a_w = tw0
+            total = total + tw0
+            i = i + 1
+        if self.active != self.tab_rev_active or strip_w != self.tab_rev_w or len(self.docs) != self.tab_rev_n:
+            self.tab_rev_active = self.active
+            self.tab_rev_w = strip_w
+            self.tab_rev_n = len(self.docs)
+            if a_w > 0:
+                if a_x + self.tab_scroll_px < 0:
+                    self.tab_scroll_px = 0 - a_x
+                elif a_x + a_w + self.tab_scroll_px > strip_w:
+                    self.tab_scroll_px = strip_w - a_x - a_w
+        if self.tab_scroll_px < strip_w - total:
+            self.tab_scroll_px = strip_w - total
+        if self.tab_scroll_px > 0:
+            self.tab_scroll_px = 0
         r.clip_xywh(self.col_x, y, strip_w, h)
         var x = self.col_x + self.tab_scroll_px
-        var i = 0
+        i = 0
         while i < len(self.docs):
             var d = self.docs[i]
             var tw = self.f_ui.width(d.title) + self.dp(58)
@@ -745,7 +781,7 @@ class IDEPaint(IDEOps):
             elif d.kind == "virtual":
                 icon = "record-keys"
                 icol = th.text_dim
-            elif d.lang == "nython":
+            elif d.lang == "nython" or d.lang == "python":
                 icon = "file-code"
                 icol = th.file_ny
             elif d.lang == "markdown":
@@ -778,7 +814,7 @@ class IDEPaint(IDEOps):
         # Tab strip scrolls with the wheel; the hit lets the wheel find it.
         self._hit(self.col_x, y, strip_w, h, "@tabstrip", "", "")
         self._reorder_hits(y, h)
-        var can_run = self._is_text() and self.doc().lang == "nython"
+        var can_run = self._is_text() and self._code_lang(self.doc().lang)
         var rc = th.text_dim
         if can_run:
             rc = th.ok
@@ -951,6 +987,7 @@ class IDEPaint(IDEOps):
         var is_diff = d.lang == "diff"
         var marks = self._doc_marks(d)
         var has_marks = len(marks) > 0
+        var mls = self._ml_rows(d)
         var i = 0
         while i < rows:
             var vr = top + i
@@ -977,7 +1014,11 @@ class IDEPaint(IDEOps):
                     self._draw_extra_sel_bands(r, line, ln, text_x, y, lh)
                 if self.find_open and self.find_n > 0:
                     self._draw_find_marks(r, line, ln, text_x, y, lh)
-                var segs = self._line_layout(line)
+                var segs = none
+                if mls.has_key(ln):
+                    segs = self._line_layout_ml(line, mls[ln])
+                else:
+                    segs = self._line_layout(line)
                 if self.show_indent_guides:
                     var ind = self._line_indent(line)
                     var g = self.tab_size
@@ -1197,13 +1238,100 @@ class IDEPaint(IDEOps):
         var lang = self.doc().lang
         if lang == "diff":
             return self._diff_layout(line)
+        # the cache is keyed by a line's text: a document of the other
+        # language empties it (the same text colours differently there)
+        if lang != self._hl_lang:
+            self._hl_lang = lang
+            self._hl_cache = {}
+            self._hl_cache_n = 0
+            self.hl.py = lang == "python"
         if self._hl_cache.has_key(line):
             return self._hl_cache[line]
         var segs = none
-        if lang == "nython":
+        if lang == "nython" or lang == "python":
             segs = self.hl.tokenise_line(line)
         else:
             segs = [{"text": line, "color": self.hl.c_default}]
+        return self._finish_layout(line, line, segs)
+
+    # A line that starts inside a triple-quoted string (a docstring's body):
+    # string colour up to the closing quotes, code after them.
+    def _line_layout_ml(self, line, q):
+        var key = q + "\x01" + line
+        if self._hl_cache.has_key(key):
+            return self._hl_cache[key]
+        var close = string_find(line, q)
+        var segs = none
+        if close < 0:
+            segs = [{"text": line, "color": self.hl.c_string}]
+        else:
+            segs = [{"text": string_slice(line, 0, close + 3), "color": self.hl.c_string}]
+            var rest = self.hl.tokenise_line(string_slice(line, close + 3, len(line)))
+            var k = 0
+            while k < len(rest):
+                segs.append(rest[k])
+                k = k + 1
+        return self._finish_layout(key, line, segs)
+
+    # The rows of a code document that start inside a triple-quoted string
+    # (row -> its quotes), worked out once per edit: tokenise_line colours
+    # one line at a time and coloured a docstring's body as code. Only lines
+    # holding three quotes are scanned character by character.
+    def _ml_rows(self, d):
+        var b = d.buf
+        if d == self._ml_doc and b.state_id() == self._ml_state:
+            return self._ml_map
+        self._ml_doc = d
+        self._ml_state = b.state_id()
+        var out = {}
+        self._ml_map = out
+        if d.lang != "nython" and d.lang != "python":
+            return out
+        var q = ""
+        var n = b.line_count
+        var row = 0
+        while row < n:
+            var line = b.lines[row]
+            if q != "":
+                out[row] = q
+                var c = string_find(line, q)
+                if c < 0:
+                    row = row + 1
+                    continue
+                q = self._ml_scan(string_slice(line, c + 3, len(line)))
+            elif string_find(line, "\"\"\"") >= 0 or string_find(line, "'''") >= 0:
+                q = self._ml_scan(line)
+            row = row + 1
+        return out
+
+    # The triple quote a line leaves open ("" if none): strings, comments
+    # and closed triple-quoted strings on the line skipped.
+    def _ml_scan(self, s):
+        var n = len(s)
+        var i = 0
+        while i < n:
+            var ch = string_slice(s, i, i + 1)
+            if ch == "#":
+                return ""
+            if ch == "\"" or ch == "'":
+                var t = string_slice(s, i, i + 3)
+                if t == "\"\"\"" or t == "'''":
+                    var c = string_find(string_slice(s, i + 3, n), t)
+                    if c < 0:
+                        return t
+                    i = i + 3 + c + 3
+                    continue
+                var j = i + 1
+                while j < n and string_slice(s, j, j + 1) != ch:
+                    if string_slice(s, j, j + 1) == "\\":
+                        j = j + 1
+                    j = j + 1
+                i = j + 1
+                continue
+            i = i + 1
+        return ""
+
+    def _finish_layout(self, key, line, segs):
         var dx = 0
         var k = 0
         var has_tab = string_find(line, "\t") >= 0
@@ -1219,7 +1347,7 @@ class IDEPaint(IDEOps):
         if self._hl_cache_n > 3000:
             self._hl_cache = {}
             self._hl_cache_n = 0
-        self._hl_cache[line] = segs
+        self._hl_cache[key] = segs
         self._hl_cache_n = self._hl_cache_n + 1
         return segs
 
@@ -2062,6 +2190,46 @@ class IDEPaint(IDEOps):
         self._hit(x, y, w, h, "@ws.body", "", "")
         var pad = self.dp(16)
         var gap = self.dp(18)
+        var top = y + self.dp(8)
+        # Three columns when there is room; narrower, the define form keeps
+        # a column and "Defined" / "Try it" share the other behind a
+        # switch; narrower still, one column shows one of the three.
+        var ncol = 3
+        if w < self.dp(760):
+            ncol = 2
+        if w < self.dp(480):
+            ncol = 1
+        if ncol == 1:
+            var pane = self.ws_pane
+            var sh = self._ws_seg(r, x + pad, top, w - pad * 2, self.ws_panes3, pane)
+            r.clip_xywh(x, y, w, h)
+            if pane == "define":
+                self._ws_define(r, x + pad, top + sh, w - pad * 2, y + h)
+            elif pane == "defined":
+                self._ws_registry(r, x + pad, top + sh, w - pad * 2, y + h)
+            else:
+                self._ws_try(r, x + pad, top + sh, w - pad * 2, y + h)
+            r.clip_xywh(x, y, w, h)
+            return
+        if ncol == 2:
+            var k1 = int(w * 0.55)
+            var xa = x + pad
+            var wa = k1 - pad - int(gap / 2)
+            var xb = x + k1 + int(gap / 2)
+            var wb = x + w - pad - xb
+            r.fill_xywh(x + k1, y + self.dp(6), 1, h - self.dp(12), th.panel_border)
+            self._ws_define(r, xa, top, wa, y + h)
+            r.clip_xywh(x, y, w, h)
+            var p2 = self.ws_pane
+            if p2 == "define":
+                p2 = "defined"
+            var sh2 = self._ws_seg(r, xb, top, wb, self.ws_panes2, p2)
+            if p2 == "defined":
+                self._ws_registry(r, xb, top + sh2, wb, y + h)
+            else:
+                self._ws_try(r, xb, top + sh2, wb, y + h)
+            r.clip_xywh(x, y, w, h)
+            return
         var c1 = int(w * 0.36)
         if c1 < self.dp(300):
             c1 = self.dp(300)
@@ -2072,7 +2240,6 @@ class IDEPaint(IDEOps):
         var w2 = c2 - gap
         var x3 = x2 + w2 + gap
         var w3 = x + w - pad - x3
-        var top = y + self.dp(8)
         r.fill_xywh(x + c1, y + self.dp(6), 1, h - self.dp(12), th.panel_border)
         r.fill_xywh(x2 + w2 + int(gap / 2), y + self.dp(6), 1, h - self.dp(12), th.panel_border)
         self._ws_define(r, x1, top, w1, y + h)
@@ -2081,6 +2248,31 @@ class IDEPaint(IDEOps):
         r.clip_xywh(x, y, w, h)
         self._ws_try(r, x3, top, w3, y + h)
         r.clip_xywh(x, y, w, h)
+
+    # A segmented switch over [key, label] pairs; returns the height used.
+    def _ws_seg(self, r, x, y, w, opts, cur):
+        var th = self.th
+        var n = len(opts)
+        var sh = self.dp(22)
+        var sw = int(w / n)
+        r.round_rect_xywh(x, y, w, sh, self._a(th.text, 60), self.dp(4), 1)
+        var i = 0
+        while i < n:
+            var o = opts[i]
+            var sx = x + sw * i
+            var on = o[0] == cur
+            if on:
+                r.fill_round_xywh(sx, y, sw, sh, self._a(th.accent, 90), self.dp(4))
+            elif self._hov(sx, y, sw, sh):
+                r.fill_round_xywh(sx, y, sw, sh, self._a(th.text, 30), self.dp(4))
+            var tc = th.text_dim
+            if on:
+                tc = th.text
+            var lab = self._elide(o[1], self.f_small, sw - self.dp(8))
+            r.text(lab, sx + int((sw - self.f_small.width(lab)) / 2), y + int((sh - self.small_h) / 2), self.f_small, tc)
+            self._hit(sx, y, sw, sh, "@ws.pane", o[0], o[1])
+            i = i + 1
+        return sh + self.dp(10)
 
     def _ws_head(self, r, text, x, y, w):
         r.text(self._elide(text, self.f_small, w), x, y, self.f_small, self.th.text_faint)
@@ -2131,9 +2323,20 @@ class IDEPaint(IDEOps):
         if y + self.dp(26) > bottom - self.dp(4):
             return
         var bw = self.dp(84)
-        self._button(r, x + lw, y, bw, self.dp(24), "Register", "@ws.register", "", true)
-        self._button(r, x + lw + bw + self.dp(8), y, self.dp(64), self.dp(24), "Clear", "@ws.clear", "", false)
-        self._button(r, x + lw + bw + self.dp(80), y, self.dp(84), self.dp(24), "Reset All", "@ws.reset", "", false)
+        # Register / Clear / Reset All under the boxes; where the column is
+        # too narrow they start at its left edge, and Reset All wraps.
+        var bx = x + lw
+        if bx + bw + self.dp(164) > x + w:
+            bx = x
+        self._button(r, bx, y, bw, self.dp(24), "Register", "@ws.register", "", true)
+        self._button(r, bx + bw + self.dp(8), y, self.dp(64), self.dp(24), "Clear", "@ws.clear", "", false)
+        if bx + bw + self.dp(164) > x + w:
+            y = y + self.dp(30)
+            if y + self.dp(26) > bottom - self.dp(4):
+                return
+            self._button(r, bx, y, bw, self.dp(24), "Reset All", "@ws.reset", "", false)
+        else:
+            self._button(r, bx + bw + self.dp(80), y, self.dp(84), self.dp(24), "Reset All", "@ws.reset", "", false)
         y = y + self.dp(32)
         if ws.status != "" and y + self.small_h < bottom:
             self._draw_wrapped(r, ws.status, x, y, w, self.f_small, self._kind_color(ws.status_kind), self.dp(16))
@@ -2201,7 +2404,7 @@ class IDEPaint(IDEOps):
     def _draw_inspector(self, r, x, y, w, h):
         var th = self.th
         if len(self.inspect_lines) == 0:
-            r.text("Run > Show Tokens / Show AST / Show Bytecode fills this view with what the compiler produced.", x + self.dp(16), y + self.dp(10), self.f_ui, th.text_faint)
+            self._draw_wrapped(r, "Run > Show Tokens / Show AST / Show Bytecode fills this view with what the compiler produced.", x + self.dp(16), y + self.dp(10), w - self.dp(32), self.f_ui, th.text_faint, self.ui_h + self.dp(4))
             self._hit(x, y, w, h, "@panel.body", "inspector", "")
             return
         r.text(self.inspect_kind + "  -  " + self._num(len(self.inspect_lines)) + " lines", x + self.dp(16), y + self.dp(6), self.f_ui_bold, th.text)
@@ -2494,6 +2697,8 @@ class IDEPaint(IDEOps):
                 self.st_lang = "Plain Text"
             elif self.doc().lang == "markdown":
                 self.st_lang = "Markdown"
+            elif self.doc().lang == "python":
+                self.st_lang = "Python"
 
     # ── floating debug toolbar ───────────────────────────────────────────────
     def _draw_debug_toolbar(self, r):

@@ -50,7 +50,11 @@ var r2 = ac_index_rank(h, "hel", 5, "hel")
 check("rank function first", r2[0][0], "helper")
 var r3 = ac_index_rank(h, "wh", 5, "")
 check("base keyword", r3[0][0], "while")
-check("exclude", len(ac_index_rank(h, "helper", 5, "helper")[0]), 0)
+# the word being typed is not offered as a mere document word, but a
+# definition or keyword it spells is, first (Enter then types a new line)
+check("exclude text word", len(ac_index_rank(h, "clamp", 5, "clamp")[0]), 0)
+check("exact definition first", ac_index_rank(h, "helper", 5, "helper")[0][0], "helper")
+check("exact keyword first", ac_index_rank(h, "print", 5, "print")[0][0], "print")
 check("unknown handle", ac_index_rank(99999, "a", 5, ""), [[], []])
 
 print("== ny_check_syntax ==")

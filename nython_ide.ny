@@ -107,6 +107,7 @@ class NythonIDE(IDEAgent):
         self.notes = Notifications()
         self.ease = Ease()
         self.hl = SyntaxHighlighter()
+        self.hl.load_language()
         self.selmodel = SelectionModel()
         self.ws = Workspace()
         self.git = GitRepo()
@@ -212,11 +213,23 @@ class NythonIDE(IDEAgent):
         self._title_dirty = true
         self._code_handle = none
         self._hl_cache = {}
+        self._hl_lang = ""
+        self._ml_doc = none
+        self._ml_state = -1
+        self._ml_map = {}
         self._diff_cache = {}
         self._hl_cache_n = 0
         self.clipboard = ""
         self.clip_line_mode = false
         self.tab_scroll_px = 0
+        self.tab_rev_active = -1
+        self.ws_pane = "define"
+        self.ws_hl_ver = -1
+        self.ws_hl_words = []
+        self.ws_panes3 = [["define", "Define"], ["defined", "Defined"], ["try", "Try it"]]
+        self.ws_panes2 = [["defined", "Defined"], ["try", "Try it"]]
+        self.tab_rev_w = -1
+        self.tab_rev_n = -1
         self.actions_w = 0
         self.tabs_total_w = 0
         self.gutter_lines = -1
@@ -393,6 +406,8 @@ class NythonIDE(IDEAgent):
         self.ac_start = -1
         self.ac_doc = none
         self.ac_index = 0
+        self.ac_index_ny = 0
+        self.ac_index_py = 0
         self.ac_scan_doc = none
         self.ac_scan_state = -1
         self.watch_t = 0
@@ -1079,6 +1094,7 @@ class NythonIDE(IDEAgent):
             return
         if string_startswith(cmd, "@ws."):
             self._ws_click(cmd, arg, e)
+            self._ws_sync_hl()
             return
         if cmd == "@outline":
             var syms = self._outline_syms()
@@ -1507,6 +1523,7 @@ class NythonIDE(IDEAgent):
                 self.focus = "editor"
         elif f == "workshop":
             self._ws_key(e)
+            self._ws_sync_hl()
         else:
             self._editor_key(e)
 
@@ -1722,6 +1739,8 @@ class NythonIDE(IDEAgent):
         elif cmd == "@ws.kind":
             ws.set_kind(arg)
             self._ws_focus(ws.field)
+        elif cmd == "@ws.pane":
+            self.ws_pane = arg
         elif cmd == "@ws.register":
             ws.register()
         elif cmd == "@ws.clear":
@@ -1733,12 +1752,46 @@ class NythonIDE(IDEAgent):
             ws.run_test()
         elif cmd == "@ws.example":
             ws.load_example(arg)
+            if self.ws_pane == "defined":
+                self.ws_pane = "define"
             self._ws_focus(ws.field)
         elif cmd == "@ws.remove":
             ws.remove(arg)
         elif cmd == "@ws.body":
             # the panel's background: it takes the keyboard (Escape leaves)
             self._ws_focus(ws.field)
+
+    # The words the Language Workshop defined (keywords, macro and infix /
+    # prefix words) take the keyword colour in the editor while they exist.
+    def _ws_sync_hl(self):
+        var ws = self.workshop
+        ws.sync()
+        if self.ws_hl_ver == ws.version:
+            return
+        self.ws_hl_ver = ws.version
+        var words = []
+        var i = 0
+        while i < len(ws.tokens):
+            words.append(ws.tokens[i]["name"])
+            i = i + 1
+        i = 0
+        while i < len(ws.rules):
+            var t = ws.rules[i].get("trigger", "")
+            if t != "" and self._is_ident(t):
+                words.append(t)
+            i = i + 1
+        i = 0
+        while i < len(self.ws_hl_words):
+            if words.count(self.ws_hl_words[i]) == 0:
+                self.hl.add_token(self.ws_hl_words[i], none)
+            i = i + 1
+        i = 0
+        while i < len(words):
+            if self._is_ident(words[i]):
+                self.hl.add_token(words[i], self.hl.c_keyword)
+            i = i + 1
+        self.ws_hl_words = words
+        self._hl_reset()
 
     def _ws_focus(self, i):
         self.workshop.field = i
@@ -2487,7 +2540,7 @@ class NythonIDE(IDEAgent):
         return st
 
     def _ac_open_now(self, explicit):
-        if not self._is_text() or self.doc().lang != "nython":
+        if not self._is_text() or not self._code_lang(self.doc().lang):
             return
         var b = self.buf()
         var st = self._ac_word_bounds()
@@ -2531,27 +2584,41 @@ class NythonIDE(IDEAgent):
     # The candidates live in a native completion index (ac_index_*,
     # src/builtins/text.cpp): keywords and builtins once, and this
     # document's symbols and identifiers rescanned only when it changed.
+    # One index per language: a .py file is offered Python's keywords and
+    # builtins, a .ny file Nython's (every keyword and builtin the runtime
+    # has - SyntaxHighlighter.load_language).
     def _ac_gather(self, force):
-        if self.ac_index == 0:
-            self.ac_index = ac_index_new()
+        var py = self.doc().lang == "python"
+        var want = self.ac_index_ny
+        if py:
+            want = self.ac_index_py
+        if want == 0:
+            want = ac_index_new()
             var names = []
             var kinds = []
+            var kw = self.hl.storage + self.hl.keywords
+            var bi = self.hl.builtins + self.hl.type_names
+            if py:
+                kw = self.hl.py_storage + self.hl.py_keywords
+                bi = self.hl.py_builtins
             var i = 0
-            while i < len(self.hl.storage):
-                names.append(self.hl.storage[i])
+            while i < len(kw):
+                names.append(kw[i])
                 kinds.append("keyword")
                 i = i + 1
             i = 0
-            while i < len(self.hl.keywords):
-                names.append(self.hl.keywords[i])
-                kinds.append("keyword")
-                i = i + 1
-            i = 0
-            while i < len(self.hl.builtins):
-                names.append(self.hl.builtins[i])
+            while i < len(bi):
+                names.append(bi[i])
                 kinds.append("builtin")
                 i = i + 1
-            ac_index_set_base(self.ac_index, names, kinds)
+            ac_index_set_base(want, names, kinds)
+            if py:
+                self.ac_index_py = want
+            else:
+                self.ac_index_ny = want
+        if want != self.ac_index:
+            self.ac_index = want
+            force = true
         var b = self.buf()
         if force or self.ac_scan_doc != self.doc() or self.ac_scan_state != b.state_id():
             ac_index_scan(self.ac_index, b.lines, 3)
@@ -2580,6 +2647,12 @@ class NythonIDE(IDEAgent):
         elif k == "up":
             self.ac_sel = (self.ac_sel + self.ac_n - 1) % self.ac_n
         elif k == "enter" or k == "tab":
+            # The word typed in full is what the selected item says: Enter
+            # is a new line, not an acceptance (it used to replace "None"
+            # by the next candidate, NotImplemented).
+            if k == "enter" and self.ac_n > 0 and self.ac_items[self.ac_sel] == self.ac_prefix:
+                self.ac_open = false
+                return false
             self._ac_accept()
             return true
         else:
@@ -2703,7 +2776,7 @@ class NythonIDE(IDEAgent):
             self._dirty = true
         if self.check_due > 0 and now > self.check_due:
             self.check_due = 0
-            if self._is_text() and self.doc().lang == "nython":
+            if self._is_text() and self._code_lang(self.doc().lang):
                 self._check_file(self.doc())
                 self._dirty = true
         if self.search_due > 0 and now > self.search_due:

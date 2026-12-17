@@ -125,10 +125,16 @@ class IDECore:
         self.focus = "editor"
         return d
 
+    # A language the engines run (Nython, or Python-language source).
+    def _code_lang(self, lang):
+        return lang == "nython" or lang == "python"
+
     def _lang_for(self, path):
         var ext = os_path_ext(path)
         if ext == ".ny" or ext == ".nyx":
             return "nython"
+        if ext == ".py" or ext == ".pyw" or ext == ".pyi":
+            return "python"
         if ext == ".md":
             return "markdown"
         return "plaintext"

@@ -256,8 +256,8 @@ class IDELive(IDETools):
             if self.live.state == "paused":
                 self.live.cont()
             return
-        if not self._is_text() or self.doc().lang != "nython":
-            self._notify("Open a Nython file to debug it", "warn")
+        if not self._is_text() or not self._code_lang(self.doc().lang):
+            self._notify("Open a Nython or Python file to debug it", "warn")
             return
         if self.job_running and self.job_mode == "Live":
             # the last session's program is still going away: start once it has
@@ -815,8 +815,8 @@ class IDELive(IDETools):
 
     # ── Profile ──────────────────────────────────────────────────────────────
     def _profile_start(self):
-        if not self._is_text() or self.doc().lang != "nython":
-            self._notify("Open a Nython file to profile it", "warn")
+        if not self._is_text() or not self._code_lang(self.doc().lang):
+            self._notify("Open a Nython or Python file to profile it", "warn")
             return
         if self.job_running:
             self._notify("A program is already running - stop it first (Shift+F5)", "warn")

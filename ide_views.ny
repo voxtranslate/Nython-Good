@@ -1193,8 +1193,8 @@ class IDEViews(IDEPaint):
         if self.dbg.active:
             self._debug_continue(1)
             return
-        if not self._is_text() or self.doc().lang != "nython":
-            self._notify("Open a Nython file to debug it", "warn")
+        if not self._is_text() or not self._code_lang(self.doc().lang):
+            self._notify("Open a Nython or Python file to debug it", "warn")
             return
         if self.job_running:
             self._notify("A program is already running", "warn")
@@ -1611,7 +1611,7 @@ class IDEViews(IDEPaint):
         var cat = self._ext_filtered()
         if i < 0 or i >= len(cat):
             return
-        if not self._can_edit() or self.doc().lang != "nython":
+        if not self._can_edit() or not self._code_lang(self.doc().lang):
             self._notify("Open a Nython file to import " + cat[i][0] + " into", "warn")
             return
         var line = cat[i][6]

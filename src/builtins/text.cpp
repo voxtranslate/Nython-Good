@@ -3967,14 +3967,17 @@ Value ac_index_rank(NythonExecutor& E, std::vector<Value>& args) {
     std::vector<std::pair<long long, size_t>> hits;
     for (size_t i = 0; i < ix->merged.size(); i++) {
         const AcItem& it = ix->merged[i];
-        if (!exclude.empty() && it.name == exclude) continue;
+        // the word being typed is in the document's words: not offered as
+        // itself; a keyword, builtin or definition it spells is, first
+        if (!exclude.empty() && it.name == exclude && it.kind == "text") continue;
         int sc = 0;
         if (!tq.empty()) {
             auto tt = nyfuzzy::codepoints(it.name);
             if (tt.size() > 256) tt.resize(256);
             if (!nyfuzzy::score(tq, tt, sc)) continue;
         }
-        hits.push_back({(long long)sc * 10 + it.bonus, i});
+        long long exact = it.name == q ? 1000000 : 0;
+        hits.push_back({(long long)sc * 10 + it.bonus + exact, i});
     }
     std::stable_sort(hits.begin(), hits.end(), [](auto& a, auto& b) { return a.first > b.first; });
     for (size_t k = 0; k < hits.size() && k < limit; k++) {

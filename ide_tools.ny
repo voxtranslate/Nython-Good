@@ -2534,6 +2534,14 @@ class IDETools(IDEViews):
         st["menu_compact"] = self.menu_compact
         st["side_overlay"] = self.side_overlay
         st["ac_open"] = self.ac_open
+        var acl = []
+        var ai = 0
+        while ai < len(self.ac_items) and ai < 60:
+            acl.append(str(self.ac_items[ai]))
+            ai = ai + 1
+        st["ac_items"] = acl
+        st["lang"] = d.lang
+        st["st_lang"] = self.st_lang
 
     def _pct(self, a, b):
         if b == 0:
