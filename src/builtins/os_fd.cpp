@@ -566,6 +566,35 @@ Value os_call_ext(NythonExecutor& E, const std::string& op, std::vector<Value>& 
         return Str(n);
 #endif
     }
+    if (op == "startfile") {
+        // startfile(path, operation, arguments, cwd, show_cmd) - CPython's
+        // os.startfile (Windows only): ShellExecuteW, looked up at run time
+        // (shell32 is not linked). "" for operation / cwd is NULL (the
+        // file's default verb, the current directory). webbrowser's
+        // WindowsDefault opens URLs through it: `import antigravity` raised
+        // AttributeError on Windows.
+#ifdef _WIN32
+        typedef HINSTANCE (WINAPI *ShellExecuteW_t)(HWND, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, INT);
+        static ShellExecuteW_t sew = nullptr;
+        if (!sew) {
+            HMODULE sh = LoadLibraryA("shell32.dll");
+            sew = sh ? (ShellExecuteW_t)(void*)GetProcAddress(sh, "ShellExecuteW") : nullptr;
+        }
+        std::string p = S(0);
+        if (!sew) raise_errno(ENOSYS, p);
+        std::wstring wp = widen(p), wop = widen(S(1)), wargs = widen(S(2)), wcwd = widen(S(3));
+        HINSTANCE rc;
+        {
+            nyconc::GilRelease unlocked;   // it may wait for the shell
+            rc = sew(nullptr, wop.empty() ? nullptr : wop.c_str(), wp.c_str(),
+                     wargs.empty() ? nullptr : wargs.c_str(), wcwd.empty() ? nullptr : wcwd.c_str(), (INT)I(4, 1));
+        }
+        if ((INT_PTR)rc <= 32) raise_errno(win_errno(GetLastError()), p);
+        return NONE_VALUE;
+#else
+        raise("AttributeError", "module 'os' has no attribute 'startfile'");
+#endif
+    }
     if (op == "access") {
         // access(path, mode, effective_ids, follow_symlinks) -> bool
         std::string p = S(0);

@@ -5755,6 +5755,17 @@ def _ny_os_umask(mask):
 def _ny_os_getlogin():
     return _ny_os_call("getlogin")
 
+def _ny_os_startfile(filepath, operation=None, arguments="", cwd=None, show_cmd=1):
+    # (Windows only, as CPython's: os has it there)
+    var p = _ny_os_str(filepath)
+    if _ny_audit_hooks:
+        _ny_audit_fire("os.startfile", (p, operation))
+        _ny_audit_fire("os.startfile/2", (p, operation, arguments, cwd, show_cmd))
+    var d = ""
+    if cwd is not None:
+        d = _ny_os_str(cwd)
+    _ny_os_call("startfile", p, operation or "", arguments or "", d, show_cmd)
+
 def _ny_os_access(path, mode, *, dir_fd=None, effective_ids=False, follow_symlinks=True):
     return _ny_os_call("access", _ny_os_str(path), _ny_os_fd(mode), effective_ids, follow_symlinks)
 
@@ -6121,6 +6132,7 @@ def _ny_os_member_list():
              ("path.defpath", _ny_os_defpath), ("path.supports_unicode_filenames", _ny_os_nt)]
     if _ny_os_nt:
         m.append(("path.join", _ny_osp_join))
+        m.append(("startfile", _ny_os_startfile))
     for c in _ny_os_call("constants"):
         m.append(c)
     if not _ny_os_nt:

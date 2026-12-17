@@ -128,7 +128,10 @@ build() {
     # The Wine prefix, with Arial/Consolas stand-ins (Liberation / DejaVu).
     export WINEPREFIX="$OUT/wineprefix" WINEDEBUG=-all
     [ -x "$LOADER" ] || LOADER=$(command -v wine)
-    [ -d "$WINEPREFIX" ] || WINEARCH=$WINEARCH_ WINELOADER=$LOADER DISPLAY=${DISPLAY:-:99} "$LOADER" wineboot -i >/dev/null 2>&1 || true
+    # Wine 9.0 (Ubuntu 24.04's) aborts at startup with "free(): invalid
+    # pointer" in __wine_main when TMPDIR is set (it frees the variable's
+    # own storage): every Wine process here runs without it.
+    [ -d "$WINEPREFIX/drive_c/windows" ] || WINEARCH=$WINEARCH_ WINELOADER=$LOADER DISPLAY=${DISPLAY:-:99} env -u TMPDIR "$LOADER" wineboot -i >/dev/null 2>&1 || true
     local fonts="$WINEPREFIX/drive_c/windows/Fonts"
     mkdir -p "$fonts"
     cp /usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf "$fonts/arial.ttf" 2>/dev/null || true
@@ -141,6 +144,7 @@ build() {
 export WINEPREFIX="$OUT/wineprefix" WINEDEBUG=-all DISPLAY=\${DISPLAY:-:99} SDL_VIDEODRIVER=\${SDL_VIDEODRIVER:-offscreen}
 [ -f "$OUT/sh/sh.exe" ] && export NY_SH="Z:$OUT/sh/sh.exe"
 export WINELOADER="$LOADER"
+unset TMPDIR   # Wine 9.0 aborts at startup when it is set (free(): invalid pointer)
 exec "$LOADER" "$OUT/nython.exe" "\$@"
 EOF
     chmod +x "$OUT/nywin"

@@ -1224,6 +1224,19 @@ class IDEViews(IDEPaint):
     # Called when the recording job exits (from _finish_job's caller).
     def _debug_loaded(self):
         self.dbg_recording = false
+        # the recording names files in the platform's spelling (on Windows
+        # absolute with backslashes): the IDE's own spellings - the run
+        # path, the open editors, the breakpoints' files - are given to it
+        var spell = [self.dbg_run_path]
+        var i = 0
+        while i < len(self.docs):
+            if self.docs[i].path != "":
+                spell.append(self.docs[i].path)
+            i = i + 1
+        var bk = self.dbg_breaks.keys()
+        for k in bk:
+            spell.append(self._break_parts(k)[0])
+        self.dbg.alias_paths(spell)
         if not self.dbg.load(self.dbg_trace):
             self._notify("The debug recording could not be read", "err")
             return

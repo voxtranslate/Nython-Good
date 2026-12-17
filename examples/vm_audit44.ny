@@ -122,6 +122,25 @@ if os_exists(exe):
 else:
     print("(no nython binary found: recording checks skipped)")
 
+# (round 89) a recording made on Windows names the main file absolute with
+# backslashes; the IDE spells it "Z:/w/loop.ny": alias_paths gives recorded
+# names the caller's spelling, so its breakpoints match
+var wrows = ["{\"f\":\"Z:\\\\w\\\\loop.ny\",\"l\":1,\"d\":0,\"fn\":\"<module>\",\"v\":{}}",
+             "{\"f\":\"Z:\\\\w\\\\loop.ny\",\"l\":2,\"d\":0,\"fn\":\"<module>\",\"v\":{}}",
+             "{\"f\":\"Z:\\\\w\\\\Lib.ny\",\"l\":7,\"d\":1,\"fn\":\"g\",\"v\":{}}"]
+var ws = DebugSession()
+ws.load_lines(wrows)
+check("windows names without aliases", ws.file_at(0), "Z:\\w\\loop.ny")
+ws.alias_paths(["Z:/w/loop.ny", "z:/W/lib.ny"])
+ws.load_lines(wrows)
+check("windows names take the caller's spelling", [ws.file_at(0), ws.file_at(2)], ["Z:/w/loop.ny", "z:/W/lib.ny"])
+ws.start({"Z:/w/loop.ny:2": true})
+check("a breakpoint keyed by the caller's spelling stops", ws.line_at(ws.pos), 2)
+var ps = DebugSession()
+ps.alias_paths(["/w/Loop.ny"])
+ps.load_lines(["{\"f\":\"/w/loop.ny\",\"l\":1,\"d\":0,\"fn\":\"<module>\",\"v\":{}}"])
+check("POSIX names keep their case", ps.file_at(0), "/w/loop.ny")
+
 print("Results: " + str(pass_n) + " passed, " + str(fail_n) + " failed")
 if fail_n == 0:
     print("=== VM_AUDIT44 PASSED ===")

@@ -23,6 +23,16 @@
 # ══════════════════════════════════════════════════════════════════════════════
 
 
+# A file name as Windows compares them: one separator, no case. A
+# recording names the main file as CPython does there - absolute, with
+# backslashes (round 88's __file__) - where the IDE spells the same file
+# "Z:/w/loop.ny" or with mixed separators; POSIX names are kept as they are.
+def _dbg_canon_path(p):
+    if string_find(p, "\\") >= 0 or (len(p) > 1 and string_slice(p, 1, 2) == ":"):
+        return string_lower(string_replace(p, "\\", "/"))
+    return p
+
+
 class DebugSession:
     def __init__(self):
         self.active = false
@@ -54,11 +64,24 @@ class DebugSession:
         self._act_parent = []
         self._prod_line = 0        # _producer's answer was a loop header's write (its line)
         self._src_cache = none     # file -> its lines
+        self.aliases = {}          # canonical file name -> the spelling the caller uses (alias_paths)
 
     def reset(self):
         self.__init__()
 
     # ── loading ──────────────────────────────────────────────────────────────
+    # The spellings the caller uses for files the recording may name: a
+    # recorded file that is one of them (by _dbg_canon_path) takes the
+    # caller's spelling, so breakpoints keyed by it match and its editor is
+    # found (round 89: on Windows neither did - F5 stopped at line 1).
+    def alias_paths(self, paths):
+        self.aliases = {}
+        var i = 0
+        while i < len(paths):
+            if paths[i] != none and paths[i] != "":
+                self.aliases[_dbg_canon_path(paths[i])] = paths[i]
+            i = i + 1
+
     def load(self, path):
         var text = read_file(path)
         if text == none:
@@ -133,6 +156,8 @@ class DebugSession:
             var name = file
             if string_find(file, "\\") >= 0:
                 name = json_decode("\"" + file + "\"")
+            if len(self.aliases) > 0:
+                name = self.aliases.get(_dbg_canon_path(name), name)
             self.file_names.append(name)
             fid = len(self.file_names) - 1
         self.raw.append(ln)

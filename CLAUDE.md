@@ -334,7 +334,7 @@ These were aligned to match how the IDE calls them:
 | test_nytorch17 | 199 | ML device-agnostic |
 | vm_audit42 | 73 | IDE workbench model: registry, chords, when-clauses, QuickInput, LineEdit |
 | vm_audit43 | 52 | EditorBuffer undo groups/indentation/final newline, LineDiff, GitRepo |
-| vm_audit44 | 46 | record-and-replay debugger, including a real `--trace` recording |
+| vm_audit44 | 50 | record-and-replay debugger, including a real `--trace` recording; Windows file names given the IDE's spelling (`alias_paths`) |
 | vm_audit45 | 45 | JSON codec, print call form, list pop/insert, deep equality, file_mtime |
 | vm_audit46 | 252 | OS layer: paths, files, file objects, typed errors, os_run/os_spawn, env, time, full-width ints, sys.argv |
 | vm_audit47 | 153 | nytorch: kernels, autograd, Module/optimizers, XOR and a toy CNN, checked against PyTorch numbers and finite differences; one definition per class name |
@@ -2265,4 +2265,12 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   headers (`inline` if only some units use them).
 - e2e `workshop`: the panel, examples, Register/Run of every kind, errors,
   removal, typing and Tab, the TODO rule, the Build's error position.
+- **Windows** (checked under Wine with `tools/cross_windows.sh`): a recording
+  (and `__file__`) names files absolute with backslashes; anything comparing
+  a recorded file with the IDE's paths goes through
+  `DebugSession.alias_paths` (or `_dbg_canon_path`). `os.startfile` exists
+  on Windows. Run Wine 9.0 without `TMPDIR` (it aborts at startup when set);
+  the IDE e2e runs against the Windows build with
+  `NY_IDE_BINARY=build-win/nywin NY_IDE_ENV="SDL_VIDEODRIVER=windows"` on
+  Xvfb (Git for Windows is absent there: `scm` fails by design).
 

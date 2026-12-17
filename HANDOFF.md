@@ -765,6 +765,48 @@ leniency, left); the VM does not run dynamic language extensions; symbolic
 postfix operators (`lang_define_operator(sym, "postfix", ...)`) are still not
 parsed.
 
+**The Windows build** (asked next: "Tester le build Windows"), cross-built
+from nython.cbp with MinGW-w64 (`tools/cross_windows.sh deps && build`) and
+run under Wine 9.0:
+- `nython.exe` builds with 0 warnings under the project's own flags;
+  `pe_unwind_check` clean.
+- **Wine 9.0 (Ubuntu 24.04's) aborts at startup with "free(): invalid
+  pointer" in `__wine_main` when `TMPDIR` is set** (this container sets it):
+  `tools/cross_windows.sh` runs wineboot without it and the generated
+  `build-win/nywin` unsets it.
+- The full sweep under Wine (`python3 tools/sweep.py --bin build-win/nywin`):
+  492 runs, 2 not ok - vm_audit108 on both engines: `import antigravity`
+  -> webbrowser's WindowsDefault -> **`os.startfile`, which Nython's os did
+  not have**. It is CPython's now (Windows only): `_ny_os_call("startfile",
+  ...)` in src/builtins/os_fd.cpp over ShellExecuteW looked up at run time
+  (shell32 is not linked; the .cbp's libraries are unchanged), the
+  "os.startfile" and "os.startfile/2" audit events, OSError with the file
+  name. vm_audit108 224/224 on both engines under Wine.
+- **The IDE itself under Wine** (`NY_IDE_BINARY=build-win/nywin
+  NY_IDE_ENV="SDL_VIDEODRIVER=windows" python3 tools/ide_e2e.py` on Xvfb:
+  Wine's own windows, so the IDE opens at 1600x960; with SDL's offscreen
+  driver the display is 1024x768 and the window 984x678): 456 passed, 11
+  failed, then:
+  - **the record-and-replay debugger never stopped at a breakpoint on
+    Windows** (debug, debug-why, cbdebug): since round 88 a recording names
+    the main file as CPython's `__file__` does there - absolute, with
+    backslashes (`Z:\w\loop.ny`) - while the IDE keys breakpoints and
+    editors by its own spelling (`Z:/w/loop.ny`, or mixed separators from
+    getcwd() + "/"). `DebugSession.alias_paths(paths)` (lib/ide_debugger.ny,
+    `_dbg_canon_path`: one separator, no case, for Windows names only) gives
+    recorded names the caller's spelling; the IDE passes the run path, the
+    open editors and the breakpoints' files (`_debug_loaded`). vm_audit44
+    +4 checks (50, Linux both engines and Windows).
+  - **the active panel tab was drawn under the panel's buttons in a narrow
+    window** (LANGUAGE WORKSHOP at 984 px): the active tab beyond the visible
+    ones takes the last slot but can be wider than the tab it replaces;
+    `_draw_panel` now gives slots to the "..." menu until it fits. e2e
+    `responsive` checks it at 984x678.
+  - scm (3): "Git was not found on this system" - no Git for Windows in the
+    Wine prefix; the IDE says so as designed (an environment limit).
+  After the fixes: debug, debug-why, cbdebug, responsive 51/51 on the
+  Windows IDE; workshop 27/27.
+
 Verified: `make cli` and `make` with 0 warnings (stub; the real-SDL3 build
 `build-sdl/` rendered the panels under Xvfb); `tools/sweep.py --base` (the
 base commit built in a worktree) 492 runs, 0 regressions once vm_audit122's

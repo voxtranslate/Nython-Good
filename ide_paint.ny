@@ -1811,6 +1811,20 @@ class IDEPaint(IDEOps):
                 i = i + 1
         if fit < 1:
             fit = 1
+        # The active tab beyond them takes the last slot: it may be wider
+        # than the tab it replaces (LANGUAGE WORKSHOP is the widest), so
+        # slots go to the "..." menu until it fits - it was drawn under the
+        # Maximize and Close buttons in a narrow window (Wine's 984 px).
+        if ai >= fit:
+            while fit > 1:
+                var used = tx
+                var k = 0
+                while k < fit - 1:
+                    used = used + self._panel_tab_w(k)
+                    k = k + 1
+                if used + self._panel_tab_w(ai) <= limit - self.dp(30):
+                    break
+                fit = fit - 1
         self.panel_fit = fit
         self.panel_ai = ai
         i = 0

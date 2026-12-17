@@ -1777,6 +1777,17 @@ def sc_responsive(s):
         ide.click_text("BUILD LOG")
         st = ide.state()
         c(st["panel"] == "buildlog", "responsive: hidden panel reachable from ...", st["panel"])
+    # the active tab beyond the visible ones takes the last slot and still
+    # ends before the panel's buttons (LANGUAGE WORKSHOP, the widest, in a
+    # 984 px window - Wine's offscreen display - was drawn under them)
+    ide.resize(984, 678)
+    ide.wait(10)
+    palette(s, "View: Language Workshop")
+    hm = ide.hitmap()
+    tab = [h for h in hm if h[4] == "@panel.tab" and h[5] == "workshop"]
+    mx = [h for h in hm if h[4] == "workbench.action.toggleMaximizedPanel"]
+    c(len(tab) == 1 and len(mx) == 1 and tab[0][0] + tab[0][2] <= mx[0][0],
+      "responsive: the active panel tab ends before the panel's buttons", (tab, mx))
     ide.resize(1600, 960)
     ide.wait(10)
     st = ide.state()
