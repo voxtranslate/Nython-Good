@@ -37,7 +37,7 @@ from ide_driver import IDE  # noqa: E402
 # idle 0.0, hover 0.0, typing ~40, scroll ~7 (before this round's fixes:
 # 3.45, 40, 787 and 161).
 CEILINGS = {"idle": 0.5, "hover": 2.0, "typing": 50.0, "scroll": 12.0, "split": 2.0, "live": 2.0, "profile": 2.0,
-            "agent": 2.0, "agentkey": 50.0}
+            "agent": 2.0, "agentkey": 50.0, "workshop": 2.0}
 
 
 def rss_kb(pid):
@@ -181,12 +181,24 @@ def main(argv):
             for i in range(n):
                 ide.type("g" if i % 8 else "\n")
         results["agentkey"] = measure(ide, typing2, 150, 40)
+        # the Language Workshop with a defined extension and a test run
+        # (round 89): repainting it keeps nothing
+        ide.key("ctrl+shift+p")
+        ide.type("View: Language Workshop")
+        ide.key("enter")
+        settle(ide)
+        panel = (318, 684, 1282, 256)
+        ide.click_text("has (infix word)", region=panel)
+        ide.click_text("Register", exact=True, region=panel)
+        ide.click_text("Run", exact=True, region=panel)
+        settle(ide)
+        results["workshop"] = measure(ide, hover, 150, 60)
     finally:
         ide.close()
         ide.cleanup()
         shutil.rmtree(root, ignore_errors=True)
     bad = []
-    for k in ["idle", "hover", "typing", "scroll", "split", "live", "profile", "agent", "agentkey"]:
+    for k in ["idle", "hover", "typing", "scroll", "split", "live", "profile", "agent", "agentkey", "workshop"]:
         per, b, a = results[k]
         unit = "frame" if k == "idle" else ("event" if k not in ("typing", "agentkey") else "key")
         flag = ""

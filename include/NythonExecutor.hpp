@@ -63,33 +63,8 @@
 // Platform compat (sockets, dirent, stat, getcwd, etc.) in platform_compat.hpp
 #include <locale>
 
-// Unicode case conversion tables for Latin characters
-static uint32_t unicode_toupper(uint32_t cp) {
-    // Latin-1 Supplement (U+00C0-U+00FF)
-    if (cp >= 0xE0 && cp <= 0xF6) return cp - 0x20; // à-ö -> À-Ö
-    if (cp >= 0xF8 && cp <= 0xFE) return cp - 0x20; // ø-þ -> Ø-Þ
-    // Latin Extended-A
-    if (cp >= 0x0101 && cp <= 0x017E && (cp & 1)) return cp - 1;
-    // Special cases
-    if (cp == 0x00FF) return 0x0178; // ÿ -> Ÿ
-    if (cp == 0x00DF) return cp; // ß has no single uppercase (SS)
-    if (cp == 0x0131) return 0x0049; // ı -> I
-    return cp;
-}
-static uint32_t unicode_tolower(uint32_t cp) {
-    if (cp >= 0xC0 && cp <= 0xD6) return cp + 0x20; // À-Ö -> à-ö
-    if (cp >= 0xD8 && cp <= 0xDE) return cp + 0x20; // Ø-Þ -> ø-þ
-    if (cp >= 0x0100 && cp <= 0x017D && !(cp & 1)) return cp + 1;
-    if (cp == 0x0178) return 0x00FF; // Ÿ -> ÿ
-    return cp;
-}
-static void utf8_encode(uint32_t cp, std::string& out) {
-    if (cp < 0x80) out += (char)cp;
-    else if (cp < 0x800) { out += (char)(0xC0 | (cp >> 6)); out += (char)(0x80 | (cp & 0x3F)); }
-    else if (cp < 0x10000) { out += (char)(0xE0 | (cp >> 12)); out += (char)(0x80 | ((cp >> 6) & 0x3F)); out += (char)(0x80 | (cp & 0x3F)); }
-    else { out += (char)(0xF0 | (cp >> 18)); out += (char)(0x80 | ((cp >> 12) & 0x3F)); out += (char)(0x80 | ((cp >> 6) & 0x3F)); out += (char)(0x80 | (cp & 0x3F)); }
-}
-static uint32_t utf8_decode(const std::string& s, size_t& pos) {
+// (the Latin-only case tables and utf8_encode went with utf8_upper/lower)
+inline uint32_t utf8_decode(const std::string& s, size_t& pos) {
     unsigned char ch = s[pos];
     if (ch < 0x80) { pos++; return ch; }
     if (ch < 0xC0) { pos++; return ch; } // invalid continuation
@@ -99,16 +74,7 @@ static uint32_t utf8_decode(const std::string& s, size_t& pos) {
     else { cp = (ch & 0x07) << 18; if(pos+1<s.size()) cp |= ((s[pos+1]&0x3F)<<12); if(pos+2<s.size()) cp |= ((s[pos+2]&0x3F)<<6); if(pos+3<s.size()) cp |= (s[pos+3]&0x3F); pos+=4; }
     return cp;
 }
-static std::string utf8_upper(const std::string& s) {
-    std::string r; size_t pos = 0;
-    while (pos < s.size()) { uint32_t cp = utf8_decode(s, pos); utf8_encode(unicode_toupper(cp < 0x80 ? toupper(cp) : unicode_toupper(cp)), r); }
-    return r;
-}
-static std::string utf8_lower(const std::string& s) {
-    std::string r; size_t pos = 0;
-    while (pos < s.size()) { uint32_t cp = utf8_decode(s, pos); utf8_encode(unicode_tolower(cp < 0x80 ? tolower(cp) : unicode_tolower(cp)), r); }
-    return r;
-}
+// utf8_upper / utf8_lower removed (unused: str's case mappings are NyStr.hpp's, round 84)
 // utf8_charcount removed (unused, functionality inlined)
 
 #include "Context.hpp"
@@ -2288,23 +2254,33 @@ public:   // NythonExecutor is a struct: members default to public
                 case '>': return OP_GT; case '\\': return OP_FLOORDIV;
                 default: return OP_UNKNOWN; }
             case 2:
-                if (op == "//") return OP_FLOORDIV; if (op == "**") return OP_POW;
-                if (op == "==") return OP_EQ; if (op == "!=") return OP_NE;
-                if (op == "<=") return OP_LE; if (op == ">=") return OP_GE;
-                if (op == "<<") return OP_LSHIFT; if (op == ">>") return OP_RSHIFT;
-                if (op == "is") return OP_IS; if (op == "in") return OP_IN;
-                if (op == "or" || op == "||") return OP_OR; if (op == "&&") return OP_AND;
+                if (op == "//") return OP_FLOORDIV;
+                if (op == "**") return OP_POW;
+                if (op == "==") return OP_EQ;
+                if (op == "!=") return OP_NE;
+                if (op == "<=") return OP_LE;
+                if (op == ">=") return OP_GE;
+                if (op == "<<") return OP_LSHIFT;
+                if (op == ">>") return OP_RSHIFT;
+                if (op == "is") return OP_IS;
+                if (op == "in") return OP_IN;
+                if (op == "or" || op == "||") return OP_OR;
+                if (op == "&&") return OP_AND;
                 if (op == "^^") return OP_LXOR;
                 if (op == "??") return OP_COALESCE;
                 return OP_UNKNOWN;
             case 3:
-                if (op == "and") return OP_AND; if (op == "xor") return OP_LXOR;
-                if (op == "===") return OP_SEQ; if (op == "!==") return OP_SNE;
+                if (op == "and") return OP_AND;
+                if (op == "xor") return OP_LXOR;
+                if (op == "===") return OP_SEQ;
+                if (op == "!==") return OP_SNE;
                 if (op == ">>>") return OP_RSHIFT;
                 return OP_UNKNOWN;
             default:
-                if (op == "not in") return OP_NOTIN; if (op == "is not") return OP_ISNOT;
-                if (op == "instanceof") return OP_IS; if (op == "equals") return OP_SEQ;
+                if (op == "not in") return OP_NOTIN;
+                if (op == "is not") return OP_ISNOT;
+                if (op == "instanceof") return OP_IS;
+                if (op == "equals") return OP_SEQ;
                 return OP_UNKNOWN;
         }
     }
@@ -15942,6 +15918,20 @@ public:
         auto* dn = static_cast<DynBinopNode*>(node.get());
         auto& reg = nython::DynamicLangRegistry::instance();
 
+        // A prefix operator (no left operand): handler(operand)
+        if (!dn->lhs) {
+            Value operand = evalNode(dn->rhs, ctx);
+            const nython::DynamicRule* prule = reg.prefix_rule_for(dn->op_symbol);
+            void* h = prule ? prule->handler_value : nullptr;
+            if (!h) {
+                nython::DynamicOperator* pop = reg.find_operator(dn->op_symbol);
+                if (pop && pop->arity == nython::DynamicOperator::Arity::PREFIX) h = pop->handler_value;
+            }
+            if (!h) throw std::string("__exc__:RuntimeError:prefix operator '" + dn->op_symbol + "' is no longer defined");
+            std::vector<Value> pargs = {operand};
+            return callFunctionValue(*static_cast<Value*>(h), pargs, ctx);
+        }
+
         Value lhs = evalNode(dn->lhs, ctx);
         Value rhs = evalNode(dn->rhs, ctx);
 
@@ -15961,7 +15951,8 @@ public:
             return callFunctionValue(*hv, binop_args2, ctx);
         }
 
-        return NONE_VALUE;
+        // removed (lang_remove_*) after the code was parsed: an error, not none
+        throw std::string("__exc__:RuntimeError:operator '" + dn->op_symbol + "' is no longer defined");
     }
 
     // ── Classes: method resolution order ────────────────────────────────

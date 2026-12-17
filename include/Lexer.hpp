@@ -140,6 +140,7 @@ public:
     void consume_comment();
     void consume_multiline_comment();
     void consume_ident();
+    bool scan_dynop();   // a registered symbolic operator at the current character (DynamicLang.hpp)
     void unexpectedChar();
 
     Token& make_token(TokenIdent ident);

@@ -2131,6 +2131,113 @@ def sc_agent(s):
     ide.key("escape")
 
 
+def sc_workshop(s):
+    """The Language Workshop panel: it is drawn (it was an empty panel), an
+    example fills the form, Register defines it, Run tries it - an infix
+    word, a prefix word, a symbolic operator (the last two were never parsed)
+    and a rewrite -, errors are shown, entries are removed; the form is typed
+    into and Tab moves between its inputs. Also: the TODO panel counts tags
+    where a comment's text starts only, and the Build places an error at the
+    token that is wrong."""
+    s.write("notes.ny", "# keeps a TODO list of things\n# TODO, FIXME and BUG are tags\n# TODO: a real one\nx = 1  # FIXME(al): another\n")
+    ide = s.start()
+    c = s.res.check
+    panel = R(318, 684, 1282, 256)
+    palette(s, "View: Language Workshop")
+    f = ide.snap()
+    c(f.has("DEFINE AN EXTENSION", exact=True, region=panel) and f.has("TRY IT", exact=True, region=panel),
+      "workshop: the panel is drawn")
+    st = ide.state()
+    c(st["panel"] == "workshop" and st["workshop"]["entries"] == 0, "workshop: empty registry", st["workshop"])
+
+    def example(title):
+        ide.click_text(title, region=panel)
+        return ide.state()["workshop"]
+
+    def run_and_wait(n_before):
+        ide.click_text("Run", exact=True, region=panel)
+        for _ in range(40):
+            w = ide.state()["workshop"]
+            if len(w["out"]) > n_before:
+                return w
+            time.sleep(0.05)
+        return ide.state()["workshop"]
+
+    w = example("has (infix word)")
+    c(w["kind"] == "infix" and w["vals"][:4] == ["has_op", "has", "b in a", "60"], "workshop: an example fills the form", w)
+    ide.click_text("Register", exact=True, region=panel)
+    w = ide.state()["workshop"]
+    c("defined" in w["status"] and w["entries"] == 2, "workshop: Register defines the word and its rule", w)
+    w = run_and_wait(0)
+    c(w["out"][-2:] == ["> [1, 2, 3] has 2", "true"], "workshop: an infix word runs", w["out"])
+    f = ide.snap()
+    c(f.has("has_op", exact=False, region=panel), "workshop: the registry lists it")
+    example("sq (prefix word)")
+    ide.click_text("Register", exact=True, region=panel)
+    w = run_and_wait(len(ide.state()["workshop"]["out"]))
+    c(w["out"][-1] == "50", "workshop: a prefix word binds as unary minus does (sq 7 + 1)", w["out"][-3:])
+    example("<+> (symbol)")
+    ide.click_text("Register", exact=True, region=panel)
+    w = run_and_wait(len(ide.state()["workshop"]["out"]))
+    c(w["out"][-1] == "'12'", "workshop: a symbolic operator made of built-in operator characters", w["out"][-3:])
+    example("unless (rewrite)")
+    ide.click_text("Register", exact=True, region=panel)
+    w = run_and_wait(len(ide.state()["workshop"]["out"]))
+    c(w["out"][-2:] == ["> unless 3 > 5: print('small')", "small"], "workshop: a rewrite runs; what the code prints is shown",
+      w["out"][-3:])
+    # typed code, Enter runs it; an error is shown, not swallowed
+    w0 = ide.state()["workshop"]
+    ide.click(int(D(1300)), int(D(758)))
+    st = ide.state()
+    c(st["focus"] == "workshop" and st["workshop"]["field"] == 4, "workshop: a click puts the caret in the Code box",
+      (st["focus"], st["workshop"]["field"]))
+    ide.key("ctrl+a")
+    ide.type("1 +")
+    ide.key("enter")
+    w = ide.state()["workshop"]
+    c(any("SyntaxError" in ln for ln in w["out"][len(w0["out"]):]), "workshop: an error is reported", w["out"][-3:])
+    # Tab moves through the inputs the kind uses; typing goes to the focused one
+    ide.click_text("Keyword", exact=True, region=panel)
+    w = ide.state()["workshop"]
+    c(w["kind"] == "token", "workshop: a kind chip selects the kind", w["kind"])
+    ide.click_text("Clear", exact=True, region=panel)
+    ide.click(int(D(600)), int(D(790)))
+    ide.type("kw1")
+    ide.key("tab")
+    ide.type("k[0-9]+")
+    w = ide.state()["workshop"]
+    c(w["vals"][0] == "kw1" and w["vals"][1] == "k[0-9]+" and w["field"] == 1, "workshop: typing and Tab", w)
+    ide.key("enter")
+    w = ide.state()["workshop"]
+    c("Keyword 'kw1' defined" in w["status"], "workshop: Enter registers", w["status"])
+    n = w["entries"]
+    f = ide.snap()
+    hits = f.find("kw1  /k[0-9]+/", exact=True, region=panel)
+    xs = hits[0] if hits else None
+    c(xs is not None, "workshop: the keyword is listed with its pattern")
+    if xs is not None:
+        # its remove button, at the right end of the row
+        ide.click(int(D(1170)), int(xs.cy / f.density))
+        w = ide.state()["workshop"]
+        c(w["entries"] == n - 1, "workshop: an entry is removed", (n, w["entries"]))
+    ide.click_text("Reset All", exact=True, region=panel)
+    c(ide.state()["workshop"]["entries"] == 0, "workshop: Reset All")
+    c(not ide.snap().has("[Nython]", region=panel), "workshop: no uncaught error drawn")
+    # TODO: tags where a comment's text starts, not in its prose
+    palette(s, "View: TODO List")
+    st = ide.state()
+    c("TODO a real one" in st["todos"] and "FIXME another" in st["todos"], "todo: real items found", st["todos"])
+    c(not any("list of things" in t or "are tags" in t for t in st["todos"]), "todo: prose mentions are not items", st["todos"])
+    # the Build: an error is placed at the wrong token, not a line later
+    s.write("bad2.ny", "def f(:\n    pass\nx = 1\n")
+    time.sleep(1.2)
+    ide.key("ctrl+shift+b")
+    st = wait_log(s, "=== Build")
+    bad = [p for p in st["problems"] if p[0] == "bad2.ny"]
+    c(len(bad) == 1 and bad[0][1] == 1 and bad[0][2] == 7, "build: the error is at line 1, column 7 (the ':')", bad)
+    c(not ide.log().count("Traceback"), "workshop: no traceback in the log", ide.log()[-800:])
+
+
 SCENARIOS = [
     ("boot", sc_boot), ("edit", sc_edit_undo_save), ("clipboard", sc_clipboard_lines),
     ("multicursor", sc_multicursor), ("palette", sc_palette), ("quickopen", sc_quick_open),
@@ -2143,7 +2250,7 @@ SCENARIOS = [
     ("cbtools", sc_cb_tools), ("cbdebug", sc_cb_debug), ("responsive", sc_responsive),
     ("session", sc_session), ("columns", sc_column_select),
     ("split", sc_split), ("window", sc_window_events), ("hidpi", sc_hidpi_live),
-    ("agent", sc_agent),
+    ("agent", sc_agent), ("workshop", sc_workshop),
 ]
 
 

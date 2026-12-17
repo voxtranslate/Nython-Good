@@ -379,7 +379,7 @@ int run_file(const std::string& filename, bool show_ast = false) {
 // On Windows, uses GetModuleFileNameW to get the true exe path — argv[0]
 // may be just "nython.exe" when launched by double-click or from a shortcut.
 // ────────────────────────────────────────────────────────────────────────────
-static std::string get_binary_dir(const char* argv0) {
+[[maybe_unused]] static std::string get_binary_dir(const char* argv0) {   // (the IDE build's)
 #ifdef _WIN32
     // Get the full path of the running exe — reliable regardless of how launched
     wchar_t wpath[4096] = {};
@@ -1752,6 +1752,7 @@ int main(int argc, char** argv, char** env) {
         if (ide) { launch_ide(get_binary_dir(argv[0])); return 0; }
 #else
         (void)ide;
+        (void)force_repl;   // (read where the IDE build chooses the IDE or the prompt)
 #endif
         // The program and sys.argv (Python's: "-c", the module's path, "-").
         Program prog;

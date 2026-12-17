@@ -4,6 +4,7 @@ Read this first. `CLAUDE.md` describes the project as it was designed;
 this file describes it **as it actually is**, including the traps.
 
 Last updated: round 86, part G — **§0z** (CPython's audit events (PEP 578) raised where CPython raises them, with its names and arguments, on both engines and in the library - a table generated from CPython's docs and probes (tools/audit_events.json), the prelude-caller rule for engine audit points, events from natives behind the VM's bridge; lib/nyaudit.ny audit policies, `--audit-policy` / `--audit-log`; vm_audit121)
+Round 89 (main session) — **§0z14** (the IDE audited from its own snapshots, stub and real SDL3: the Language Workshop panel drawn and working (it was an empty panel - a widget never shown, laid out from its constructor rectangle), prefix and symbolic dynamic operators parsed and lexed, lang_eval reporting errors; the editor/Build syntax check located and worded as running the file is; parser errors located at the token they name (next() was called twice); `def f(:` refused at the `:`; TODO items only where a comment's text starts; Extensions descriptions, packages and import statements; elided labels; the Makefile build log from 20,150 warnings to 0)
 Round 88 (main session) — **§0z13** (the merge of parts N, O and P and its verification on Linux and under Wine: the uncaught-exception printer's SyntaxError lines carried into part P's positions chunk, Python-language library files kept free of `var` by re-running tools/py_drop_var.py after each merge; the Windows build of part O's front end)
 Round 88, part P — **§0z12** (fine-grained error locations (PEP 657) and code positions (PEP 626) on both engines: spans in the nodes at no size, CPython 3.12's co_linetable per VM code object, the interpreter's failing node noted by an unwinding-only guard; CPython's marker lines from the engines' printer, lib/traceback, unittest, logging, doctest; co_positions/co_lines/f_lasti/tb_lasti, dis and inspect positions, -X no_debug_ranges; absolute `__file__`; the footer at the program's frame; Nython's operand-annotated tracebacks (-X ny_tb_values); vm_audit131)
 Round 88, part O — **§0z11** (Python's syntax errors exactly as CPython 3.12 raises them: its front end ported to C++ - tokenizer, the PEG parser pegen generates with its invalid_* rules, symtable.c, compile.c's checks - checked first for Python-language source on both engines, CPython's class, message, positions and printed form, Nython-language errors common to both languages with CPython's message; codeop as CPython's; a least-cost repair engine after Diekmann & Tratt 2020 (CPCT+) over the PEG parser, ranked by a token-kind bigram model and CPython's own diagnosis, several errors without cascades: SyntaxError.ny_repairs, nython --explain-syntax, nylsp quick fixes, the IDE's Problems view; vm_audit130)
@@ -667,6 +668,104 @@ Verified merged (G, H, I, the main session's fixes and J): sweep 478 runs,
 0 not ok; `tools/ide_e2e.py` 463 passed; memory probe, lint, class check,
 cbp (80 units) and the API baseline clean; under Wine (64-bit) vm_audit124
 219, vm_audit119 85 and vm_audit125 14 pass on both engines.
+
+## 0z14. Round 89 (main session) — the IDE audited from its snapshots
+
+Asked to "compile, take a snapshot of the IDE, correct the errors and make
+sure compilation and every other function of the IDE works", the IDE was
+built against the headless stub and against the real SDL3 (tools/build_sdl3.sh,
+`build-sdl/`, Xvfb, `NY_REAL_PIXELS=1`), driven by `tools/ide_driver.py`
+through every side view and panel tab, a file opened, compiled, built and run,
+and each defect fixed at its cause:
+
+- **The LANGUAGE WORKSHOP tab was an empty panel.** `ide_workshop.ny`'s
+  `LangWorkshopPanel` was a round-70 widget: it drew itself with private
+  colours and fonts, computed its columns and text-field positions once from
+  the 100x100 rectangle it was constructed with (set_size changed nothing),
+  read its fields as `.text` in one place and `.value` in another, hit-tested
+  buttons at coordinates 22 px away from where it drew them - and was never
+  made visible (`draw` returned at once; nothing called `show()`). It is now
+  the panel's **model** only (kind, the five inputs, the registry mirror, the
+  test's output; register / run_test / remove / reset_all / load_example) and
+  the IDE draws it (`ide_paint.ny _draw_workshop`: DEFINE with kind chips and
+  the inputs the kind uses, DEFINED with a remove button per entry and six
+  examples, TRY IT) with its theme, `dp()` metrics and `_input` boxes; the
+  inputs are fields "ws0".."ws4" of the IDE's LineEdit system (`_field_get` /
+  `_field_set` / `_focused_field`), clicks are "@ws.*" (`_ws_click`), keys
+  `_ws_key` (Enter registers or runs, Tab / Shift+Tab move between the inputs
+  the kind uses, Escape leaves). A handler is typed as an expression of its
+  operands (`b in a`, `a * a`, `' '.join(args)`) and made a lambda with
+  eval(). e2e `workshop` (25 checks).
+- **Two of the workshop's kinds were never implemented in the engine**:
+  `lang_define_prefix` rules and `lang_define_operator` symbols were stored and
+  listed but `sq 7` was a SyntaxError (no parse rule) and a symbol whose first
+  character starts a built-in token (`<+>`, `|>`, `$$` worked only by luck)
+  was never lexed (the scan ran only in the lexer's `default:` case). Now
+  `Parser::unary_` makes a prefix word or prefix symbol a `DynBinopNode`
+  without a left operand (binds as unary minus), `evalDynBinop` calls its
+  handler with the operand, and `Lexer::scan_dynop()` runs before the
+  built-in tokens while `DynamicLangRegistry::symbolic_ops` (a relaxed atomic
+  count: one load per token) is non-zero. An operator removed after the code
+  was parsed raises RuntimeError instead of giving none. **`lang_eval(code,
+  true)`** lets the error reach the caller (none, as before, without it). The
+  VM still has no DYN_BINOP / MACRO_CALL (as before: the interpreter runs
+  the IDE and lang_eval).
+- **The editor's and the Build's syntax errors were a line late and worded
+  differently from running the file**: `ny_check_syntax` parsed the text
+  under the name "stdin" - the engines' own prelude text, for which the parser
+  skips CPython's diagnosis (`common_error`) and the scope check's file -, so
+  `class` alone said "Expected Identifier, but found NewLine" at the next
+  line while `nython file.ny` / `--check` say "invalid syntax" at its column.
+  The source is named after the file (the IDE passes it; `_build_one` did
+  not) or "<editor>".
+- **Every "Expected X, but found Y" was located at the token after Y**:
+  `Parser::mustBe` / `consume` built the error with `next().location()` and
+  `next().type()` - two calls, each advancing. They read `token()` now.
+- **`def f(:` made ":" a parameter** (`paramList` took any token as a name)
+  and the error appeared at the next line; parameters are checked as lambda
+  parameters already were, so CPython's "invalid syntax" at the `:` applies.
+- **TODO panel**: 143 items, most of them prose ("# keeps a TODO list",
+  "# TODO, FIXME and BUG are tags", "#    Tools     TODO list, ..."). A tag
+  now counts only where the comment's text starts (after `#`, `//`, `/*` and
+  blanks; VS Code's Todo Tree rule) and not when a comma follows it.
+- **Extensions view**: hundreds of descriptions read "nython: module (import
+  it by name: it runs in a module scope of its own" - the module marker, the
+  first comment line of every ported module - sheared off at the side bar's
+  edge; packages (asyncio, http, json, email, ...) were missing; Import
+  inserted `import "lib/argparse.ny"` for modules meant to be imported by
+  name. The catalog skips the markers, reads a docstring when there is one,
+  drops "lib/x.ny - " and "(round N)", lists packages (292 entries, was 261)
+  and keeps each entry's import statement (`import json` for module files and
+  packages).
+- **Clipped labels**: `_elide(text, font, w)` (cached per text and width,
+  like `_wrapped`) ends a label that does not fit with "..." - Extensions
+  rows, the AGENT view's results and intro (whose last line is now wrapped).
+- **The Makefile build printed 20,150 warnings** (CLI; 466 more for the IDE
+  binary): 19,654 from `-Weffc++` (752 members not in an initialiser list,
+  17 classes holding pointers, repeated in every unit including the
+  headers) and 18 real ones repeated 496 times - a statement sharing a line
+  with an `if` (NythonExecutor.hpp's operator table, the Lexer's closing
+  brackets), `utf8_upper/lower` and the Latin case tables they alone used,
+  an unused lambda in the VM's pycore registration, the IDE build's
+  `get_binary_dir` / `force_repl` in the CLI build. The real ones are fixed
+  in the source; `-Weffc++` is off by default as nython.cbp already had it
+  (`-Wno-effc++`), `make EFFC=1` turns it on. Both binaries now build with 0
+  warnings under `-Wall -Wextra -Wpedantic`.
+
+Not done: `pass()` is accepted by Nython's parser (CPython rejects it; a
+leniency, left); the VM does not run dynamic language extensions; symbolic
+postfix operators (`lang_define_operator(sym, "postfix", ...)`) are still not
+parsed.
+
+Verified: `make cli` and `make` with 0 warnings (stub; the real-SDL3 build
+`build-sdl/` rendered the panels under Xvfb); `tools/sweep.py --base` (the
+base commit built in a worktree) 492 runs, 0 regressions once vm_audit122's
+expectation for `def broken(a, :` moved to the `:` (it encoded the old
+location, `=` on the next line), vm_audit51 fixed on both engines (its new
+TODO checks); `tools/ide_e2e.py` 491 passed, 0 failed (the new `workshop`
+scenario 25); `tools/ide_memprobe.py --check` clean with a new `workshop`
+probe (0.00 KB per repaint); `ide_lint.py`, `ny_classcheck.py`, `cbp.py
+check` clean.
 
 ## 0z13. Round 88 (main session) — the merge of parts N, O and P, verified on Linux and under Wine
 

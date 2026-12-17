@@ -17148,9 +17148,6 @@ private:
                 return fn(a,kw);
             });
         };
-        auto need=[vm](const std::vector<VMVal>& a, size_t n, const char* what){
-            if(a.size()<n) vm->raise_native_exception("TypeError",std::string(what)+" expected "+std::to_string(n)+" argument"+(n==1?"":"s")+", got "+std::to_string(a.size()));
-        };
         auto as_int=[vm](const VMVal& v0)->nypy::NumV{
             nypy::NumV n;
             VMVal v=v0;

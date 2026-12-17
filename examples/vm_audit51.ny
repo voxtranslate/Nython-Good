@@ -143,6 +143,11 @@ check("fold ranges", text_fold_ranges(src), [[2, 10], [4, 7], [8, 10], [12, 17],
 check("region markers", text_fold_ranges("# region x\na = 1\n# endregion\n"), [[0, 2]])
 check("line stats", text_line_stats(src), [23, 15, 1, 4, 3])
 check("todos", text_todos(src), [[9, 10, "TODO", "clamp", "bob"], [17, 16, "FIXME", "check", ""]])
+# a tag counts where a comment's text starts, not in its prose
+check("todo prose", text_todos(["# keeps a TODO list", "#    Tools     TODO list, stats", "# TODO, FIXME and BUG are tags",
+                                "x = 1  # see the NOTE below", "## XXX: double hash", "/* HACK: block */", "// FIXME(al) - slash",
+                                "#TODO glued"]),
+      [[4, 3, "XXX", "double hash", ""], [5, 3, "HACK", "block", ""], [6, 3, "FIXME", "slash", "al"], [7, 1, "TODO", "glued", ""]])
 check("format", text_format_nython("def f( a,b ):\n  x=a+b\n  if x==3:\n        return x\n\n\n\n  return 0  \n", "    ", {}),
       "def f( a, b ):\n    x = a+b\n    if x == 3:\n        return x\n\n    return 0\n")
 check("format keeps kwargs tight", text_format_nython("f(a=1, b = 2)\n", "    ", {}), "f(a=1, b=2)\n")

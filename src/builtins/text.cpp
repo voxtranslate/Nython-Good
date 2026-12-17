@@ -453,8 +453,9 @@ Value ny_check_syntax(NythonExecutor& E, std::vector<Value>& args) {
     // round 88: ny_check_syntax(source, path) - Python-language source (a
     // .py path, `# nython: python`) gets every error CPython 3.12 finds,
     // each with its first-ranked least-cost repair (NyPyFront.hpp repair())
+    std::string path;
     if (args.size() > 1 && E.isStringValue(args[1])) {
-        std::string path = E.getStringValue(args[1]);
+        path = E.getStringValue(args[1]);
         if (!path.empty() && nython::scope::python_source(path, src)) {
             for (const nypyfront::Error& e : nypyfront::repair(src, path, nypyfront::EXEC, 10)) {
                 ListBuilder d(E);
@@ -469,7 +470,13 @@ Value ny_check_syntax(NythonExecutor& E, std::vector<Value>& args) {
         }
     }
     try {
-        auto source = SourceCode::from_text(src, "stdin");
+        // Named after the file (or "<editor>"), never "stdin": that name is
+        // the engines' own prelude text, which the parser checks with no
+        // file and without CPython's diagnosis - so the editor and the Build
+        // reported "Expected Identifier, but found NewLine" a line late for
+        // `class` alone, where running the file (and --check) says
+        // "invalid syntax" at its column (Parser::parse, common_error).
+        auto source = SourceCode::from_text(src, path.empty() ? std::string("<editor>") : path);
         auto reporter = std::make_shared<Reporter>(source);
         auto lexer = std::make_shared<Lexer>(source);
         auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)E.runner, lexer.get());
@@ -3604,7 +3611,11 @@ Value fs_line_stats(NythonExecutor& E, std::vector<Value>& args) {
 }
 
 // ── TODO scanning ────────────────────────────────────────────────────────────
-// A tag counts in a comment only: "# TODO: x", "# FIXME(bob): y", "// NOTE z".
+// A tag counts in a comment only, and only where the comment's text starts:
+// "# TODO: x", "# FIXME(bob): y", "// NOTE z", "/* HACK */", "## XXX". A tag
+// word inside the prose of a comment ("# keeps a TODO list", "# TODO, FIXME
+// and BUG are tags") is not one (the rule of VS Code's Todo Tree: a tag
+// follows the comment marker and blanks only).
 struct Todo { size_t row; long long col; std::string tag, text, owner; };
 
 void todos_in(const std::vector<std::string>& lines, const std::vector<std::string>& tags, std::vector<Todo>& out, size_t max) {
@@ -3625,24 +3636,32 @@ void todos_in(const std::vector<std::string>& lines, const std::vector<std::stri
                 if (t2) { if (c == '\\') i++; else if (c == t2) t2 = 0; i++; continue; }
                 if (c == '"' || c == '\'') { t2 = c; i++; continue; }
                 if (c == '#') { cstart = i + 1; break; }
-                if (c == '/' && i + 1 < ln.size() && ln[i + 1] == '/') { cstart = i + 2; break; }
+                if (c == '/' && i + 1 < ln.size() && (ln[i + 1] == '/' || ln[i + 1] == '*')) { cstart = i + 2; break; }
                 i++;
             }
         }
         if (cstart == std::string::npos) continue;
+        // the comment's text: past more marker characters ("##", "///",
+        // "/**", "#!") and blanks
+        size_t at = cstart;
+        while (at < ln.size() && (ln[at] == '#' || ln[at] == '/' || ln[at] == '*' || ln[at] == '!'))
+            at++;
+        while (at < ln.size() && (ln[at] == ' ' || ln[at] == '\t')) at++;
         for (auto& tag : tags) {
-            size_t at = ln.find(tag, cstart);
-            if (at == std::string::npos) continue;
-            if (at > 0 && id_char((unsigned char)ln[at - 1])) continue;
+            if (tag.empty() || ln.compare(at, tag.size(), tag) != 0) continue;
             size_t e = at + tag.size();
             if (e < ln.size() && id_char((unsigned char)ln[e])) continue;
+            // "# TODO, FIXME and BUG are tags" names the tags; it is no item
+            if (e < ln.size() && ln[e] == ',') continue;
             std::string owner;
             if (e < ln.size() && ln[e] == '(') {
                 size_t close = ln.find(')', e);
                 if (close != std::string::npos) { owner = ln.substr(e + 1, close - e - 1); e = close + 1; }
             }
             while (e < ln.size() && (ln[e] == ':' || ln[e] == ' ' || ln[e] == '-')) e++;
-            out.push_back({row, char_col(ln, at), tag, trim(ln.substr(e)), owner});
+            std::string text = trim(ln.substr(e));
+            if (text.size() >= 2 && text.compare(text.size() - 2, 2, "*/") == 0) text = trim(text.substr(0, text.size() - 2));
+            out.push_back({row, char_col(ln, at), tag, text, owner});
             break;
         }
     }

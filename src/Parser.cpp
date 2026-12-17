@@ -1771,6 +1771,34 @@ node_ptr Parser::power_(){   // round 83: power() records its span in ast mode (
 }
 
 node_ptr Parser::unary_(){   // round 83: unary() records its span in ast mode (Parser.hpp)
+    // A registered prefix operator (lang_define_prefix on a word, or
+    // lang_define_operator(symbol, "prefix", ...)): `sq 7`, `!! x`. It binds
+    // as tightly as unary minus; the operand is evaluated, then the handler
+    // is called with it (a DynBinopNode without a left operand). These rules
+    // were registered and listed but never parsed - `sq 7` was a SyntaxError.
+    if (see(TokenType::Identifier)) {
+        const std::string& tv = token().value;
+        if (tv.size() > 8 && tv[0] == '_' && tv[1] == '_'
+            && (nython::is_dyntok_value(tv) || nython::is_dynop_value(tv))) {
+            auto& reg = nython::DynamicLangRegistry::instance();
+            std::string name;
+            bool prefix = false;
+            if (nython::is_dyntok_value(tv)) {
+                name = nython::decode_dyntok_name(tv);
+                prefix = reg.prefix_rule_for(name) != nullptr;
+            } else {
+                name = nython::decode_dynop_sym(tv);
+                auto* op = reg.find_operator(name);
+                prefix = op && op->arity == nython::DynamicOperator::Arity::PREFIX;
+            }
+            if (prefix) {
+                Token op_tok = token();
+                next();
+                node_ptr operand = unary();
+                return make_node<DynBinopNode>(op_tok, name, nullptr, operand);
+            }
+        }
+    }
     // `new` is the instantiation operator only before a class name (`new
     // A()`, `new mod.A`); `new = old + 1`, `obj.new`, `f(new)` use the name
     // (round 77).
@@ -3779,10 +3807,14 @@ std::vector<node_ptr> Parser::paramList(){
             }
             bool va = have(TokenType::Mul);
             bool kw = !va && have(TokenType::Exp);
-            // Accept identifier or keyword as param name
+            // Accept identifier or keyword as param name - nothing else, as
+            // lambda parameters (it took any token: `def f(:` made ":" a
+            // parameter and reported the error a line later, at `pass`)
             int n0 = scanner->current;   // round 83: the arg's span (ast mode)
             Token ptok = token();
             ptok.value = token().value; // ensure we get the text
+            if(ptok.type() != TokenType::Identifier && !nameKeyword(ptok.type()) && ptok.clazz() != TokenClass::Keyword)
+                throw SyntaxError(ptok.location(), "invalid syntax: expected a parameter name, found " + ptok.value);
             next();
             auto pnode = make_node<VariableNode>(ptok);
             if(va) static_cast<VariableNode*>(pnode.get())->name = "*" + ptok.value;

@@ -709,7 +709,9 @@ ISLAND = "def broken(a, :\n    inner = a + 1\n    return inner\n\nx = 1\n"
 p_isl = write("island.ny", ISLAND)
 open_doc(p_isl, ISLAND)
 d_isl = c.diagnostics(uri(p_isl))
-check("a broken header: one syntax error (where the parser finds it)", brief(d_isl["diagnostics"]), [[1, 10, 1, "syntax-error", "nython"]])
+# (at the `:` that is no parameter - round 89: the parser took any token
+# as a parameter's name and reported the error at `=` on the next line)
+check("a broken header: one syntax error (where the parser finds it)", brief(d_isl["diagnostics"]), [[0, 14, 1, "syntax-error", "nython"]])
 check("... its block stays an island: its names and the rest are still there",
       [s["name"] for s in c.req("textDocument/documentSymbol", {"textDocument": {"uri": uri(p_isl)}})], ["inner", "x"])
 check("... hover in the island", hover(p_isl, 2, 12), "```python\n(variable) inner\n```")

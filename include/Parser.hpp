@@ -189,23 +189,28 @@ private:
      *
      * @param saw the token we're looking for.
 	*/
+    // The error names and locates the token that is there (token()). It
+    // called next() twice - once for the message, once for the location,
+    // each advancing - so the message named one token and the location was
+    // the next one's: "def f(:" + "  pass" + "x = 1" reported "found Pass"
+    // at line 3, column 1 (x), in --check, the editor and the Build.
     inline void mustBe(TokenType type, std::string context = ""){
         if(see(type)){
             next();
             return;
         } else if (!context.empty())
-            throw report<SyntaxError>(next().location(), fmt::format("Expected {} {}, but found {}", type, context, next().type()));
+            throw report<SyntaxError>(token().location(), fmt::format("Expected {} {}, but found {}", type, context, token().type()));
         else
-            throw report<SyntaxError>(next().location(), fmt::format("Expected {}, but found {}", type, next().type()));
+            throw report<SyntaxError>(token().location(), fmt::format("Expected {}, but found {}", type, token().type()));
     }
 
     inline const Token& consume(TokenType type, std::string context = ""){
         if(see(type)){
             return next();
         } else if (!context.empty())
-            throw report<SyntaxError>(next().location(), fmt::format("Expected {} {}, but found {}", type, context, next().type()));
+            throw report<SyntaxError>(token().location(), fmt::format("Expected {} {}, but found {}", type, context, token().type()));
         else
-            throw report<SyntaxError>(next().location(), fmt::format("Expected {}, but found {}", type, next().type()));
+            throw report<SyntaxError>(token().location(), fmt::format("Expected {}, but found {}", type, token().type()));
     }
 
     // Synchronize the parser after an error

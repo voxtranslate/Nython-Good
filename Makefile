@@ -21,7 +21,17 @@
 
 CXX     = g++
 CXXSTD  = -std=c++20
-CXXWARN = -Wall -Wextra -Wpedantic -Weffc++
+# -Weffc++ is off by default, as in nython.cbp (-Wno-effc++): it checks the
+# guidelines of Effective C++'s 1990s edition (every member in the
+# constructor's initialiser list, copy operations for classes holding
+# pointers), which the standard library's own headers do not follow, and it
+# buried the build log under ~20,000 lines (752 members x every unit that
+# includes them) so that a real warning could not be seen. `make EFFC=1`
+# (or `make cli EFFC=1`) turns it back on for an audit.
+CXXWARN = -Wall -Wextra -Wpedantic
+ifeq ($(EFFC),1)
+  CXXWARN += -Weffc++
+endif
 CXXOPT  = -O2
 INCLUDE = -I include
 

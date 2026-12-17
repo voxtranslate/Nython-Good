@@ -1422,8 +1422,12 @@ class IDEViews(IDEPaint):
             var i = 0
             while i < len(ents):
                 var nm = ents[i]
+                var full = path_join(libdir, nm)
                 if os_path_ext(nm) == ".ny":
-                    out.append(self._catalog_entry(path_join(libdir, nm), "lib/" + nm))
+                    out.append(self._catalog_entry(full, "lib/" + nm, ""))
+                elif os_path_isdir(full) and os_path_exists(path_join(full, "__init__.ny")):
+                    # a package (asyncio, http, json, email ...): imported by name
+                    out.append(self._catalog_entry(path_join(full, "__init__.ny"), "lib/" + nm + "/", nm))
                 i = i + 1
         var sub = path_join(libdir, "nytorch")
         var ents2 = os_listdir(sub)
@@ -1431,29 +1435,60 @@ class IDEViews(IDEPaint):
             ents2 = sorted(ents2)
             var j = 0
             while j < len(ents2):
-                if os_path_ext(ents2[j]) == ".ny":
-                    out.append(self._catalog_entry(path_join(sub, ents2[j]), "lib/nytorch/" + ents2[j]))
+                if os_path_ext(ents2[j]) == ".ny" and ents2[j] != "__init__.ny":
+                    out.append(self._catalog_entry(path_join(sub, ents2[j]), "lib/nytorch/" + ents2[j], ""))
                 j = j + 1
         self.cat = out
         return out
 
-    # [name, import_path, description, classes, functions, full_path]
-    def _catalog_entry(self, path, imp):
+    # [name, import_path, description, classes, functions, full_path,
+    #  the import statement]. A module file (`# nython: module`) and a
+    # package run in a scope of their own and are imported by name
+    # (`import json`); the others by path (`import "lib/gui_motion.ny"`).
+    # The description is the module's first comment or docstring line that
+    # says something: not the `# nython: ...` markers (which every ported
+    # module starts with, so the view showed "nython: module (import it by
+    # name ..." for hundreds of them), not a rule of dashes or box lines.
+    def _catalog_entry(self, path, imp, pkg):
         var text = read_file(path)
         var desc = ""
         var classes = 0
         var funcs = 0
+        var is_module = pkg != ""
+        var name = pkg
+        if name == "":
+            name = string_replace(os_path_basename(path), ".ny", "")
+        var q3 = "\"\"\""
+        var s3 = "'''"
         if text != none:
             var lines = string_split(text, "\n")
+            var in_doc = false
             var i = 0
             while i < len(lines) and i < 400:
                 var ln = lines[i]
                 var st = string_strip(ln)
-                if desc == "" and string_startswith(st, "#"):
+                if i < 3 and string_startswith(st, "# nython: module"):
+                    is_module = true
+                if desc == "" and in_doc:
+                    if st != "":
+                        desc = self._catalog_desc(string_replace(string_replace(st, q3, ""), s3, ""), name)
+                elif desc == "" and (string_startswith(st, q3) or string_startswith(st, s3) or string_startswith(st, "r" + q3)):
+                    var q = string_find(st, q3)
+                    if q < 0:
+                        q = string_find(st, s3)
+                    var rest = string_strip(string_slice(st, q + 3, len(st)))
+                    rest = string_strip(string_replace(string_replace(rest, q3, ""), s3, ""))
+                    if rest != "":
+                        desc = self._catalog_desc(rest, name)
+                    else:
+                        in_doc = true
+                elif desc == "" and string_startswith(st, "#"):
                     var t = string_strip(string_slice(st, 1, len(st)))
-                    var ok = t != "" and not string_startswith(t, "=") and not string_startswith(t, "-") and not (ord(t[0]) >= 0x2000 and ord(t[0]) < 0x3000) and not string_startswith(t, "Usage")
+                    var ok = t != "" and not string_startswith(t, "nython:") and not string_startswith(t, "!") and not string_startswith(t, "-*-")
+                    ok = ok and not string_startswith(t, "=") and not string_startswith(t, "-") and not string_startswith(t, "Usage") and not string_startswith(t, "Copyright")
+                    ok = ok and not (ord(t[0]) >= 0x2000 and ord(t[0]) < 0x3000)
                     if ok:
-                        desc = t
+                        desc = self._catalog_desc(t, name)
                 if string_startswith(ln, "class "):
                     classes = classes + 1
                 elif string_startswith(ln, "def "):
@@ -1466,10 +1501,27 @@ class IDEViews(IDEPaint):
                 elif string_startswith(lines[j], "def "):
                     funcs = funcs + 1
                 j = j + 1
-        var name = string_replace(os_path_basename(path), ".ny", "")
         if desc == "":
             desc = "Nython library module"
-        return [name, imp, desc, classes, funcs, path]
+        var stmt = "import \"" + imp + "\""
+        if is_module:
+            stmt = "import " + name
+        return [name, imp, desc, classes, funcs, path, stmt]
+
+    # "lib/argparse.ny - Python's argparse (round 77)." -> "Python's
+    # argparse": the file name and the round number say nothing here.
+    def _catalog_desc(self, t, name):
+        var dash = string_find(t, " - ")
+        if dash > 0 and dash < 48:
+            var head = string_slice(t, 0, dash)
+            if string_find(head, "/") >= 0 or string_endswith(head, ".ny") or head == name or string_find(head, " ") < 0:
+                t = string_strip(string_slice(t, dash + 3, len(t)))
+        var rp = string_find(t, " (round ")
+        if rp > 0:
+            t = string_strip(string_slice(t, 0, rp))
+        if string_endswith(t, ".") and not string_endswith(t, "..."):
+            t = string_slice(t, 0, len(t) - 1)
+        return t
 
     def _draw_extensions(self, r, x, w):
         var th = self.th
@@ -1490,9 +1542,7 @@ class IDEViews(IDEPaint):
                 r.fill_round_xywh(x + self.dp(14), y + self.dp(8), self.dp(34), self.dp(34), self._a(th.accent, 60), self.dp(4))
                 self.icons.draw(r, "extensions", x + self.dp(21), y + self.dp(15), self.dp(20), th.link)
                 r.text(e[0], x + self.dp(58), y + self.dp(6), self.f_ui_bold, th.text)
-                r.clip_xywh(x, y, w - self.dp(8), ih)
-                r.text(e[2], x + self.dp(58), y + self.dp(24), self.f_small, th.text_dim)
-                r.clear_clip()
+                r.text(self._elide(e[2], self.f_small, w - self.dp(66)), x + self.dp(58), y + self.dp(24), self.f_small, th.text_dim)
                 var api = str(e[3]) + " classes, " + str(e[4]) + " functions"
                 r.text(api, x + self.dp(58), y + self.dp(38), self.f_tiny, th.text_faint)
                 self._hit(x, y, w, ih, "@ext.open", i, e[1])
@@ -1525,7 +1575,7 @@ class IDEViews(IDEPaint):
         if i < 0 or i >= len(cat):
             return
         var e = cat[i]
-        var text = e[0] + "\n" + e[2] + "\n\nimport \"" + e[1] + "\"\n\n"
+        var text = e[0] + "\n" + e[2] + "\n\n" + e[6] + "\n\n"
         var src = read_file(e[5])
         var lines = string_split(src, "\n")
         var cls = ""
@@ -1551,7 +1601,7 @@ class IDEViews(IDEPaint):
         if not self._can_edit() or self.doc().lang != "nython":
             self._notify("Open a Nython file to import " + cat[i][0] + " into", "warn")
             return
-        var line = "import \"" + cat[i][1] + "\""
+        var line = cat[i][6]
         var b = self.buf()
         var r = 0
         while r < b.line_count:

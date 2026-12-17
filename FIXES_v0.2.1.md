@@ -5826,6 +5826,22 @@ both engines and under python3).
 | ctypes: `strtod(b"3.25xyz", byref(end))` left `end` pointing at freed memory | a `bytes` argument was copied into a temporary C string freed after the call (CPython passes the bytes object's own buffer, which lives as long as the object) | C strings made from bytes are kept in a 512-entry cache keyed by their contents (`_cstr_cached`) |
 | ctypes: a `BigEndianStructure` subclass was laid out little-endian | its byte order was read from the class's own attributes only | read through the MRO |
 
+## Round 89
+
+### Round 89 (main session) — the IDE audited from its snapshots (`HANDOFF.md` §0z14)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The LANGUAGE WORKSHOP panel tab was empty | the panel was a round-70 widget never made visible (`draw` returned while `visible` was false; nothing called `show()`), laid out once from its 100x100 constructor rectangle, with its own colours and fonts and hit areas away from what it drew | `ide_workshop.ny` is the panel's model; the IDE draws it (`_draw_workshop`) with its theme, inputs ("ws0".."ws4") and hit map ("@ws.*"), keys in `_ws_key` |
+| `lang_define_prefix` rules and `lang_define_operator` symbols did nothing (`sq 7`: SyntaxError; `1 <+> 2`: none) | no parse rule for a dynamic prefix operator; symbols were scanned only for characters no built-in token starts with | `Parser::unary_` builds a prefix `DynBinopNode` (no left operand), `evalDynBinop` calls its handler; `Lexer::scan_dynop()` runs before the built-in tokens while `DynamicLangRegistry::symbolic_ops` > 0 |
+| `lang_eval` hid every error (none) | `catch (...) {}` | `lang_eval(code, true)` lets it reach the caller |
+| The editor and the Build reported `class` alone as "Expected Identifier, but found NewLine" one line late (`nython file.ny` says "invalid syntax" at its column) | `ny_check_syntax` named the text "stdin", the prelude's name, for which the parser skips CPython's diagnosis | named after the file (or "<editor>"); the Build passes the path |
+| Every "Expected X, but found Y" was located at the token after Y | `mustBe`/`consume` called `next()` for the location and again for the type, each advancing | they read `token()` |
+| `def f(:` reported "found Pass" on the next line | `paramList` took any token as a parameter name | checked as lambda parameters are: CPython's "invalid syntax" at the `:` |
+| The TODO panel listed prose ("# keeps a TODO list", "# TODO, FIXME and BUG are tags") - 143 items in this repository | a tag counted anywhere in a comment | only where the comment's text starts, not followed by a comma |
+| Extensions showed "nython: module (import it by name ..." as the description of hundreds of libraries, cut off at the side bar's edge; no packages; Import inserted a path import for modules imported by name | the description was the first comment line (the module marker); only lib/*.ny was listed; one import form | markers skipped, docstrings read, packages listed (292 entries), each entry's own import statement, `_elide` for labels |
+| `make cli` printed 20,150 warnings | `-Weffc++` (19,654) plus 18 real warnings repeated in every unit including the headers | the 18 fixed at the source; `-Weffc++` off by default as in nython.cbp, `make EFFC=1` for an audit |
+
 ## Round 88
 
 ### Round 88 (main session) — the merge (`HANDOFF.md` §0z13)

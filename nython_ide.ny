@@ -372,6 +372,7 @@ class NythonIDE(IDEAgent):
         self.dbg_why_title = ""
         self.fields = {}           # input name -> LineEdit (caret + selection)
         self.wrap_cache = {}
+        self.elide_cache = {}
         self.mm_codes = {}
         self.mm_codes_n = 0
         self.mm_cols = []
@@ -556,7 +557,7 @@ class NythonIDE(IDEAgent):
 
     def _set_cursor(self, cmd):
         var want = "arrow"
-        if cmd == "@editor" or cmd == "@qi.input" or cmd == "@find.field" or cmd == "@search.field" or cmd == "@scm.msg" or cmd == "@term" or cmd == "@dbgcon" or cmd == "@stdin" or cmd == "@ext.search":
+        if cmd == "@editor" or cmd == "@qi.input" or cmd == "@find.field" or cmd == "@search.field" or cmd == "@scm.msg" or cmd == "@term" or cmd == "@dbgcon" or cmd == "@stdin" or cmd == "@ext.search" or cmd == "@ws.field":
             want = "ibeam"
         elif cmd == "@split.sidebar":
             want = "sizewe"
@@ -1072,9 +1073,8 @@ class NythonIDE(IDEAgent):
                 self.cat = none
                 self.ext_filter_q = "\x01"
             return
-        if cmd == "@workshop":
-            self.focus = "workshop"
-            self.workshop.handle_event(e)
+        if string_startswith(cmd, "@ws."):
+            self._ws_click(cmd, arg, e)
             return
         if cmd == "@outline":
             var syms = self._outline_syms()
@@ -1502,10 +1502,7 @@ class NythonIDE(IDEAgent):
             if k == "escape":
                 self.focus = "editor"
         elif f == "workshop":
-            if k == "escape":
-                self.focus = "editor"
-            else:
-                self.workshop.handle_event(e)
+            self._ws_key(e)
         else:
             self._editor_key(e)
 
@@ -1711,6 +1708,67 @@ class NythonIDE(IDEAgent):
     def _search_type(self, t):
         self._field_type("search" + str(self.search_field), t)
 
+    # ── the Language Workshop panel (ide_workshop.ny) ─────────────────────────
+    def _ws_click(self, cmd, arg, e):
+        var ws = self.workshop
+        self.focus = "workshop"
+        if cmd == "@ws.field":
+            ws.field = arg
+            self._field_click("ws" + str(arg), e)
+        elif cmd == "@ws.kind":
+            ws.set_kind(arg)
+            self._ws_focus(ws.field)
+        elif cmd == "@ws.register":
+            ws.register()
+        elif cmd == "@ws.clear":
+            ws.clear()
+            self._ws_focus(ws.field)
+        elif cmd == "@ws.reset":
+            ws.reset_all()
+        elif cmd == "@ws.run":
+            ws.run_test()
+        elif cmd == "@ws.example":
+            ws.load_example(arg)
+            self._ws_focus(ws.field)
+        elif cmd == "@ws.remove":
+            ws.remove(arg)
+        elif cmd == "@ws.body":
+            # the panel's background: it takes the keyboard (Escape leaves)
+            self._ws_focus(ws.field)
+
+    def _ws_focus(self, i):
+        self.workshop.field = i
+        var name = "ws" + str(i)
+        self._le(name).reset(self._field_get(name), true)
+
+    # Enter registers (runs, in the Code box); Tab / Shift+Tab move between
+    # the inputs the kind uses; Escape goes back to the editor.
+    def _ws_key(self, e):
+        var ws = self.workshop
+        var k = e.key
+        if self._field_key(e):
+            return
+        if k == "escape":
+            self.focus = "editor"
+        elif k == "enter":
+            # the code stays in its box, to be changed and run again
+            if ws.field == 4:
+                ws.run_test()
+            else:
+                ws.register()
+        elif k == "tab":
+            var i = ws.field
+            var step = 1
+            if e.shift:
+                step = 4
+            var tries = 0
+            while tries < 5:
+                i = (i + step) % 5
+                if ws.field_shown(i):
+                    break
+                tries = tries + 1
+            self._ws_focus(i)
+
     # Single-line inputs: the SCM message box, the Debug Console, the
     # extensions filter.
     def _line_input_key(self, e, which):
@@ -1768,6 +1826,8 @@ class NythonIDE(IDEAgent):
             return "stdin"
         if f == "extsearch":
             return "ext"
+        if f == "workshop":
+            return "ws" + str(self.workshop.field)
         return ""
 
     def _le(self, name):
@@ -1796,6 +1856,8 @@ class NythonIDE(IDEAgent):
             return self.stdin_input
         if name == "ext":
             return self.ext_query
+        if string_startswith(name, "ws"):
+            return self.workshop.vals[int(string_slice(name, 2, 3))]
         return ""
 
     def _field_set(self, name, v):
@@ -1824,6 +1886,8 @@ class NythonIDE(IDEAgent):
         elif name == "ext":
             self.ext_query = v
             self.tree_scroll = 0
+        elif string_startswith(name, "ws"):
+            self.workshop.vals[int(string_slice(name, 2, 3))] = v
 
     def _field_type(self, name, t):
         var v = self._field_get(name)
@@ -2348,9 +2412,7 @@ class NythonIDE(IDEAgent):
             self._find_type(t)
         elif self._focused_field() != "":
             self._field_type(self._focused_field(), t)
-        elif f == "workshop":
-            self.workshop.handle_event(e)
-        elif f == "explorer" or f == "panel":
+        elif f == "explorer" or f == "panel" or f == "workshop":
             return
         else:
             self.key_t = time_ms()

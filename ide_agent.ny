@@ -315,7 +315,7 @@ class IDEAgent(IDELive):
                 col = th.err
             if linked and st != "code":
                 col = th.link if st == "head" else col
-            r.text(it.text, x + self.dp(14), y + int((lh - self.small_h) / 2), font, col)
+            r.text(self._elide(it.text, font, w - self.dp(22)), x + self.dp(14), y + int((lh - self.small_h) / 2), font, col)
             if linked:
                 self._hit(x, y, w, lh, "@agent.link", i, "")
             y = y + lh
@@ -329,10 +329,11 @@ class IDEAgent(IDELive):
         self._button(r, x + self.dp(14), y + self.dp(62), w - self.dp(28), self.dp(26), "Review This File", "nython.agent.review", "", false)
         var ty = y + self.dp(100)
         r.text("In the Terminal:", x + self.dp(14), ty, self.f_small_bold, th.text_dim)
-        r.text("@ask <question>   @explain <symbol>", x + self.dp(14), ty + self.dp(18), self.f_mono_small, th.text_faint)
-        r.text("@test <function>  @doc <function>", x + self.dp(14), ty + self.dp(34), self.f_mono_small, th.text_faint)
-        r.text("@review [file]    @fix [file]", x + self.dp(14), ty + self.dp(50), self.f_mono_small, th.text_faint)
-        r.text("Answers come from your code: no model, no network.", x + self.dp(14), ty + self.dp(76), self.f_small, th.text_faint)
+        var tw = w - self.dp(28)
+        r.text(self._elide("@ask <question>   @explain <symbol>", self.f_mono_small, tw), x + self.dp(14), ty + self.dp(18), self.f_mono_small, th.text_faint)
+        r.text(self._elide("@test <function>  @doc <function>", self.f_mono_small, tw), x + self.dp(14), ty + self.dp(34), self.f_mono_small, th.text_faint)
+        r.text(self._elide("@review [file]    @fix [file]", self.f_mono_small, tw), x + self.dp(14), ty + self.dp(50), self.f_mono_small, th.text_faint)
+        self._draw_wrapped(r, "Answers come from your code: no model, no network.", x + self.dp(14), ty + self.dp(76), tw, self.f_small, th.text_faint, self.dp(16))
 
     # ── clicks ───────────────────────────────────────────────────────────────
     def _tools_click(self, cmd, arg, e):

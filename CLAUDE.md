@@ -341,7 +341,7 @@ These were aligned to match how the IDE calls them:
 | vm_audit48 | 143 | threads and synchronisation: mutex/rwlock/condition/semaphore/barrier/latch/atomics/channels/queues/futures/pools, deadlock detection, no lock convoys (rwlock too, round 76) |
 | vm_audit49 | 52 | async/await: tasks, gather, wait_for, cancellation, deterministic order; tasks are coroutines (no OS thread per task, blocking inside a generator, per-task exception state) |
 | vm_audit50 | 51 | `lib/thread.ny` over the native runtime |
-| vm_audit51 | 52 | native editor text services (symbols, syntax check, diff, search, folding, format, completion index) |
+| vm_audit51 | 53 | native editor text services (symbols, syntax check, diff, search, folding, format, completion index, TODO tags where a comment's text starts) |
 | vm_audit60 | 284 | Python values and builtins: dicts, ints, formatting, operators, tuples, strings (same results under python3) |
 | vm_audit61 | 33 | Nython-only value behaviour |
 | vm_audit62 | 29 | tensor type promotion: integer results for integer-closed ops (NumPy's rule), floats otherwise, exact 64-bit sums |
@@ -2234,3 +2234,32 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   "syntax" chunk (src/NyPreludeSyntax.cpp): edit them there, keep only stubs
   in NyPrelude.hpp, and list a new chunk's name beside theirs in both
   engines' chunk-name exemptions.
+
+## Round 89 (main session): the IDE audited from its snapshots (see `HANDOFF.md` §0z14)
+
+- **The Language Workshop** (`ide_workshop.ny`) is the panel's model; the IDE
+  draws it (`ide_paint.ny _draw_workshop`) and routes "@ws.*" clicks
+  (`_ws_click`), keys (`_ws_key`) and the inputs "ws0".."ws4" through its own
+  field system. **A panel's content is drawn by the IDE with `self.th` and
+  `dp()`**, never by a widget with colours, fonts or positions of its own.
+- **Dynamic language extensions** (interpreter): prefix words
+  (`lang_define_prefix`) and symbols (`lang_define_operator`, infix or prefix)
+  are parsed and lexed; `Lexer::scan_dynop()` runs before the built-in tokens
+  while `DynamicLangRegistry::symbolic_ops` is non-zero (one relaxed load per
+  token). `lang_eval(code, true)` raises what the code raised.
+- **`ny_check_syntax(lines, path)` names the text after its file** (never
+  "stdin": that is the prelude's name, which skips CPython's diagnosis); pass
+  the path wherever a buffer is checked.
+- **Parser errors read `token()`, never `next()`** (it advances: a message
+  and its location built from two `next()` calls named different tokens).
+- **TODO tags** count where a comment's text starts only (text.cpp
+  `todos_in`).
+- **`_elide(text, font, w)`** (ide_paint.ny) for any label that can be wider
+  than its column.
+- **The Makefile builds without `-Weffc++`** (as nython.cbp); `make EFFC=1`
+  turns it on. Keep the build at 0 warnings under `-Wall -Wextra -Wpedantic`:
+  one statement per line after an `if`, no unused `static` functions in
+  headers (`inline` if only some units use them).
+- e2e `workshop`: the panel, examples, Register/Run of every kind, errors,
+  removal, typing and Tab, the TODO rule, the Build's error position.
+

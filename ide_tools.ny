@@ -129,7 +129,7 @@ class IDETools(IDEViews):
         self.backup_on_save = false
         self.restore_editors = true
         self.tool_seq = 0
-        # TODO list.
+        # The TODO panel's items (Tools > TODO List).
         self.todo_items = []
         self.todo_scope = "workspace"
         self.todo_key = ""
@@ -754,7 +754,7 @@ class IDETools(IDEViews):
         var diags = none
         var di = self._find_doc(path)
         if di >= 0 and self.docs[di].buf != none:
-            diags = ny_check_syntax(self.docs[di].buf.lines)
+            diags = ny_check_syntax(self.docs[di].buf.lines, path)
         else:
             diags = ny_check_file(path)
         var probs = []
@@ -2513,6 +2513,22 @@ class IDETools(IDEViews):
         st["build_running"] = self.build_running
         st["build_log"] = self.build_lines
         st["todo_n"] = len(self.todo_items)
+        var todos = []
+        var ti = 0
+        while ti < len(self.todo_items) and ti < 200:
+            todos.append(self.todo_items[ti][3] + " " + self.todo_items[ti][4])
+            ti = ti + 1
+        st["todos"] = todos
+        var probs = []
+        var pi = 0
+        while pi < len(self.problems) and pi < 200:
+            var p = self.problems[pi]
+            probs.append([os_path_basename(p["path"]), p.get("line", 0), p.get("col", 0), p["msg"]])
+            pi = pi + 1
+        st["problems"] = probs
+        var ws = self.workshop
+        st["workshop"] = {"kind": ws.kind(), "field": ws.field, "vals": ws.vals, "status": ws.status,
+                          "out": ws.out_lines, "entries": len(ws.entries())}
         st["snip_marks"] = len(self.snip_marks)
         st["menus"] = self.menus
         st["menu_compact"] = self.menu_compact

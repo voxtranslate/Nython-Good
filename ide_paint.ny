@@ -1544,6 +1544,35 @@ class IDEPaint(IDEOps):
         self.wrap_cache[text] = [w, lines]
         return lines
 
+    # Text cut to a width with "..." (VS Code's text-overflow: ellipsis), so
+    # a long label in a narrow column ends visibly instead of being sheared
+    # off by the clip. Measured once per (text, width), cached like _wrapped.
+    def _elide(self, text, font, w):
+        if w <= 0:
+            return ""
+        var key = text + "\x01" + str(w)
+        if self.elide_cache.has_key(key):
+            return self.elide_cache[key]
+        var out = text
+        if font.width(text) > w:
+            var dots = "..."
+            var room = w - font.width(dots)
+            var lo = 0
+            var hi = len(text)
+            while lo < hi:
+                var mid = int((lo + hi + 1) / 2)
+                if font.width(string_slice(text, 0, mid)) <= room:
+                    lo = mid
+                else:
+                    hi = mid - 1
+            out = string_slice(text, 0, lo).rstrip() + dots
+            if room <= 0:
+                out = ""
+        if len(self.elide_cache) > 400:
+            self.elide_cache = {}
+        self.elide_cache[key] = out
+        return out
+
     def _draw_wrapped(self, r, text, x, y, w, font, col, lh):
         var ls = self._wrapped(text, font, w)
         var i = 0
@@ -1579,6 +1608,8 @@ class IDEPaint(IDEOps):
             return "scm"
         if cmd == "@ext.search":
             return "ext"
+        if cmd == "@ws.field":
+            return "ws" + str(arg)
         return ""
 
     def _input(self, r, x, y, w, h, value, placeholder, focused, cmd, arg):
@@ -1776,8 +1807,7 @@ class IDEPaint(IDEOps):
         elif ap == "todo":
             self._draw_todo(r, x, by, w, bh)
         elif ap == "workshop":
-            self.workshop.draw(r)
-            self._hit(x, by, w, bh, "@workshop", "", "")
+            self._draw_workshop(r, x, by, w, bh)
         r.clear_clip()
 
     def _panel_tab_w(self, i):
@@ -1934,6 +1964,153 @@ class IDEPaint(IDEOps):
         self._prompt_line(r, "dbgcon", self.dbgcon_input, x + self.dp(30), yy, lh, self.focus == "dbgconsole")
         self.dbgcon_input_y = yy - self.dp(2)
         self._hit(x, y, w, h, "@dbgcon", "", "")
+
+    # ── the Language Workshop (ide_workshop.ny holds its state) ──────────────
+    # Three columns: DEFINE (the kind, its inputs, Register / Clear / Reset),
+    # REGISTRY (what is defined, each with a remove button, and the examples)
+    # and TRY IT (code run with the extensions, its values and errors).
+    def _draw_workshop(self, r, x, y, w, h):
+        var th = self.th
+        var ws = self.workshop
+        ws.sync()
+        self._hit(x, y, w, h, "@ws.body", "", "")
+        var pad = self.dp(16)
+        var gap = self.dp(18)
+        var c1 = int(w * 0.36)
+        if c1 < self.dp(300):
+            c1 = self.dp(300)
+        var c2 = int((w - c1) * 0.5)
+        var x1 = x + pad
+        var w1 = c1 - pad - int(gap / 2)
+        var x2 = x + c1 + int(gap / 2)
+        var w2 = c2 - gap
+        var x3 = x2 + w2 + gap
+        var w3 = x + w - pad - x3
+        var top = y + self.dp(8)
+        r.fill_xywh(x + c1, y + self.dp(6), 1, h - self.dp(12), th.panel_border)
+        r.fill_xywh(x2 + w2 + int(gap / 2), y + self.dp(6), 1, h - self.dp(12), th.panel_border)
+        self._ws_define(r, x1, top, w1, y + h)
+        r.clip_xywh(x, y, w, h)
+        self._ws_registry(r, x2, top, w2, y + h)
+        r.clip_xywh(x, y, w, h)
+        self._ws_try(r, x3, top, w3, y + h)
+        r.clip_xywh(x, y, w, h)
+
+    def _ws_head(self, r, text, x, y, w):
+        r.text(self._elide(text, self.f_small, w), x, y, self.f_small, self.th.text_faint)
+
+    def _ws_define(self, r, x, y, w, bottom):
+        var th = self.th
+        var ws = self.workshop
+        self._ws_head(r, "DEFINE AN EXTENSION", x, y, w)
+        y = y + self.dp(20)
+        # the kinds, as chips (wrapping onto a second row when narrow)
+        var cx = x
+        var ch = self.dp(22)
+        var i = 0
+        while i < len(ws.kinds):
+            var label = ws.kind_titles[i]
+            var cw = self.f_small.width(label) + self.dp(16)
+            if cx + cw > x + w and cx > x:
+                cx = x
+                y = y + ch + self.dp(4)
+            var on = i == ws.kind_idx
+            if on:
+                r.fill_round_xywh(cx, y, cw, ch, self._a(th.accent, 90), self.dp(11))
+                r.round_rect_xywh(cx, y, cw, ch, th.accent, self.dp(11), 1)
+            elif self._hov(cx, y, cw, ch):
+                r.fill_round_xywh(cx, y, cw, ch, self._a(th.text, 30), self.dp(11))
+            else:
+                r.round_rect_xywh(cx, y, cw, ch, self._a(th.text, 60), self.dp(11), 1)
+            var tc = th.text_dim
+            if on:
+                tc = th.text
+            r.text(label, cx + self.dp(8), y + int((ch - self.small_h) / 2), self.f_small, tc)
+            self._hit(cx, y, cw, ch, "@ws.kind", i, "Define a " + string_lower(label) + " extension")
+            cx = cx + cw + self.dp(6)
+            i = i + 1
+        y = y + ch + self.dp(10)
+        # the inputs the kind uses: a label column, then the box
+        var lw = self.dp(92)
+        var fh = self.dp(24)
+        var f = 0
+        while f < 4:
+            if ws.field_shown(f):
+                if y + fh > bottom - self.dp(4):
+                    return
+                r.text(ws.field_label(f), x, y + int((fh - self.small_h) / 2), self.f_small, th.text_dim)
+                self._input(r, x + lw, y, w - lw, fh, ws.vals[f], ws.field_hint(f), self.focus == "workshop" and ws.field == f, "@ws.field", f)
+                y = y + fh + self.dp(6)
+            f = f + 1
+        if y + self.dp(26) > bottom - self.dp(4):
+            return
+        var bw = self.dp(84)
+        self._button(r, x + lw, y, bw, self.dp(24), "Register", "@ws.register", "", true)
+        self._button(r, x + lw + bw + self.dp(8), y, self.dp(64), self.dp(24), "Clear", "@ws.clear", "", false)
+        self._button(r, x + lw + bw + self.dp(80), y, self.dp(84), self.dp(24), "Reset All", "@ws.reset", "", false)
+        y = y + self.dp(32)
+        if ws.status != "" and y + self.small_h < bottom:
+            self._draw_wrapped(r, ws.status, x, y, w, self.f_small, self._kind_color(ws.status_kind), self.dp(16))
+
+    def _ws_registry(self, r, x, y, w, bottom):
+        var th = self.th
+        var ws = self.workshop
+        var ents = ws.entries()
+        self._ws_head(r, "DEFINED  (" + str(len(ents)) + ")", x, y, w)
+        y = y + self.dp(20)
+        var lh = self.dp(20)
+        if len(ents) == 0:
+            r.text(self._elide("Nothing is defined yet. Pick a kind, fill it in, Register.", self.f_small, w), x, y, self.f_small, th.text_faint)
+            y = y + lh
+        var i = 0
+        while i < len(ents) and y + lh <= bottom - self.dp(4):
+            var e = ents[i]
+            var tag = e[1]
+            var tw = self.dp(54)
+            r.text(self._elide(tag, self.f_small, tw - self.dp(4)), x, y + self.dp(2), self.f_small, th.info)
+            r.text(self._elide(e[0], self.f_mono_small, w - tw - self.dp(26)), x + tw, y + self.dp(2), self.f_mono_small, th.text)
+            self._small_button(r, x + w - self.dp(20), y, self.dp(20), self.dp(18), "close", "@ws.remove", e[2], "Remove", false)
+            y = y + lh
+            i = i + 1
+        y = y + self.dp(8)
+        if y + lh > bottom - self.dp(4):
+            return
+        self._ws_head(r, "EXAMPLES", x, y, w)
+        y = y + self.dp(18)
+        i = 0
+        while i < len(ws.examples) and y + lh <= bottom - self.dp(2):
+            var t = ws.examples[i][0]
+            var col = th.link
+            if self._hov(x, y, w, lh):
+                col = th.text
+            r.text(self._elide(t, self.f_small, w), x, y + self.dp(2), self.f_small, col)
+            self._hit(x, y, w, lh, "@ws.example", i, "Fill the form with this example")
+            y = y + lh
+            i = i + 1
+
+    def _ws_try(self, r, x, y, w, bottom):
+        var th = self.th
+        var ws = self.workshop
+        self._ws_head(r, "TRY IT", x, y, w)
+        y = y + self.dp(20)
+        var bw = self.dp(56)
+        self._input(r, x, y, w - bw - self.dp(6), self.dp(24), ws.vals[4], ws.field_hint(4), self.focus == "workshop" and ws.field == 4, "@ws.field", 4)
+        self._button(r, x + w - bw, y, bw, self.dp(24), "Run", "@ws.run", "", true)
+        y = y + self.dp(32)
+        var lh = self.dp(17)
+        var rows = int((bottom - y - self.dp(4)) / lh)
+        var n = len(ws.out_lines)
+        if n == 0:
+            self._draw_wrapped(r, "Code runs with every extension defined here, after the rewrites; its value or its error shows here.", x, y, w, self.f_small, th.text_faint, self.dp(16))
+            return
+        var first = n - rows
+        if first < 0:
+            first = 0
+        var i = first
+        while i < n:
+            r.text(self._elide(ws.out_lines[i], self.f_mono_small, w), x, y, self.f_mono_small, self._kind_color(ws.out_kinds[i]))
+            y = y + lh
+            i = i + 1
 
     def _draw_inspector(self, r, x, y, w, h):
         var th = self.th

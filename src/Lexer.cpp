@@ -845,6 +845,32 @@ const std::vector<Token>& Lexer::tokenize() {   // round 82: the tokens in place
     return tokens;
 }
 
+// The longest registered symbolic operator that starts at the character
+// read_token just read (DynamicLangRegistry::operators() is sorted longest
+// first): made a `__dynop:<symbol>` identifier token. Letters, digits,
+// blanks, quotes and line ends never start one, so names, numbers, strings
+// and the layout are read as always.
+bool Lexer::scan_dynop() {
+    int c = (unsigned char)source.current_char;
+    if (c <= ' ' || c == '"' || c == '\'' || c == '`' || c >= 0x80 || std::isalnum(c) || c == '_') return false;
+    auto& dynreg = nython::DynamicLangRegistry::instance();
+    const std::string* matched = nullptr;
+    for (auto& dop : dynreg.operators()) {
+        const std::string& sym = dop.symbol;
+        if (sym.empty() || (unsigned char)sym[0] != c) continue;
+        bool ok = true;
+        for (size_t si = 1; si < sym.size(); si++)
+            if (source.peek_char((int)si - 1) != sym[si]) { ok = false; break; }
+        if (ok) { matched = &sym; break; }
+    }
+    if (!matched) return false;
+    std::string sym = *matched;
+    for (size_t si = 1; si < sym.size(); si++) source.read_char();
+    this->token.value = "__dynop:" + sym;
+    make_token(TokenType::Identifier, TokenKind::Identifier, TokenClass::Identifier);
+    return true;
+}
+
 void Lexer::read_token() {
     reset_token();
     source.reset_frame();
@@ -860,7 +886,13 @@ void Lexer::read_token() {
         return pt == TokenType::Identifier || pt == TokenType::Integer || pt == TokenType::Float
             || pt == TokenType::ParenClose || pt == TokenType::BracketClose || pt == TokenType::String;
     };
-    switch(source.read_char()) {
+    char c0 = source.read_char();
+    // A registered symbolic operator (lang_define_operator) is read before
+    // the built-in tokens, longest first, while any is registered.
+    if (__builtin_expect(nython::DynamicLangRegistry::symbolic_ops.load(std::memory_order_relaxed) > 0, 0)
+        && scan_dynop())
+        potential_keyword = false;
+    else switch(c0) {
         case '0':
         case '1':
         case '2':
@@ -934,7 +966,8 @@ void Lexer::read_token() {
         case ')': {
         	--level_;
             this->token.value = ")";
-            if(bracket_depth>0) bracket_depth--; make_token(TokenType::ParenClose,TokenKind::RightParen,TokenClass::Default);
+            if(bracket_depth>0) bracket_depth--;
+            make_token(TokenType::ParenClose,TokenKind::RightParen,TokenClass::Default);
           break;
         }
         case '{': {
@@ -946,7 +979,8 @@ void Lexer::read_token() {
         case '}': {
         	--level_;
             this->token.value = "}";
-            if(bracket_depth>0) bracket_depth--; make_token(TokenType::BraceClose,TokenKind::RightBrace,TokenClass::Default);
+            if(bracket_depth>0) bracket_depth--;
+            make_token(TokenType::BraceClose,TokenKind::RightBrace,TokenClass::Default);
           break;
         }
         case '[': {
@@ -958,7 +992,8 @@ void Lexer::read_token() {
         case ']': {
         	--level_;
             this->token.value = "]";
-            if(bracket_depth>0) bracket_depth--; make_token(TokenType::BracketClose,TokenKind::RightBracket,TokenClass::Default);
+            if(bracket_depth>0) bracket_depth--;
+            make_token(TokenType::BracketClose,TokenKind::RightBracket,TokenClass::Default);
           break;
         }
         case '?': {
@@ -1522,35 +1557,8 @@ void Lexer::read_token() {
             this->consume_ident();
             potential_keyword = true;
           } else if(source.current_char!=-1 && source.current_char!='\0') {
-            // ── Dynamic symbolic operator scan ──────────────────────
-            // Try to greedily match a registered dynamic operator symbol.
-            // We peek ahead to build candidate strings and match longest-first.
-            auto& dynreg = nython::DynamicLangRegistry::instance();
-            if (!dynreg.operators().empty()) {
-                // Find the longest registered symbol that starts here.
-                // operators() is sorted longest-first.
-                std::string matched_sym;
-                for (auto& dop : dynreg.operators()) {
-                    const std::string& sym = dop.symbol;
-                    if (sym.empty()) continue;
-                    if (sym[0] != source.current_char) continue;
-                    // Check remaining chars via peek
-                    bool ok = true;
-                    for (size_t si = 1; si < sym.size(); si++) {
-                        if (source.peek_char((int)si - 1) != sym[si]) { ok = false; break; }
-                    }
-                    if (ok) { matched_sym = sym; break; }
-                }
-                if (!matched_sym.empty()) {
-                    // Consume the remaining chars (first already consumed by read_char)
-                    for (size_t si = 1; si < matched_sym.size(); si++)
-                        source.read_char();
-                    this->token.value = "__dynop:" + matched_sym;
-                    make_token(TokenType::Identifier, TokenKind::Identifier, TokenClass::Identifier);
-                    potential_keyword = false;
-                    break;
-                }
-            }
+            // (a registered symbolic operator was looked for before the
+            // switch - scan_dynop)
             this->unexpectedChar();
           }
         break;
