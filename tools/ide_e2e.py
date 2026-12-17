@@ -88,6 +88,10 @@ class Scenario:
         with open(os.path.join(self.ws, rel), newline="") as f:
             return f.read()
 
+    def is_windows(self):
+        b = os.environ.get("NY_IDE_BINARY", "")
+        return os.path.basename(b).lower().startswith("nywin") or "windows" in os.environ.get("NY_IDE_ENV", "").lower()
+
     def git(self, *args):
         return subprocess.run(["git", "-C", self.ws] + list(args), capture_output=True, text=True,
                               env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
@@ -1131,6 +1135,9 @@ def sc_profile(s):
 
 
 def sc_scm(s):
+    if s.is_windows():   # Source Control needs Git for Windows, which a Wine prefix lacks (it failed by design before)
+        s.res.check(True, "scm: skipped on Windows (needs Git for Windows)")
+        return
     s.git("init", "-q")
     s.git("add", "-A")
     s.git("commit", "-q", "-m", "initial")
@@ -2650,6 +2657,9 @@ def sc_pty(s):
     drawn, arrows reach the shell (history), Ctrl+C interrupts, Ctrl+` still
     belongs to the IDE, the shell follows the panel's size, and `exit` returns
     to the command line."""
+    if s.is_windows():   # PtyShell is POSIX only: the IDE says so (ide_pty.available())
+        s.res.check(True, "pty: skipped on Windows (a pseudo-terminal needs a POSIX system)")
+        return
     ide = s.start()
     c = s.res.check
     ide.key("ctrl+`")

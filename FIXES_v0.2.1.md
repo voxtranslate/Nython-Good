@@ -5839,6 +5839,7 @@ both engines and under python3).
 | `os.environ` / `os_environ()` dropped names beginning with `__` (`env={"__X": ..}` of os_run too) | `nyos::make_map` stored raw keys; a raw `__x` key is an internal marker | keys through `nypy::key_of_str` / `key_payload` (vm_audit139) |
 | A closure reading a name its enclosing function binds later: "name 'x' is not defined" | the message of a plain NameError | CPython's "cannot access free variable ..." (`VariableNode::free_read`, `VMCode::free_reads`) |
 | `C.__mro__` / `__bases__` lacked interfaces on the interpreter | interface nodes are not ClassNodes | listed after the classes |
+| The IDE did not start on Windows (`import fcntl` in `lib/ide_pty.ny`); `import psutil` failed there (`socket.AF_UNIX`) | round 91's pty shell and psutil layer imported POSIX-only names at load | guarded imports, `getattr(socket, "AF_UNIX", -1)`; the e2e `scm`/`pty` and vm_audit134/135 skip on Windows |
 | Open: `block:` scope; `pass()` accepted; VM dynamic extensions | see HANDOFF §0z19 | - |
 
 ### Round 91 (main session, part 3) — psutil and nysys (`HANDOFF.md` §0z18)

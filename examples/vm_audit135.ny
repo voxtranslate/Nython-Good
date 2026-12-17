@@ -6,6 +6,12 @@
 # resource directives.
 import os, sys, time, signal, shutil, subprocess, tempfile
 
+if not sys.platform.startswith("linux"):   # /proc, /sys, signals: the layer is Linux's (other systems get NotImplementedError)
+    print("(psutil layer: Linux only, skipped)")
+    print("Results: 0 passed, 0 failed")
+    print("=== VM_AUDIT135 PASSED ===")
+    raise SystemExit(0)
+
 import psutil
 import nysys
 import nyx

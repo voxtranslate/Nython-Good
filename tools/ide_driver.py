@@ -48,6 +48,7 @@ class IDE:
             self.binary = os.path.join(REPO, self.binary)
         self.args = args if args is not None else ["--ide"]
         self.cwd = cwd or REPO
+        self.windows = os.path.basename(self.binary).lower().startswith("nywin") or "windows" in os.environ.get("NY_IDE_ENV", "").lower()
         self.extra_env = dict(kv.split("=", 1) for kv in os.environ.get("NY_IDE_ENV", "").split() if "=" in kv)
         self.extra_env.update(env or {})
         self.script = script

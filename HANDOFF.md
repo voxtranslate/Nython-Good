@@ -745,6 +745,22 @@ VM runs no dynamic language extensions; symbolic *postfix* operators;
 `itertools.batched(strict=)` (3.13); the interpreter prints a "(did you mean ...)" hint
 inside a NameError's message (CPython adds it only to the printed traceback).
 
+**Windows (MinGW + Wine 9, asked: "Tester Windows")**: `tools/cross_windows.sh build` -
+0 warnings, `pe_unwind_check` clean (rebuild ~25 min); the whole sweep on `build-win/nywin`:
+510 runs, 4 not ok - and what they were:
+- **`lib/ide_pty.ny` imported `fcntl`/`termios` at load**, so on Windows the IDE could not
+  start at all (`test_12_ide_launch`: ModuleNotFoundError) - a round 91 regression; the
+  imports are guarded now (`available()` already said "POSIX only").
+- **`lib/psutil.ny` read `socket.AF_UNIX`** at import (absent on Windows: `import psutil`
+  raised AttributeError); it is `getattr(socket, "AF_UNIX", -1)` now, and the Linux-only
+  functions raise `NotImplementedError` as designed. vm_audit134/135 print a skip on
+  non-Linux systems; the sweep's `psutil_diff` row is not run for the Windows binary.
+- `test_aiagent` / `test_all_libs` "interp timeout": Wine start-up under a parallel sweep;
+  each passes alone in 1 s.
+- The IDE e2e under Wine (`NY_IDE_BINARY=build-win/nywin NY_IDE_ENV="SDL_VIDEODRIVER=windows"`):
+  559 passed; `scm` (no Git for Windows in the prefix) and `pty` (POSIX only) now skip
+  themselves on Windows (`Scenario.is_windows()`). vm_audit136-139 pass on both engines under Wine.
+
 Rebuild note: editing `include/NythonExecutor.hpp`, `ASTNodes.hpp`, `Parser.hpp` or
 `NyPrelude.hpp` recompiles ~85 units (25-45 minutes with `-j4` here): batch header
 edits, and never start a second `make` in the same build directory.

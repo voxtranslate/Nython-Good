@@ -108,8 +108,8 @@ def main(argv):
         cur[("tools/nytorch_api_baseline.json", "api")] = ("ok" if nyt.returncode == 0 else "fail", nyt.stdout + nyt.stderr)
     # round 91: lib/psutil.ny keeps psutil's public names and the values that
     # do not depend on the machine (tools/psutil_diff.py; skipped when the host
-    # python3 has no psutil)
-    if shutil.which("python3") and subprocess.run([shutil.which("python3"), "-c", "import psutil"], capture_output=True).returncode == 0:
+    # python3 has no psutil; not for the Windows build: the layer is Linux's)
+    if "win" not in os.path.basename(binary).lower() and shutil.which("python3") and subprocess.run([shutil.which("python3"), "-c", "import psutil"], capture_output=True).returncode == 0:
         pd = subprocess.run([shutil.which("python3"), os.path.join(REPO, "tools", "psutil_diff.py"), "--bin", binary],
                             capture_output=True, text=True, errors="replace")
         cur[("tools/psutil_diff.py", "api")] = ("ok" if pd.returncode == 0 else "fail", pd.stdout + pd.stderr)

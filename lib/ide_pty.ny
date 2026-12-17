@@ -19,8 +19,11 @@ import sys
 import select
 import signal
 import struct
-import fcntl
-import termios
+try:                      # POSIX only: the IDE imports this module on Windows too (available() says no)
+    import fcntl
+    import termios
+except ImportError:
+    fcntl = termios = None
 from _nyvt import Terminal
 
 _ANSI = [(0, 0, 0), (205, 49, 49), (13, 188, 121), (229, 229, 16), (36, 114, 200), (188, 63, 188), (17, 168, 205), (229, 229, 229),

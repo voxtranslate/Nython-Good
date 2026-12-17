@@ -829,15 +829,18 @@ def _inode_pids():
     return m
 
 
+# AF_UNIX exists only where the platform has it (Windows': no); -1 never matches
+_AF_UNIX = getattr(socket, "AF_UNIX", -1)
+
 _CONN_KINDS = {
-    "all": ([socket.AF_INET, socket.AF_INET6, socket.AF_UNIX], [socket.SOCK_STREAM, socket.SOCK_DGRAM]),
+    "all": ([socket.AF_INET, socket.AF_INET6, _AF_UNIX], [socket.SOCK_STREAM, socket.SOCK_DGRAM]),
     "tcp": ([socket.AF_INET, socket.AF_INET6], [socket.SOCK_STREAM]),
     "tcp4": ([socket.AF_INET], [socket.SOCK_STREAM]),
     "tcp6": ([socket.AF_INET6], [socket.SOCK_STREAM]),
     "udp": ([socket.AF_INET, socket.AF_INET6], [socket.SOCK_DGRAM]),
     "udp4": ([socket.AF_INET], [socket.SOCK_DGRAM]),
     "udp6": ([socket.AF_INET6], [socket.SOCK_DGRAM]),
-    "unix": ([socket.AF_UNIX], [socket.SOCK_STREAM, socket.SOCK_DGRAM]),
+    "unix": ([_AF_UNIX], [socket.SOCK_STREAM, socket.SOCK_DGRAM]),
     "inet": ([socket.AF_INET, socket.AF_INET6], [socket.SOCK_STREAM, socket.SOCK_DGRAM]),
     "inet4": ([socket.AF_INET], [socket.SOCK_STREAM, socket.SOCK_DGRAM]),
     "inet6": ([socket.AF_INET6], [socket.SOCK_STREAM, socket.SOCK_DGRAM]),
@@ -874,7 +877,7 @@ def _connections(kind, only_pid=None):
                 if only_pid is not None and pid != only_pid:
                     continue
                 res.append((fd, family, typ, laddr, raddr, status, pid))
-    if socket.AF_UNIX in families:
+    if _AF_UNIX in families:
         try:
             with open("/proc/net/unix") as f:
                 lines = f.readlines()[1:]
@@ -892,7 +895,7 @@ def _connections(kind, only_pid=None):
             for pid, fd in (inodes.get(inode) or [(None, -1)]):
                 if only_pid is not None and pid != only_pid:
                     continue
-                res.append((fd, socket.AF_UNIX, typ, path, "", CONN_NONE, pid))
+                res.append((fd, _AF_UNIX, typ, path, "", CONN_NONE, pid))
     return res
 
 
