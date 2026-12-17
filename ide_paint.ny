@@ -949,6 +949,8 @@ class IDEPaint(IDEOps):
         var sel = self._sel_range()
         var cur_row = b.cursor_row
         var is_diff = d.lang == "diff"
+        var marks = self._doc_marks(d)
+        var has_marks = len(marks) > 0
         var i = 0
         while i < rows:
             var vr = top + i
@@ -985,6 +987,8 @@ class IDEPaint(IDEOps):
                 if self.show_whitespace:
                     self._draw_whitespace(r, line, text_x, y, lh)
                 self._draw_segs(r, segs, text_x, y + int((lh - self.code_h) / 2))
+                if has_marks and marks.has_key(ln):
+                    self._draw_marks(r, marks[ln], line, text_x, y, lh)
                 if has_folds and self._is_folded(d, ln):
                     # The folded region's placeholder; clicking it unfolds.
                     var fx = text_x + self._col_x(line, len(line)) + self.dp(8)
@@ -1082,6 +1086,74 @@ class IDEPaint(IDEOps):
         return self.dbg_line_path != "" and self.doc().path == self.dbg_line_path
 
     # Pixel offset of column col in line (UTF-8 aware via the font).
+    # The active document's problems by row, [[column, severity, message],
+    # ...], rebuilt only when the problem list changes (problems_ver) or
+    # another document becomes active - the editor underlines them as VS
+    # Code does (the Problems panel listed them; the code itself showed
+    # nothing).
+    def _doc_marks(self, d):
+        if self.marks_ver == self.problems_ver and self.marks_path == d.path:
+            return self.marks
+        var m = {}
+        if d.path != "":
+            var i = 0
+            while i < len(self.problems):
+                var p = self.problems[i]
+                if p["path"] == d.path:
+                    var row = p.get("line", 0) - 1
+                    if row >= 0:
+                        if not m.has_key(row):
+                            m[row] = []
+                        var c0 = p.get("col", 1) - 1
+                        if c0 < 0:
+                            c0 = 0
+                        m[row].append([c0, p["sev"], p["msg"]])
+                i = i + 1
+        self.marks = m
+        self.marks_ver = self.problems_ver
+        self.marks_path = d.path
+        return m
+
+    # A wavy underline under the word at each problem's column (one
+    # character when it is not in a word, past the end of the line for an
+    # error at its end), red for an error, amber for a warning; hovering it
+    # shows the message.
+    def _draw_marks(self, r, ms, line, text_x, y, lh):
+        var th = self.th
+        var n = len(line)
+        var step = self.dp(2)
+        var thick = self.dp(1)
+        if thick < 1:
+            thick = 1
+        var k = 0
+        while k < len(ms):
+            var c0 = ms[k][0]
+            if c0 > n:
+                c0 = n
+            var c1 = c0 + 1
+            if c0 < n and (line[c0].isalnum() or line[c0] == "_"):
+                while c1 < n and (line[c1].isalnum() or line[c1] == "_"):
+                    c1 = c1 + 1
+            var x0 = text_x + self._col_x(line, c0)
+            var x1 = text_x + self._col_x(line, c1)
+            if c0 >= n:
+                x1 = x0 + self.char_w
+            var col = th.warn
+            if ms[k][1] == "err":
+                col = th.err
+            var yy = y + lh - self.dp(4)
+            var x = x0
+            var ph = 0
+            while x < x1:
+                var dy = ph % 4
+                if dy == 3:
+                    dy = 1
+                r.fill_xywh(x, yy + dy * thick, step, thick, col)
+                x = x + step
+                ph = ph + 1
+            self._hit(x0, y, x1 - x0, lh, "@editor", "", ms[k][2])
+            k = k + 1
+
     def _col_x(self, line, col):
         if col <= 0:
             return 0

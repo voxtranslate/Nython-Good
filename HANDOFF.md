@@ -737,6 +737,14 @@ and each defect fixed at its cause:
   drops "lib/x.ny - " and "(round N)", lists packages (292 entries, was 261)
   and keeps each entry's import statement (`import json` for module files and
   packages).
+- **The editor never showed a problem**: errors and warnings were listed in
+  the Problems panel and counted in the explorer, but the code itself was
+  not marked. `_doc_marks(d)` (the active document's problems by row,
+  rebuilt only when `problems_ver` moves - `_count_problems` - or another
+  document becomes active) and `_draw_marks` draw VS Code's wavy underline
+  under the word at the problem's column (one character outside a word, past
+  the end of the line for an error there), red or amber, with the message as
+  the hover tip. e2e `workshop` checks it under the `:` of `def f(:`.
 - **Clipped labels**: `_elide(text, font, w)` (cached per text and width,
   like `_wrapped`) ends a label that does not fit with "..." - Extensions
   rows, the AGENT view's results and intro (whose last line is now wrapped).

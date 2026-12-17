@@ -2235,6 +2235,22 @@ def sc_workshop(s):
     st = wait_log(s, "=== Build")
     bad = [p for p in st["problems"] if p[0] == "bad2.ny"]
     c(len(bad) == 1 and bad[0][1] == 1 and bad[0][2] == 7, "build: the error is at line 1, column 7 (the ':')", bad)
+    # the editor underlines it (VS Code's squiggle), at the ':'
+    ide.key("ctrl+p")
+    ide.type("bad2.ny")
+    ide.key("enter")
+    ide.wait(6)
+    f = ide.snap()
+    err = (241, 76, 76, 255)
+    ed = R(318, 60, 1190, 620)
+    wave = [o for o in f.ops if o["op"] == "fill" and tuple(o["c"]) == err
+            and ed[0] <= o["a"][0] < ed[0] + ed[2] and ed[1] <= o["a"][1] < ed[1] + ed[3]]
+    colon = [t for t in f.find(":", exact=True, region=ed)]
+    c(len(wave) >= 2, "editor: the error is underlined", len(wave))
+    if wave and colon:
+        x0 = min(o["a"][0] for o in wave)
+        c(abs(x0 - colon[0].x) <= D(2) and min(o["a"][1] for o in wave) > colon[0].y,
+          "editor: under the ':'", (x0, colon[0].x))
     c(not ide.log().count("Traceback"), "workshop: no traceback in the log", ide.log()[-800:])
 
 

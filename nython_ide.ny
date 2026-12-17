@@ -319,6 +319,10 @@ class NythonIDE(IDEAgent):
         self.inspect_scroll = 0
         # ── problems ──────────────────────────────────────────────────────────
         self.problems = []
+        self.problems_ver = 0      # moves whenever the list changes (_count_problems)
+        self.marks = {}            # the active document's problems by row (_doc_marks)
+        self.marks_ver = -1
+        self.marks_path = ""
         self.n_errors = 0
         self.n_warnings = 0
         self.problem_cursor = -1

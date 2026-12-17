@@ -5840,6 +5840,7 @@ both engines and under python3).
 | `def f(:` reported "found Pass" on the next line | `paramList` took any token as a parameter name | checked as lambda parameters are: CPython's "invalid syntax" at the `:` |
 | The TODO panel listed prose ("# keeps a TODO list", "# TODO, FIXME and BUG are tags") - 143 items in this repository | a tag counted anywhere in a comment | only where the comment's text starts, not followed by a comma |
 | Extensions showed "nython: module (import it by name ..." as the description of hundreds of libraries, cut off at the side bar's edge; no packages; Import inserted a path import for modules imported by name | the description was the first comment line (the module marker); only lib/*.ny was listed; one import form | markers skipped, docstrings read, packages listed (292 entries), each entry's own import statement, `_elide` for labels |
+| The editor showed no mark where a problem is (only the Problems panel and the explorer did) | nothing drew problems in the editor | `_doc_marks` / `_draw_marks`: a wavy underline at the problem's column, red or amber, the message as its tip |
 | `make cli` printed 20,150 warnings | `-Weffc++` (19,654) plus 18 real warnings repeated in every unit including the headers | the 18 fixed at the source; `-Weffc++` off by default as in nython.cbp, `make EFFC=1` for an audit |
 
 ## Round 88

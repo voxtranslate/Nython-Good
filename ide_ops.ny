@@ -1697,6 +1697,7 @@ class IDEOps(IDECore):
             i = i + 1
         self.n_errors = e
         self.n_warnings = w
+        self.problems_ver = self.problems_ver + 1
         self._status_cache_key = ""
 
     # Syntax check without running: `--ast` parses and reports, executes

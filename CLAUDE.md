@@ -2256,6 +2256,9 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   `todos_in`).
 - **`_elide(text, font, w)`** (ide_paint.ny) for any label that can be wider
   than its column.
+- **Problems are underlined in the editor** (`_doc_marks` / `_draw_marks`);
+  anything that changes `self.problems` must go through `_count_problems()`
+  (it moves `problems_ver`, which the marks cache is keyed on).
 - **The Makefile builds without `-Weffc++`** (as nython.cbp); `make EFFC=1`
   turns it on. Keep the build at 0 warnings under `-Wall -Wextra -Wpedantic`:
   one statement per line after an `if`, no unused `static` functions in
