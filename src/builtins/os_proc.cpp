@@ -166,7 +166,7 @@ Cmd parse_cmd(NythonExecutor& E, const Value& v) {
 
 std::vector<std::pair<std::string, std::string>> parse_env(NythonExecutor& E, const Value& v) {
     std::vector<std::pair<std::string, std::string>> out;
-    for (auto& kv : nyos::map_items(v)) out.push_back({kv.first, E.getStringValue(kv.second)});
+    for (auto& kv : nyos::map_items(v)) out.push_back({nypy::key_payload(kv.first), E.getStringValue(kv.second)});
     return out;
 }
 

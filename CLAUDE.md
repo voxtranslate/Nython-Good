@@ -433,6 +433,7 @@ These were aligned to match how the IDE calls them:
 | vm_audit136 | 38 | round 91, part 4: PEP 695 - generic functions/classes/methods, `__type_params__`, lazy bounds/constraints, TypeVarTuple/ParamSpec, `type` statements and TypeAliasType, scopes; passes under python3.12 |
 | vm_audit137 | 31 | round 91, part 4: sys.monitoring (tools, callbacks, PY_START/PY_RETURN/LINE/RAISE/CALL, DISABLE and restart, local events, no recursion through callbacks) and calendar's Month/Day; passes under python3.12 |
 | vm_audit138 | 9 | round 91, part 4: a class implementing several interfaces is each of them (Nython-language) |
+| vm_audit139 | 12 | round 91, part 5: the free-variable NameError, UnboundLocalError unchanged, environment variables beginning with `__` (os.environ, env=, putenv); passes under python3 |
 | tools/ide_e2e.py | — | the real IDE driven headlessly (run with python3) |
 
 Run all: `python3 tools/sweep.py` — every `examples/test_*.ny`, `examples/*_test.ny`
@@ -2321,9 +2322,11 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
 - **`sys.monitoring`** (PEP 669) is `lib/_sysmonitoring.ny` over `sys.settrace`/`setprofile`,
   reached through the prelude's `sys.__getattr__`; INSTRUCTION/JUMP/BRANCH cannot fire.
 - `class C implements A, B` is both on the interpreter now; `calendar.Month`/`Day` (3.12).
+- **A native that builds a map from arbitrary strings stores `nypy::key_of_str(key)`** (a raw `__x` key is an internal marker and is hidden: `os.environ` lost `__*` variables) and reads keys with `nypy::key_payload`.
+- NameError for a closure reading a name its enclosing function binds later is CPython's "cannot access free variable" (`VariableNode::free_read`).
 - Header edits recompile ~85 units: batch them, one `make` at a time.
 - Tests: vm_audit136 (PEP 695, passes under python3.12), vm_audit137 (sys.monitoring, calendar;
-  passes under python3.12), vm_audit138 (interfaces, Nython-language).
+  passes under python3.12), vm_audit138 (interfaces, Nython-language), vm_audit139 (free variables, `__` environment variables; passes under python3).
 
 ## Round 91 (main session, part 3): the OS resources layer, psutil and nysys (see `HANDOFF.md` §0z18)
 
@@ -2341,7 +2344,6 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   `resource_watch` (read); `limit_process`, `cap_memory`, `set_priority`, `kill_process`
   (system). **A planner rule for a new domain goes before the generic "what is X" /
   "check X" rules.**
-- Open: `os.environ` loses names beginning with `__`.
 - Tests: vm_audit134 (psutil; passes under python3 with the real psutil), vm_audit135 (nysys, nyx's resource directives).
 
 ## Round 91 (main session, part 2): nytorch after PyTorch (see `HANDOFF.md` §0z17)

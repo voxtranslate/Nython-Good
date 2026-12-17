@@ -5836,7 +5836,10 @@ both engines and under python3).
 | `sys.monitoring` missing | PEP 669 not implemented | `lib/_sysmonitoring.ny` over the engines' tracing, loaded by `sys.__getattr__` (vm_audit137) |
 | `class C implements A, B`: `C() is B` false (interpreter) | the type test walked the first base only | every base, depth first (vm_audit138) |
 | `calendar.Month` / `calendar.Day` missing; `weekday()` gave an int | 3.12 additions | IntEnums, constants are members, `weekday` gives `Day` |
-| Open: `C.__mro__` lacks interfaces on the interpreter; free-variable NameError text; `block:` scope | see HANDOFF §0z19 | - |
+| `os.environ` / `os_environ()` dropped names beginning with `__` (`env={"__X": ..}` of os_run too) | `nyos::make_map` stored raw keys; a raw `__x` key is an internal marker | keys through `nypy::key_of_str` / `key_payload` (vm_audit139) |
+| A closure reading a name its enclosing function binds later: "name 'x' is not defined" | the message of a plain NameError | CPython's "cannot access free variable ..." (`VariableNode::free_read`, `VMCode::free_reads`) |
+| `C.__mro__` / `__bases__` lacked interfaces on the interpreter | interface nodes are not ClassNodes | listed after the classes |
+| Open: `block:` scope; `pass()` accepted; VM dynamic extensions | see HANDOFF §0z19 | - |
 
 ### Round 91 (main session, part 3) — psutil and nysys (`HANDOFF.md` §0z18)
 

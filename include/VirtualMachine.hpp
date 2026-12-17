@@ -750,6 +750,7 @@ struct VMCode {
     // Names this function binds and also reads (VariableNode::local_read):
     // unbound when read, an UnboundLocalError (round 81).
     std::vector<std::string> local_reads;
+    std::vector<std::string> free_reads;   // round 91: VariableNode::free_read
     std::vector<std::string> param_names;
     std::vector<VMVal>       param_defaults; // parallel to param_names; UNDEFINED = no default
     // For each default value MAKE_FUNCTION pops, the param_names index it
@@ -1502,6 +1503,10 @@ private:
                 if(vn->local_read){   // round 81
                     auto& lr=C().local_reads;
                     if(std::find(lr.begin(),lr.end(),vn->name)==lr.end()) lr.push_back(vn->name);
+                }
+                if(vn->free_read){   // round 91
+                    auto& fr_=C().free_reads;
+                    if(std::find(fr_.begin(),fr_.end(),vn->name)==fr_.end()) fr_.push_back(vn->name);
                 }
                 emit_ln(nd->token().value,l);
             }
@@ -9419,6 +9424,9 @@ private:
                     auto& lr=fr.code->local_reads;
                     if(!lr.empty()&&std::find(lr.begin(),lr.end(),n)!=lr.end())
                         throw_exception(make_exception("UnboundLocalError",{VMVal::make_str("cannot access local variable '"+n+"' where it is not associated with a value")}));
+                    auto& fre=fr.code->free_reads;
+                    if(!fre.empty()&&std::find(fre.begin(),fre.end(),n)!=fre.end())   // round 91
+                        throw_exception(make_exception("NameError",{VMVal::make_str("cannot access free variable '"+n+"' where it is not associated with a value in enclosing scope")}));
                     throw_exception(make_exception("NameError",{VMVal::make_str("name '"+n+"' is not defined")}));
                 }
                 break;

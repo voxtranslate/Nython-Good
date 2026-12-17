@@ -693,6 +693,20 @@ void check_scope(Scope* s, Pass& ps) {
             if (!s->globals.count(r->name) && !s->nonlocals.count(r->name)
                 && (s->declared.count(r->name) || s->assigned.count(r->name)))
                 r->local_read = true;
+    // round 91: a read of a name this function does not bind but an enclosing
+    // function does (the nearest binding), unbound when read: CPython's
+    // "cannot access free variable 'x' where it is not associated with a
+    // value in enclosing scope" (a NameError)
+    if (s->kind == Kind::FUNCTION)
+        for (auto* r : s->reads) {
+            const std::string& n = r->name;
+            if (r->local_read || s->globals.count(n) || s->binds(n)) continue;
+            for (Scope* p = s->parent; p; p = p->parent) {
+                if (p->kind == Kind::CLASS) continue;
+                if (p->kind == Kind::MODULE || p->globals.count(n)) break;
+                if (p->binds(n)) { r->free_read = true; break; }
+            }
+        }
     // round 85: Python's rule marks each read, assignment and del of a local
     // (VariableNode::py_bind 1); both engines then use the function's own
     // scope for it. A snippet exec'd in a Python-language function binds

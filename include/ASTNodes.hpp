@@ -128,6 +128,9 @@ struct VariableNode : Node {
     // nowhere when read, it is CPython's UnboundLocalError, not a NameError
     // (round 81; the flag is looked at only where a NameError would be).
     bool local_read = false;
+    // A read of a name only an enclosing function binds (set by NyScope), found
+    // bound nowhere: CPython's "cannot access free variable" NameError (round 91).
+    bool free_read = false;
     // Python's binding rule (round 85, set by NyScope for Python-language
     // source): 1 - a local of the function it is in, because that function
     // binds the name somewhere (CPython's LOAD_FAST / STORE_FAST /

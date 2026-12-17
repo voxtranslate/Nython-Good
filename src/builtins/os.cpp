@@ -23,6 +23,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Platform compatibility (must come first)
+#include "NyStr.hpp"
 #include "platform_compat.hpp"
 
 #include <algorithm>
@@ -180,7 +181,10 @@ Value make_str_list(NythonExecutor& E, const std::vector<std::string>& items) {
 }
 Value make_map(NythonExecutor& E, const std::vector<std::pair<std::string, Value>>& items) {
     auto* o = new Object((Runnable*)E.runner, "map", Type::MAP);
-    for (auto& kv : items) o->set(kv.first, kv.second);
+    // a key is stored as a dict stores a str: one beginning with "__" (an
+    // environment variable like __ETC_PROFILE_NIX_SOURCED) is an internal
+    // marker unless encoded (round 91)
+    for (auto& kv : items) o->set(nypy::key_of_str(kv.first), kv.second);
     return Value((Collectable*)o);
 }
 

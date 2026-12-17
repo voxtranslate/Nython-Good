@@ -1455,6 +1455,9 @@ public:   // NythonExecutor is a struct: members default to public
             if (vn->local_read)
                 throw std::string("__exc__:UnboundLocalError:cannot access local variable '" + vn->name
                                   + "' where it is not associated with a value");
+            if (vn->free_read)   // round 91
+                throw std::string("__exc__:NameError:cannot access free variable '" + vn->name
+                                  + "' where it is not associated with a value in enclosing scope");
             std::string hint = suggestName(vn->name);
             if (!hint.empty()) hint = "  (did you mean '" + hint + "'?)";
             throw std::string("__exc__:NameError:name '" + vn->name + "' is not defined" + hint);
@@ -11402,12 +11405,28 @@ public:
                             if (!bt.empty()) extra.erase(std::remove(extra.begin(), extra.end(), bt), extra.end());
                         }
                         for (auto& n : extra) { Value v; if (builtin(n, v)) seq_vals.push_back(v); }
+                        // round 91: the interfaces named in `implements`, after the classes
+                        {
+                            std::vector<Node*> ifs;
+                            for (Node* c : seq)
+                                for (auto& b : static_cast<ClassNode*>(c)->bases) {
+                                    auto ci = class_by_name.find(b->value());
+                                    if (ci != class_by_name.end() && ci->second && ((Node*)ci->second)->type() == NodeType::INTERFACE
+                                        && std::find(ifs.begin(), ifs.end(), (Node*)ci->second) == ifs.end())
+                                        ifs.push_back((Node*)ci->second);
+                                }
+                            for (Node* in : ifs) push(in);
+                        }
                         if (objn && cn != objn) push(objn);
                     } else {
                         for (auto& b : static_cast<ClassNode*>(cn)->bases) {
                             Value v;
                             if (Node* bn = classNodeByName(b->value())) push(bn);
                             else if (builtin(b->value(), v)) seq_vals.push_back(v);
+                            else {   // round 91: an interface
+                                auto ci = class_by_name.find(b->value());
+                                if (ci != class_by_name.end() && ci->second && ((Node*)ci->second)->type() == NodeType::INTERFACE) push((Node*)ci->second);
+                            }
                         }
                         if (seq_vals.empty() && objn && cn != objn) push(objn);
                     }

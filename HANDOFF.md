@@ -722,11 +722,28 @@ non-ClassNode) - open. vm_audit138 (9), Nython-language.
 **calendar** (3.12): `Month` and `Day` IntEnums, `JANUARY..` / `MONDAY..` are their
 members (repr `calendar.JANUARY`), `weekday()` and `monthrange()` give `Day`.
 
-**Still open** (re-checked): CPython's "cannot access free variable 'x' where it is not
-associated with a value in enclosing scope" (NameError text only; both engines give
-"name 'x' is not defined"); `block:` opens no scope of its own; `pass()` is accepted;
-the VM runs no dynamic language extensions; symbolic *postfix* operators; the
-`os.environ` `__` bug of §0z18; `itertools.batched(strict=)` (3.13).
+**Part 5 (asked: "Corriger les deux" - `os.environ` and the free-variable message):**
+- **`os.environ` lost every name beginning with `__`** (`__ETC_PROFILE_NIX_SOURCED`...): the
+  engines keep a dict's string keys as `nypy::key_of_str(k)` - a key starting with `__`
+  or `\x01` is stored as `"\x01s" + k`, because a raw `__x` key is an internal marker
+  (`__len__`, `__kwargs__`: `isInternalKey` hides it from every read). `nyos::make_map`
+  (src/builtins/os.cpp) stored raw keys. **A native that builds a map from arbitrary
+  strings must store `nypy::key_of_str(key)`** and read keys back with `nypy::key_payload`
+  (`parse_env` in os_proc.cpp read `env={"__X": ...}` with the prefix: fixed too).
+  Both engines; vm_audit139.
+- **"cannot access free variable 'x' where it is not associated with a value in enclosing
+  scope"** (NameError, CPython 3.11+): NyScope marks a read in a function of a name an
+  enclosing *function* binds (nearest binding, class scopes skipped) with
+  `VariableNode::free_read`; the interpreter raises it where `local_read` raises
+  UnboundLocalError, the VM through `VMCode::free_reads` at LOAD_NAME's failure.
+- `C.__mro__` / `C.__bases__` on the interpreter list the interfaces of `implements`
+  (they crashed `__mro__` when put through `classMro`; they are added after the classes in
+  the `__mro__` attribute code instead).
+
+**Still open** (re-checked): `block:` opens no scope of its own; `pass()` is accepted; the
+VM runs no dynamic language extensions; symbolic *postfix* operators;
+`itertools.batched(strict=)` (3.13); the interpreter prints a "(did you mean ...)" hint
+inside a NameError's message (CPython adds it only to the printed traceback).
 
 Rebuild note: editing `include/NythonExecutor.hpp`, `ASTNodes.hpp`, `Parser.hpp` or
 `NyPrelude.hpp` recompiles ~85 units (25-45 minutes with `-j4` here): batch header
@@ -790,7 +807,7 @@ cpu" and "check the machine"): "what is using the cpu", "why is my machine slow"
 "describe process 42". `limit_process`/`cap_memory` run the governor for `seconds`
 (default 30), blocking, then release.
 
-**Open**: `os.environ` / `os_environ()` loses every variable whose name starts with
+**Fixed in §0z19 (part 5)**: `os.environ` / `os_environ()` lost every variable whose name starts with
 `__` (`__QQ=1 nython -c 'import os; print(os.environ.get("__QQ"))'` is None;
 `os.getenv("__QQ")` is "1"). It is not `map_items`, `make_map`, `Object::property`
 or `NyOrderedMap`: the key is gone between `os_environ`'s loop (src/builtins/os.cpp
