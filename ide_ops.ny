@@ -1726,7 +1726,23 @@ class IDEOps(IDECore):
         var i = 0
         while i < len(diags):
             var g = diags[i]
-            probs.append({"sev": "err", "msg": g[2], "path": key, "line": g[0] + 1, "col": g[1] + 1, "src": "syntax"})
+            var pr = {"sev": "err", "msg": g[2], "path": key, "line": g[0] + 1, "col": g[1] + 1, "src": "syntax"}
+            # An unclosed bracket is found by Nython's parser at the end of
+            # the file; CPython's front end names the bracket (round 90):
+            # the problem goes where the edit is needed, with the least-cost
+            # repairs Quick Fix (Ctrl+.) offers.
+            if string_find(g[2], "found End") >= 0 or string_find(g[2], "unexpected EOF") >= 0:
+                var reps = []
+                try:
+                    reps = _ny_syntax_repairs(string_join(d.buf.lines, "\n"), d.path if d.path != "" else d.title)
+                except Exception as e:
+                    reps = []
+                if len(reps) > 0 and string_find(reps[0][1], "was never closed") >= 0:
+                    pr["msg"] = reps[0][1]
+                    pr["line"] = reps[0][2]
+                    pr["col"] = reps[0][3]
+                    pr["repairs"] = reps[0][4]
+            probs.append(pr)
             i = i + 1
         self._set_problems_for(key, "syntax", probs)
         d.problem_stamp = d.buf.state_id()

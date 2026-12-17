@@ -2493,6 +2493,104 @@ def sc_codeblocks(s):
     ide.key("escape")
 
 
+def sc_agent_chat(s):
+    """The agent in conversation (round 90): the AGENT view's input routes a
+    message to the agent's verbs ("explain clamp", "who calls it" - the
+    pronoun is the previous turn's symbol -, "tests for it", a question),
+    earlier turns stay one click away; the call hierarchy; Quick Fix
+    (Ctrl+.) on a syntax error applies the parser's least-cost repair as one
+    undo step; Explain Problem names the function a NameError probably
+    meant; the light bulb; the editor's context menu; the hover summary."""
+    s.write("mathx.ny", AGENT_MATH)
+    s.write("broken.ny", "def area(w, h):\n    return w * h\n\nprint(aera(2, 3))\nx = (1, 2\n")
+    ide = s.start()
+    c = s.res.check
+    side = R(48, 30, 270, 900)
+    palette(s, "Agent: Focus Chat")
+    st = ide.state()
+    c(st["focus"] == "agent" and st["view"] == "ai", "chat: the input takes the focus", (st["focus"], st["view"]))
+    ide.type("explain clamp\n")
+    st = s.wait_until(lambda st: st["agent_count"] >= 1, timeout=60)
+    c(st["agent_route"] == ["explain", "clamp"] and st["agent_kind"] == "explain" and st["agent_topic"] == "clamp",
+      "chat: 'explain clamp' is routed to explain", (st["agent_route"], st["agent_kind"]))
+    ide.type("who calls it\n")
+    st = s.wait_until(lambda st: st["agent_count"] >= 2, timeout=30)
+    c(st["agent_route"] == ["callers", "clamp"] and st["agent_kind"] == "calls" and any("scale" in x for x in st["agent_items"]),
+      "chat: 'who calls it' - the call hierarchy of the previous turn's symbol", (st["agent_route"], st["agent_items"][:6]))
+    ide.type("where is the range clamped?\n")
+    st = s.wait_until(lambda st: st["agent_count"] >= 3, timeout=30)
+    c(st["agent_route"][0] == "ask" and st["agent_kind"] == "ask", "chat: a question is asked of the index", st["agent_route"])
+    c(st["agent_turns"] == ["explain clamp", "who calls it", "where is the range clamped?"], "chat: the turns are kept", st["agent_turns"])
+    f = ide.snap()
+    c(f.has("explain clamp", exact=True, region=side), "chat: earlier turns listed in the view")
+    ide.click_text("explain clamp", exact=True, region=side)
+    st = ide.state()
+    c(st["agent_kind"] == "explain", "chat: a click shows an earlier answer again", st["agent_kind"])
+    ide.click_text("Ask, or: explain f, who calls f, tests for f...", exact=False, region=side)
+    ide.key("up")
+    st = ide.state()
+    c(st["agent_input"] == "where is the range clamped?", "chat: Up recalls the last question", st["agent_input"])
+    ide.key("escape")
+    # Quick Fix on a syntax error: the least-cost repair
+    ide.key("ctrl+shift+e")
+    s.open_file("broken.ny")
+    st = s.wait_until(lambda st: st["errors"] >= 1, timeout=20)
+    ide.key("ctrl+end")
+    ide.key("up")
+    ide.key("end")
+    st = ide.state()
+    c(st["row"] == 4, "qf: caret on the broken line", st["row"])
+    f = ide.snap()
+    hm = [h for h in ide.hitmap() if h[4] == "@agent.bulb"]
+    c(len(hm) == 1, "qf: a light bulb on the line with the problem", len(hm))
+    ide.key("ctrl+.")
+    st = ide.state()
+    c(st["qi"] and st["qf"][0] == "Repair: insert ')'" and "Explain this problem" in st["qf"],
+      "qf: Ctrl+. offers the parser's repairs and an explanation", st["qf"])
+    c(not any("area" in x for x in st["qf"]), "qf: no function's actions outside any function", st["qf"])
+    ide.key("enter")
+    st = ide.state()
+    c(st["text"].endswith("x = (1, 2)\n"), "qf: the repair applied", st["text"][-30:])
+    ide.key("ctrl+z")
+    st = ide.state()
+    c(st["text"].endswith("x = (1, 2\n"), "qf: one undo step", st["text"][-30:])
+    ide.key("ctrl+y")
+    ide.key("ctrl+s")
+    # Explain Problem on a runtime NameError
+    ide.key("ctrl+f5")
+    st = s.wait_until(lambda st: any("aera" in p[3] for p in st["problems"]), timeout=30)
+    c(any("aera" in p[3] for p in st["problems"]), "explain: the run's NameError is a problem", st["problems"])
+    ide.key("ctrl+home")
+    for _ in range(3):
+        ide.key("down")
+    palette(s, "Agent: Explain Problem")
+    st = s.wait_until(lambda st: st["agent_kind"] == "problem", timeout=30)
+    c(st["agent_kind"] == "problem" and any("Did you mean: area" in x for x in st["agent_items"]),
+      "explain: the NameError's likely meaning (a typo of area)", st["agent_items"][:6])
+    c(any(x.startswith("Did you mean: area") and "ac_index" not in x for x in st["agent_items"]),
+      "explain: typos ranked by edit distance, not by any subsequence", st["agent_items"][:6])
+    # the editor's context menu has the agent
+    ide.click(int(D(700)), int(D(120)), button=3)
+    f = ide.snap()
+    c(f.has("Explain with Agent", exact=True) and f.has("Show Call Hierarchy", exact=True), "ctx: the agent in the editor's menu")
+    ide.key("escape")
+    # hover: the indexed function's summary
+    ide.key("ctrl+shift+e")
+    s.open_file("mathx.ny")
+    t = ide.find("clamp", exact=True, region=R(330, 80, 900, 40))
+    ide.move(int(t.cx), int(t.cy))
+    time.sleep(0.9)
+    ide.move(int(t.cx) + 1, int(t.cy))
+    ok = False
+    for _ in range(30):
+        f = ide.snap()
+        if any(x.text.startswith("clamp(x: int, lo: int = 0, hi: int = 10) -> int  - Clamp x into the range") for x in f.texts):
+            ok = True
+            break
+        time.sleep(0.1)
+    c(ok, "hover: the agent's summary of a workspace function", [x.text for x in f.texts if "clamp(" in x.text][:3])
+
+
 SCENARIOS = [
     ("boot", sc_boot), ("edit", sc_edit_undo_save), ("clipboard", sc_clipboard_lines),
     ("multicursor", sc_multicursor), ("palette", sc_palette), ("quickopen", sc_quick_open),
@@ -2505,7 +2603,7 @@ SCENARIOS = [
     ("cbtools", sc_cb_tools), ("cbdebug", sc_cb_debug), ("responsive", sc_responsive),
     ("session", sc_session), ("columns", sc_column_select),
     ("split", sc_split), ("window", sc_window_events), ("hidpi", sc_hidpi_live),
-    ("agent", sc_agent), ("workshop", sc_workshop), ("language", sc_language), ("codeblocks", sc_codeblocks),
+    ("agent", sc_agent), ("workshop", sc_workshop), ("language", sc_language), ("codeblocks", sc_codeblocks), ("agentchat", sc_agent_chat),
 ]
 
 

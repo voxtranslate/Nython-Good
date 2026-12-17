@@ -126,7 +126,7 @@ class CommandLine:
             res.add("IDE      :run :build :vm :tokens :ast :disasm :profile")
             res.add("         :open <f> :save :goto <n> :find <t> :panel <name>")
             res.add("         :theme :clear :history :quit")
-            res.add("agents   @agents @ask <q> @explain <sym> @test <fn> @doc <fn> @review @fix")
+            res.add("agents   @agents @ask <q> @explain <sym> @test <fn> @doc <fn> @review @fix @calls <fn>")
             res.add("language type an expression, or > expr")
             return res
         if verb == "history":
@@ -209,12 +209,13 @@ class CommandLine:
             res.add("  doc <function>     drafts a docstring (Args, Returns, Raises)")
             res.add("  review [file]      findings with file:line and a fix suggestion")
             res.add("  fix [file]         the mechanical fixes as a diff, to apply")
+            res.add("  calls <function>   its call hierarchy: callers (3 levels), callees")
             return res
 
         # Every agent action names itself and carries its argument; the IDE
         # supplies the file context, because the command line deliberately does
         # not reach into the editor.
-        for known in ["ask", "explain", "fix", "test", "doc", "review"]:
+        for known in ["ask", "explain", "fix", "test", "doc", "review", "calls"]:
             if verb == known:
                 res.action = "agent:" + verb
                 res.arg = arg
@@ -240,7 +241,7 @@ class CommandLine:
             return out
         if string_startswith(prefix, "@"):
             var stem2 = prefix[1:]
-            for a in ["agents","ask","explain","fix","test","doc","review"]:
+            for a in ["agents","ask","explain","fix","test","doc","review","calls"]:
                 if string_startswith(a, stem2):
                     out.append("@" + a)
             return out

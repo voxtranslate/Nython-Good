@@ -418,6 +418,7 @@ class IDECodeBlocks(IDEAgent):
     def _draw_cb_overlays(self, r):
         if self.overlay_up or self.qi.visible or self.modal_open:
             return
+        self._agent_bulb(r)
         if self._sig_refresh() == "":
             return
         var th = self.th

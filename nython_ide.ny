@@ -580,7 +580,7 @@ class NythonIDE(IDECodeBlocks):
 
     def _set_cursor(self, cmd):
         var want = "arrow"
-        if cmd == "@editor" or cmd == "@qi.input" or cmd == "@find.field" or cmd == "@search.field" or cmd == "@scm.msg" or cmd == "@term" or cmd == "@dbgcon" or cmd == "@stdin" or cmd == "@ext.search" or cmd == "@ws.field":
+        if cmd == "@editor" or cmd == "@qi.input" or cmd == "@find.field" or cmd == "@search.field" or cmd == "@scm.msg" or cmd == "@term" or cmd == "@dbgcon" or cmd == "@stdin" or cmd == "@ext.search" or cmd == "@ws.field" or cmd == "@agent.input":
             want = "ibeam"
         elif cmd == "@split.sidebar":
             want = "sizewe"
@@ -1528,6 +1528,8 @@ class NythonIDE(IDECodeBlocks):
         elif f == "workshop":
             self._ws_key(e)
             self._ws_sync_hl()
+        elif f == "agent":
+            self._agent_input_key(e)
         else:
             self._editor_key(e)
 
@@ -1889,6 +1891,8 @@ class NythonIDE(IDECodeBlocks):
             return "ext"
         if f == "workshop":
             return "ws" + str(self.workshop.field)
+        if f == "agent":
+            return "agent"
         return ""
 
     def _le(self, name):
@@ -1919,6 +1923,8 @@ class NythonIDE(IDECodeBlocks):
             return self.ext_query
         if string_startswith(name, "ws"):
             return self.workshop.vals[int(string_slice(name, 2, 3))]
+        if name == "agent":
+            return self.agent_input
         return ""
 
     def _field_set(self, name, v):
@@ -1949,6 +1955,8 @@ class NythonIDE(IDECodeBlocks):
             self.tree_scroll = 0
         elif string_startswith(name, "ws"):
             self.workshop.vals[int(string_slice(name, 2, 3))] = v
+        elif name == "agent":
+            self.agent_input = v
 
     def _field_type(self, name, t):
         var v = self._field_get(name)
@@ -2475,7 +2483,7 @@ class NythonIDE(IDECodeBlocks):
             self._find_type(t)
         elif self._focused_field() != "":
             self._field_type(self._focused_field(), t)
-        elif f == "explorer" or f == "panel" or f == "workshop":
+        elif f == "explorer" or f == "panel" or f == "workshop" or f == "agent":
             return
         else:
             self.key_t = time_ms()
@@ -2717,6 +2725,10 @@ class NythonIDE(IDECodeBlocks):
             var lv = self.live.value_of(word)
             if lv != none:
                 info = word + " = " + lv
+        # the agent's summary (signature, docstring, callers) once it has
+        # indexed the workspace; else the definition's line
+        if info == "":
+            info = self._agent_hover(word)
         if info == "":
             var syms = self._outline_syms()
             var i = 0
@@ -2861,7 +2873,7 @@ class NythonIDE(IDECodeBlocks):
             self._layout()
         var now = time_ms()
         var f = self.focus
-        var blinking = f == "editor" or f == "terminal" or f == "find" or f == "search" or f == "qi" or f == "scm" or f == "dbgconsole" or f == "stdin" or f == "extsearch"
+        var blinking = f == "editor" or f == "terminal" or f == "find" or f == "search" or f == "qi" or f == "scm" or f == "dbgconsole" or f == "stdin" or f == "extsearch" or f == "agent"
         if blinking and now - self.caret_t > 530:
             self.caret_t = now
             self.caret_on = not self.caret_on

@@ -1824,6 +1824,8 @@ class IDEPaint(IDEOps):
             return "ext"
         if cmd == "@ws.field":
             return "ws" + str(arg)
+        if cmd == "@agent.input":
+            return "agent"
         return ""
 
     def _input(self, r, x, y, w, h, value, placeholder, focused, cmd, arg):
@@ -2994,7 +2996,8 @@ class IDEPaint(IDEOps):
 
     def _draw_hover_info(self, r):
         var th = self.th
-        var w = self.f_code.width(self.hover_info) + self.dp(20)
+        var text = self._elide(self.hover_info, self.f_code, self.W - self.dp(48))
+        var w = self.f_code.width(text) + self.dp(20)
         var h = self.dp(28)
         var x = self.hover_x
         var y = self.hover_y - h - self.dp(4)
@@ -3005,7 +3008,7 @@ class IDEPaint(IDEOps):
         r.shadow_xywh(x, y, w, h, 8, 0, 2, th.shadow)
         r.fill_xywh(x, y, w, h, th.widget_bg)
         r.rect_xywh(x, y, w, h, th.widget_border, 1)
-        r.text(self.hover_info, x + self.dp(10), y + int((h - self.code_h) / 2), self.f_code, th.text)
+        r.text(text, x + self.dp(10), y + int((h - self.code_h) / 2), self.f_code, th.text)
 
     # ── quick input (palette, quick open, pickers, prompts) ─────────────────
     def _draw_qi(self, r):
