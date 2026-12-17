@@ -3232,6 +3232,16 @@ Value text_diff_classify(NythonExecutor& E, std::vector<Value>& args) {
 // ── workspace walking ────────────────────────────────────────────────────────
 const char* kDefaultSkip[] = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".nyide_cache", "build", ".cache", nullptr};
 
+bool is_link(const std::string& p) {
+#ifdef _WIN32
+    (void)p;
+    return false;
+#else
+    struct stat st;
+    return lstat(p.c_str(), &st) == 0 && S_ISLNK(st.st_mode);
+#endif
+}
+
 bool is_dir(const std::string& p) {
     struct stat st;
     return stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
@@ -3257,7 +3267,10 @@ void walk(const std::string& root, const std::string& rel, const std::unordered_
         std::string r = rel.empty() ? nm : rel + "/" + nm;
         std::string full = root + "/" + r;
         if (is_dir(full)) {
-            if (!skip.count(nm)) dirs.push_back(r);
+            // a symbolic link to a directory is not descended into (a Wine
+            // prefix's dosdevices/z: is the whole file system, and links
+            // can loop): listed, searched and indexed trees are the real ones
+            if (!skip.count(nm) && !is_link(full)) dirs.push_back(r);
         } else {
             out.push_back(r);
             if (out.size() >= max) return;

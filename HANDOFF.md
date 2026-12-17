@@ -669,6 +669,93 @@ Verified merged (G, H, I, the main session's fixes and J): sweep 478 runs,
 cbp (80 units) and the API baseline clean; under Wine (64-bit) vm_audit124
 219, vm_audit119 85 and vm_audit125 14 pass on both engines.
 
+## 0z16. Round 91 (main session) — nyx, a directive agent for the terminal; the terminal's interactive shell (vm_audit132)
+
+Asked for AI agents that take directives in the terminal and act on a project
+or a piece of code "like claude.ai does", a complete terminal, nytorch
+completed after PyTorch, the language and the OS completed with the AI
+integrated into the resources of the machine. Three sub-agents were started
+for nytorch (REA of PyTorch), the OS resources layer (psutil) and the
+language's open items; all three were cut by the usage limit before their
+first commit and **none of that work exists** (see "Not done").
+
+**nyx** (`lib/nyx/`, `nython -m nyx [options] "directive"`; also `nyx <directive>`
+typed in the IDE's terminal):
+- `nyx.session`: the gate and the journal. Permission modes `ask` (ask before
+  anything that writes, runs or acts on the system), `auto` (write without
+  asking - every write journaled - but ask before running code), `yes`,
+  `plan` (execute only what reads); risk classes read < write < exec <
+  system < destructive. **Every tool call raises the audit event
+  `nyx.tool.<name>`** (PEP 578), so a `lib/nyaudit.ny` policy
+  (`--policy FILE`) denies a tool whatever the mode says. Writes show their
+  unified diff (`text_diff`'s Myers hunks) before they are made; **an edit
+  that makes a file that parsed stop parsing is refused** (`ny_check_syntax`);
+  a refused write fails its step and skips the rest. The journal
+  (`.nyx/journal.json`, with a `.gitignore` of `*`) keeps each change set's
+  files before and after (merged per file); `nyx --undo` reverts the last
+  set from any process and refuses a file edited since; `nyx --log`.
+- `nyx.tools`: 32 tools sharing one registry between both planners, each with
+  a JSON schema: list_files, read_file, search, symbols, find_definition,
+  find_references, explain, ask, review, calls (call hierarchy), check, todos,
+  project_info; write_file, edit_file (exact, unique), replace_in_files,
+  **rename_symbol** (lib/nylsp's server run in memory: scope-aware, every
+  file, never a string or comment; a whole-identifier token rename when the
+  analysis cannot resolve the symbol), **fix_file** (the parser's least-cost
+  syntax repair, one edit at a time, then the review's mechanical fixes),
+  add_docstrings, format_file, create_class, create_function, delete_file;
+  run_file, run_tests, generate_tests, shell; git_status/diff/log/commit;
+  system_info (psutil when present, else /proc, df, nvidia-smi),
+  processes (psutil, else ps), kill_process.
+- `nyx.planner`: the offline planner. A directive splits into clauses
+  ("then", "and then", ";", "and" before a known verb) and each is matched
+  against intent patterns; arguments are **resolved against the project**: a
+  name the program model knows is a symbol, an existing path a file, "it /
+  this / that" the previous clause's subject, "this file" the editor's file
+  (`--file`), and a description ("the function that parses the config") is
+  resolved by retrieval over the BM25F index (Winograd's SHRDLU resolved
+  descriptions against its world model; here the model is the program model).
+  A clause no pattern takes is a question to the index, so every directive
+  gets an answer. `--plan` shows the steps and the diffs without writing.
+- `nyx.llm`: an optional backend (`--backend claude|auto`, `ANTHROPIC_API_KEY`
+  or `ANTHROPIC_AUTH_TOKEN`, `NYX_MODEL`/`--model`, default `claude-opus-5-5`;
+  `NYX_BASE_URL` for another server): the manual tool-use loop over the raw
+  Messages API through `http.client` - `x-api-key`/Bearer,
+  `anthropic-version: 2026-10-21`, adaptive default with `effort` set
+  explicitly, `fallbacks: "default"` with its beta header, the assistant turn
+  replayed unchanged, all `tool_result`s of a turn in one user message,
+  `is_error` for a failed or refused call, `refusal`/`pause_turn`/
+  `max_tokens` handled, 40 turns at most. The same registry, gate and
+  journal. Tested against a local server (vm_audit132); **not run against
+  the real API** (no key in this environment).
+- The IDE: `nyx <directive>` in the terminal runs it as a command - its
+  questions are answered by typing, its diffs scroll by, the active file is
+  "this file". e2e `nyx`.
+
+**The terminal's interactive shell** (`lib/ide_pty.ny`, `ide_cb.ny`): `shell`
+(or Terminal > New Interactive Shell) starts `$SHELL` on a pseudo-terminal
+(`os.forkpty`) drawn cell by cell from `lib/_nyvt.ny`'s xterm emulator -
+history and Tab completion, REPLs, top/less/vim, the alternate screen,
+16/256/true colours, underline/reverse/dim - with keys sent as xterm sends
+them (`Terminal.key`), the IDE keeping Ctrl+` and the Ctrl+Shift chords,
+Ctrl+Shift+V / Shift+Insert paste (bracketed when the program asked), the
+shell's size following the panel (TIOCSWINSZ, SIGWINCH), and the emulator's
+replies written back. `exit` returns to the command line. e2e `pty`.
+
+**Engine/runtime**: `fs_list_files`/`fs_search`/`fs_todos`'s walker no longer
+follows symbolic links to directories (a Wine prefix's `dosdevices/z:` is the
+whole file system: a project listing of this repository returned 1.5 MB of
+looping paths).
+
+**Not done** (said plainly): nytorch was not compared with PyTorch or
+extended (no REA, no new ops: its state is as in HANDOFF §0h); there is no
+`psutil`/`nysys` layer (nyx falls back to /proc, df, ps, nvidia-smi on Linux
+only, and `kill_process` is a plain `os.kill`); the language's open items
+from the docs were not triaged; "the AI controls every hardware and
+software resource" is limited to the tools above, gated by modes and audit
+policies, on Linux (no Windows/macOS paths); the shell has no scrollback or
+selection yet, and nyx has no memory across sessions beyond the journal.
+Verification: see the PR.
+
 ## 0z15. Round 90 (main session) — a responsive IDE, the whole language in the editor, Code::Blocks' missing features, the agent integrated
 
 Asked to make every existing function work, add what Code::Blocks has and the

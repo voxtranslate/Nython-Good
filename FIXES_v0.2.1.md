@@ -5826,6 +5826,19 @@ both engines and under python3).
 | ctypes: `strtod(b"3.25xyz", byref(end))` left `end` pointing at freed memory | a `bytes` argument was copied into a temporary C string freed after the call (CPython passes the bytes object's own buffer, which lives as long as the object) | C strings made from bytes are kept in a 512-entry cache keyed by their contents (`_cstr_cached`) |
 | ctypes: a `BigEndianStructure` subclass was laid out little-endian | its byte order was read from the class's own attributes only | read through the MRO |
 
+## Round 91
+
+### Round 91 (main session) — nyx and the terminal's shell (`HANDOFF.md` §0z16)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| No way to tell the agent what to do to a project in words | the agent answered questions (@ask, @explain) but could not act | `lib/nyx`: a planner from directives to tool calls, a gate with modes and audit events, diffs, a parse guard, a journal with undo; an optional Claude backend over the same tools |
+| An agent's refused or failed write looked like success | a tool returned its summary text whatever the gate decided | `Session.refusals`: a step whose write was refused fails (plan mode excepted) and skips the rest |
+| `undo` refused a change set that wrote one file twice | the journal kept each write's before/after | entries merged per file: the text before the first change, after the last |
+| The terminal could not run an interactive program (REPL, top, vim, ssh) | commands ran as background jobs with line-buffered output | `shell`: a real shell on a pty drawn from the xterm emulator, raw keys, SIGWINCH |
+| Listing, searching or indexing a project returned 1.5 MB of looping paths | the walker followed symbolic links to directories (Wine prefix's `z:`) | links to directories are not descended into |
+| `who calls it` after `explain total and ...` was read as one clause | the "and" split only knew a few verbs | the verbs that start a clause include who/where/what/which/find/undo |
+
 ## Round 90
 
 ### Round 90 (main session) — responsive IDE, the whole language, Code::Blocks' features, the agent (`HANDOFF.md` §0z15)

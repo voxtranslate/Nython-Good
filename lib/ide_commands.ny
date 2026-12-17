@@ -126,7 +126,7 @@ class CommandLine:
             res.add("IDE      :run :build :vm :tokens :ast :disasm :profile")
             res.add("         :open <f> :save :goto <n> :find <t> :panel <name>")
             res.add("         :theme :clear :history :quit")
-            res.add("agents   @agents @ask <q> @explain <sym> @test <fn> @doc <fn> @review @fix @calls <fn>")
+            res.add("agents   @agents @ask <q> @explain <sym> @test <fn> @doc <fn> @review @fix @calls <fn> | nyx <directive>")
             res.add("language type an expression, or > expr")
             return res
         if verb == "history":
@@ -241,7 +241,7 @@ class CommandLine:
             return out
         if string_startswith(prefix, "@"):
             var stem2 = prefix[1:]
-            for a in ["agents","ask","explain","fix","test","doc","review","calls"]:
+            for a in ["agents","ask","explain","fix","test","doc","review","calls","nyx"]:
                 if string_startswith(a, stem2):
                     out.append("@" + a)
             return out

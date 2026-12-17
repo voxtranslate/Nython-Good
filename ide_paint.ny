@@ -2139,7 +2139,16 @@ class IDEPaint(IDEOps):
         self.stdin_input_y = yy - self.dp(2)
         self._hit(x, y, w, h, "@stdin", "", "")
 
+    # Overridden by ide_cb.ny: the interactive shell (pty) when one runs.
+    def _draw_pty(self, r, x, y, w, h):
+        return false
+
+    def _pty_close(self):
+        return
+
     def _draw_terminal(self, r, x, y, w, h):
+        if self._draw_pty(r, x, y, w, h):
+            return
         var th = self.th
         var lh = self.dp(18)
         var rows = int((h - self.dp(8)) / lh) - 1

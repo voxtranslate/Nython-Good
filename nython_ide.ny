@@ -1490,6 +1490,10 @@ class NythonIDE(IDECodeBlocks):
                 self.menu_open = mi
                 self.menu_sel = -1
                 return
+        # a shell on a pty takes every key the IDE does not reserve
+        if self.focus == "terminal" and self.pty != none and not self.modal_open and self.menu_open < 0 and not self.ctx_open:
+            if self._pty_key(e):
+                return
         var cmd = self.reg.resolve(e, self._ctx_keys())
         if cmd == "__chord__":
             self.status_msg = "(" + self.reg.pretty(self.reg.pending) + ") was pressed. Waiting for second key of chord..."
@@ -2077,6 +2081,30 @@ class NythonIDE(IDECodeBlocks):
             self.term_lines = []
             self.term_kinds = []
             return
+        if c == "shell" or c == "pty" or c == ":shell":
+            self._pty_start()
+            return
+        # "nyx <directive>" / "@nyx <directive>": the directive agent
+        # (lib/nyx) runs as a command of the terminal - its questions
+        # (Allow write? [y]es / [n]o / [a]lways) are answered by typing, its
+        # diffs scroll by, and "this file" is the editor's file.
+        if c == "nyx" or c == "@nyx" or string_startswith(c, "nyx ") or string_startswith(c, "@nyx "):
+            self.cmdline.push_history(c)
+            if self.term_proc != none and self.term_proc.running:
+                self._term_print("A command is still running (Ctrl+C stops it)", "warn")
+                return
+            var rest = string_strip(string_slice(c, 4 if string_startswith(c, "@") else 3, len(c)))
+            if rest == "":
+                rest = "--help"
+            elif not string_startswith(rest, "-"):
+                rest = self._q(rest)
+            var cur = ""
+            if self._is_text() and self.doc().path != "":
+                cur = " --file " + self._q(self.doc().path)
+            self.term_seq = self.term_seq + 1
+            self.term_proc = BgProc(self.tmp + "/nyide_term_" + str(self.session_id) + "_" + str(self.term_seq))
+            self.term_proc.start(self._q(self._interpreter()) + " -m nyx -C " + self._q(self.term_cwd) + cur + " " + rest, self.term_cwd, true)
+            return
         if string_startswith(c, ":") or string_startswith(c, ">") or string_startswith(c, "@"):
             var res = self.cmdline.execute(c, self)
             var i = 0
@@ -2479,6 +2507,8 @@ class NythonIDE(IDECodeBlocks):
             return
         if self.menu_open >= 0 or self.ctx_open:
             return
+        if f == "terminal" and self._pty_text(t):
+            return
         if f == "find":
             self._find_type(t)
         elif self._focused_field() != "":
@@ -2792,6 +2822,8 @@ class NythonIDE(IDECodeBlocks):
         if self.term_proc != none and self.term_proc.running:
             self._poll_term()
             self._dirty = true
+        if self.pty != none:
+            self._pty_tick()
         if self.check_due > 0 and now > self.check_due:
             self.check_due = 0
             if self._is_text() and self._code_lang(self.doc().lang):

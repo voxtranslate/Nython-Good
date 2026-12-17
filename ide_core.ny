@@ -442,6 +442,7 @@ class IDECore:
                         "Your changes will be lost if you don't save them.",
                         [["Save All", "@quit.save", ""], ["Don't Save", "@quit.discard", ""], ["Cancel", "@modal.cancel", ""]])
             return
+        self._pty_close()
         self._save_settings()
         self._save_state()
         self.win.running = false

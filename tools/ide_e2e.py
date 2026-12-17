@@ -2591,6 +2591,144 @@ def sc_agent_chat(s):
     c(ok, "hover: the agent's summary of a workspace function", [x.text for x in f.texts if "clamp(" in x.text][:3])
 
 
+def sc_nyx(s):
+    """nyx, the directive agent, from the IDE's terminal (round 91): a
+    directive typed after `nyx` runs lib/nyx as a command of the terminal;
+    its question is answered by typing, a refused write changes nothing, an
+    allowed one is shown as a diff, written, and journaled; the editor's file
+    is "this file"; Undo restores it."""
+    s.write("calc.ny", "def twice(x):\n    return x * 2\n\nprint(twice(4))\n")
+    ide = s.start()
+    c = s.res.check
+    s.open_file("calc.ny")
+    ide.key("ctrl+`")
+    ide.type("nyx --plan explain twice\n")
+    ok = False
+    for _ in range(100):
+        f = ide.snap()
+        if f.has("1. explain twice", exact=False) and f.has("Explain: twice", exact=False):
+            ok = True
+            break
+        time.sleep(0.2)
+    c(ok, "nyx: a plan-mode directive explains a function in the terminal", [t.text for t in ide.last.texts][-12:])
+    ide.type("nyx rename twice to double\n")
+    st = s.wait_until(lambda st: False, timeout=0.1)
+    ok = False
+    for _ in range(100):
+        f = ide.snap()
+        if any("Allow rename_symbol" in t.text for t in f.texts):
+            ok = True
+            break
+        time.sleep(0.2)
+    c(ok, "nyx: it asks before it writes")
+    ide.type("n\n")
+    time.sleep(1.5)
+    c("double" not in s.read("calc.ny"), "nyx: a refused write changes nothing")
+    ide.type("nyx -y rename twice to double\n")
+    ok = False
+    for _ in range(100):
+        if "def double" in s.read("calc.ny"):
+            ok = True
+            break
+        time.sleep(0.2)
+    c(ok and "print(double(4))" in s.read("calc.ny"), "nyx: an allowed rename is written everywhere it is referenced", s.read("calc.ny"))
+    time.sleep(1.0)
+    ide.type("nyx --undo\n")
+    ok = False
+    for _ in range(100):
+        if "def twice" in s.read("calc.ny"):
+            ok = True
+            break
+        time.sleep(0.2)
+    c(ok, "nyx: --undo restores the file", s.read("calc.ny"))
+
+
+def sc_pty(s):
+    """The terminal's interactive shell (round 91): `shell` starts a real
+    shell on a pseudo-terminal drawn from the xterm emulator; typed lines run,
+    colours and a full-screen program (top-like: the alternate screen) are
+    drawn, arrows reach the shell (history), Ctrl+C interrupts, Ctrl+` still
+    belongs to the IDE, the shell follows the panel's size, and `exit` returns
+    to the command line."""
+    ide = s.start()
+    c = s.res.check
+    ide.key("ctrl+`")
+    ide.type("shell\n")
+    st = s.wait_until(lambda st: st["pty"][0], timeout=10)
+    c(st["pty"][0], "pty: `shell` starts an interactive shell", st["pty"])
+    ide.wait(6)
+    ide.type("echo $((6*7)) '#'done\n")
+    ok = False
+    for _ in range(80):
+        f = ide.snap()
+        if any(t.text.strip().startswith("42 #done") or t.text.strip() == "42 #done" for t in f.texts):
+            ok = True
+            break
+        time.sleep(0.2)
+    c(ok, "pty: a typed line runs in the shell and its output is drawn", [t.text for t in ide.last.texts if "42" in t.text][:5])
+    ide.type("printf '\\033[31mRED\\033[0m ok\\n'\n")
+    ok = False
+    for _ in range(60):
+        f = ide.snap()
+        reds = f.find("RED", exact=False)
+        if reds:
+            ok = True
+            break
+        time.sleep(0.2)
+    c(ok and any(t.color[0] > 150 and t.color[1] < 100 for t in reds), "pty: colours are drawn", [t.color for t in reds][:3])
+    # the alternate screen: a program that draws a full-screen frame
+    ide.type("printf '\\033[?1049h\\033[2J\\033[5;10HALTSCREEN'; sleep 1; printf '\\033[?1049l'\n")
+    ok = False
+    for _ in range(40):
+        if ide.snap().has("ALTSCREEN", exact=False):
+            ok = True
+            break
+        time.sleep(0.1)
+    c(ok, "pty: the alternate screen and cursor addressing")
+    time.sleep(1.4)
+    ide.type("sleep 30\n")
+    time.sleep(0.5)
+    ide.key("ctrl+c")
+    ide.type("echo interrupted-$?\n")
+    ok = False
+    for _ in range(60):
+        if any("interrupted-130" in t.text for t in ide.snap().texts):
+            ok = True
+            break
+        time.sleep(0.2)
+    c(ok, "pty: Ctrl+C reaches the program (exit status 130)")
+    ide.type("echo first\n")
+    time.sleep(0.8)
+    ide.key("up")
+    ide.key("enter")
+    ok = False
+    for _ in range(40):
+        n = len([t for t in ide.snap().texts if t.text.strip() == "first"])
+        if n >= 2:
+            ok = True
+            break
+        time.sleep(0.2)
+    c(ok, "pty: the Up arrow recalls the previous command (shell history)")
+    # the IDE keeps Ctrl+`: the panel closes and the shell lives on
+    ide.key("ctrl+`")
+    st = ide.state()
+    c(not st["panel_open"] and st["pty"][0], "pty: Ctrl+` still toggles the panel; the shell keeps running", (st["panel_open"], st["pty"]))
+    ide.key("ctrl+`")
+    # the shell follows the panel's size
+    st = ide.state()
+    rows0 = st["pty"][1]
+    ide.resize(900, 700)
+    ide.wait(8)
+    st = ide.state()
+    c(st["pty"][1] != rows0 or st["pty"][2] < 150, "pty: the shell's size follows the panel", (rows0, st["pty"]))
+    ide.type("exit\n")
+    st = s.wait_until(lambda st: not st["pty"][0], timeout=10)
+    c(not st["pty"][0], "pty: exit returns to the command line", st["pty"])
+    ide.type("echo back\n")
+    ide.wait(4)
+    c(any("[shell exited" in t.text for t in ide.snap().texts), "pty: the exit is reported in the terminal")
+
+
 SCENARIOS = [
     ("boot", sc_boot), ("edit", sc_edit_undo_save), ("clipboard", sc_clipboard_lines),
     ("multicursor", sc_multicursor), ("palette", sc_palette), ("quickopen", sc_quick_open),
@@ -2603,7 +2741,7 @@ SCENARIOS = [
     ("cbtools", sc_cb_tools), ("cbdebug", sc_cb_debug), ("responsive", sc_responsive),
     ("session", sc_session), ("columns", sc_column_select),
     ("split", sc_split), ("window", sc_window_events), ("hidpi", sc_hidpi_live),
-    ("agent", sc_agent), ("workshop", sc_workshop), ("language", sc_language), ("codeblocks", sc_codeblocks), ("agentchat", sc_agent_chat),
+    ("agent", sc_agent), ("workshop", sc_workshop), ("language", sc_language), ("codeblocks", sc_codeblocks), ("agentchat", sc_agent_chat), ("nyx", sc_nyx), ("pty", sc_pty),
 ]
 
 

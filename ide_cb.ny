@@ -36,6 +36,7 @@
 # ══════════════════════════════════════════════════════════════════════════════
 
 import "ide_agent.ny"
+from ide_pty import PtyShell, rgb_of, available
 
 
 # Python's builtins' parameter lists (CPython 3.12's __text_signature__ /
@@ -101,6 +102,13 @@ class IDECodeBlocks(IDEAgent):
         self.macro_events = []
         self.macro = []
         self.macro_plays = 0
+        # the terminal's interactive shell (round 91)
+        self.pty = none
+        self.pty_ver = 0
+        self.pty_drawn_ver = -1
+        self.pty_rows = []          # per screen row: [[x, text, fg, bg, flags], ...]
+        self.pty_cursor = none
+        self.pty_size = [0, 0]
 
     # ── commands ─────────────────────────────────────────────────────────────
     def _tools_register(self):
@@ -114,6 +122,7 @@ class IDECodeBlocks(IDEAgent):
         c._cmd("editor.action.removeDuplicateLines", "Edit", "Remove Duplicate Lines", "", "editorFocus")
         c._cmd("editor.action.trimTrailingWhitespace", "Edit", "Trim Trailing Whitespace", "Ctrl+K Ctrl+X", "editorFocus")
         c._cmd("editor.action.triggerParameterHints", "Edit", "Show Call Tip", "Ctrl+Shift+Space", "editorFocus")
+        c._cmd("nython.terminal.shell", "Terminal", "New Interactive Shell", "", "")
         c._cmd("nython.exportHtml", "File", "Export as HTML...", "", "")
         c._cmd("workbench.files.action.compareFileWith", "File", "Compare Active File With...", "", "")
         c._cmd("workbench.files.action.compareWithSaved", "File", "Compare Active File with Saved", "", "")
@@ -125,6 +134,7 @@ class IDECodeBlocks(IDEAgent):
         fm.insert(at + 2, "workbench.files.action.compareFileWith")
         fm.insert(at + 3, "nython.exportHtml")
         fm.insert(at + 4, "nython.openContainingFolder")
+        self.menu_items["Terminal"].append("nython.terminal.shell")
         var ed = self.menu_items["Edit"]
         ed.append("-")
         ed.append("nython.macro.record")
@@ -145,7 +155,9 @@ class IDECodeBlocks(IDEAgent):
         return IDEAgent._command_enabled(self, id)
 
     def _tools_exec(self, id, arg):
-        if id == "nython.macro.record":
+        if id == "nython.terminal.shell":
+            self._pty_start()
+        elif id == "nython.macro.record":
             self._macro_toggle()
         elif id == "nython.macro.play":
             self._macro_play(1)
@@ -880,3 +892,190 @@ class IDECodeBlocks(IDEAgent):
             self._notify("Opened " + folder, "ok")
         except Exception as e:
             self._notify("Could not open " + folder + " (" + how + "): " + str(e), "err")
+
+
+    # ══ the terminal's interactive shell (round 91) ═════════════════════════════
+    # `shell` typed in the terminal (or Terminal > New Interactive Shell)
+    # replaces its command line by a real shell on a pseudo-terminal
+    # (lib/ide_pty.ny) drawn cell by cell from the xterm emulator: arrows and
+    # history, Tab completion, REPLs, top, less, vim, colours. Keys go to the
+    # program as xterm sends them; the IDE keeps Ctrl+` and the Ctrl+Shift
+    # chords, and the panel's size is the program's (SIGWINCH on resize).
+    def _pty_start(self):
+        if not available():
+            self._notify("An interactive shell needs a POSIX system", "warn")
+            return
+        if self.pty != none and self.pty.alive:
+            self._show_panel("terminal")
+            self.focus = "terminal"
+            return
+        self._show_panel("terminal")
+        self.focus = "terminal"
+        var sz = self._pty_cells()
+        try:
+            self.pty = PtyShell(self.term_cwd, sz[0], sz[1])
+        except Exception as e:
+            self.pty = none
+            self._notify("Could not start a shell: " + str(e), "err")
+            return
+        self.pty_size = sz
+        self.pty_drawn_ver = -1
+        self._dirty = true
+
+    def _pty_cells(self):
+        var cw = self.f_mono_small.width("M")
+        if cw < 1:
+            cw = 7
+        var lh = self.dp(18)
+        var w = self.col_w - self.dp(34)
+        var h = self.panel_h - self.PANEL_HEAD - self.dp(10)
+        var cols = int(w / cw)
+        var rows = int(h / lh)
+        if cols < 20:
+            cols = 20
+        if rows < 3:
+            rows = 3
+        return [rows, cols]
+
+    def _pty_tick(self):
+        if self.pty == none:
+            return
+        if self.pty.poll():
+            self.pty_ver = self.pty_ver + 1
+            self._dirty = true
+        if not self.pty.alive:
+            var st = self.pty.status
+            self.pty.close()
+            self.pty = none
+            self._term_print("[shell exited" + (" with code " + str(st) if st != 0 and st != none else "") + "]", "dim")
+            self._dirty = true
+
+    def _pty_close(self):
+        if self.pty != none:
+            self.pty.close()
+            self.pty = none
+
+    # Keys the IDE keeps for itself while a shell has the focus.
+    def _pty_reserved(self, e):
+        var k = e.key
+        if k == "`" and e.ctrl:
+            return true
+        if k == "f11":
+            return true
+        if e.ctrl and e.shift and not e.alt and len(k) == 1 and k != "v" and k != "c":
+            return true
+        return false
+
+    # Returns true when the key went to the shell.
+    def _pty_key(self, e):
+        if self.pty == none or not self.pty.alive:
+            return false
+        var k = e.key
+        if k == "ctrl" or k == "shift" or k == "alt" or k == "super":
+            return true
+        if self._pty_reserved(e):
+            return false
+        if e.ctrl and e.shift and k == "v":
+            self.pty.paste(self._get_clipboard())
+            return true
+        if e.ctrl and e.shift and k == "c":
+            self._set_clipboard(self.pty.screen_text())
+            self._notify("Screen copied", "info")
+            return true
+        if e.shift and k == "insert":
+            self.pty.paste(self._get_clipboard())
+            return true
+        if len(k) == 1 and not e.ctrl and not e.alt:
+            return true          # a printable character arrives as text
+        self.pty.write_key(k, e.shift, e.alt, e.ctrl)
+        self._dirty = true
+        return true
+
+    def _pty_text(self, t):
+        if self.pty == none or not self.pty.alive:
+            return false
+        self.pty.write_text(t)
+        return true
+
+    # One screen row as runs of equal attributes, rebuilt when the screen changed.
+    def _pty_layout(self):
+        var vt = self.pty
+        var rows = []
+        var y = 0
+        while y < vt.rows:
+            var runs = []
+            var x = 0
+            var cur = none
+            while x < vt.cols:
+                var c = vt.cell(y, x)
+                var ch = c[0]
+                if ch == "":
+                    x = x + 1
+                    continue
+                if cur != none and cur[2] == c[1] and cur[3] == c[2] and cur[4] == c[3]:
+                    cur[1] = cur[1] + ch
+                else:
+                    cur = [x, ch, c[1], c[2], c[3]]
+                    runs.append(cur)
+                x = x + 1
+            rows.append(runs)
+            y = y + 1
+        self.pty_rows = rows
+        self.pty_cursor = vt.cursor()
+        self.pty_drawn_ver = self.pty_ver
+
+    def _pty_color(self, c, dflt):
+        var rgb = rgb_of(c)
+        if rgb == none:
+            return dflt
+        return Color(rgb[0], rgb[1], rgb[2], 255)
+
+    def _draw_pty(self, r, x, y, w, h):
+        if self.pty == none:
+            return false
+        var th = self.th
+        var cw = self.f_mono_small.width("M")
+        var lh = self.dp(18)
+        var sz = self._pty_cells()
+        if sz[0] != self.pty_size[0] or sz[1] != self.pty_size[1]:
+            self.pty_size = sz
+            self.pty.resize(sz[0], sz[1])
+            self.pty_ver = self.pty_ver + 1
+        if self.pty_drawn_ver != self.pty_ver:
+            self._pty_layout()
+        var ox = x + self.dp(16)
+        var oy = y + self.dp(6)
+        var ri = 0
+        r.clip_xywh(x, y, w, h)
+        while ri < len(self.pty_rows):
+            var runs = self.pty_rows[ri]
+            var yy = oy + ri * lh
+            var k = 0
+            while k < len(runs):
+                var run = runs[k]
+                var fg = self._pty_color(run[2], th.text)
+                var bg = self._pty_color(run[3], none)
+                if run[4] & 32:
+                    var t = fg
+                    fg = bg if bg != none else th.panel_bg
+                    bg = t
+                if bg != none:
+                    r.fill_xywh(ox + run[0] * cw, yy, len(run[1]) * cw, lh, bg)
+                if run[4] & 2:
+                    fg = self._a(fg, 150)
+                if not (run[4] & 64):
+                    r.text(run[1], ox + run[0] * cw, yy + int((lh - self.small_h) / 2), self.f_mono_small, fg)
+                if run[4] & 8:
+                    r.fill_xywh(ox + run[0] * cw, yy + lh - 2, len(run[1]) * cw, 1, fg)
+                k = k + 1
+            ri = ri + 1
+        var cur = self.pty_cursor
+        if cur != none and self.focus == "terminal":
+            var show = true
+            if self.caret_t > 0:
+                show = ((time_ms() - self.caret_t) % 1000) < 600
+            if show:
+                r.fill_xywh(ox + cur[1] * cw, oy + cur[0] * lh, cw, lh, self._a(th.text, 150))
+        r.clear_clip()
+        self._hit(x, y, w, h, "@term", "", "")
+        return true

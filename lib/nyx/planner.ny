@@ -1,0 +1,368 @@
+# nython: module
+# lib/nyx/planner.ny - from a directive in plain words to a plan of tool
+# calls, offline and deterministic (round 91).
+#
+#   nyx "rename parse_cfg to parse_config then add docstrings to config.ny"
+#   nyx "fix app.ny and run the tests"
+#   nyx "write tests for the function that clamps values"
+#
+# A directive is split into clauses ("then", "and then", ";", ", then"); each
+# clause is matched against intent patterns (rename, document, test, fix,
+# review, explain, callers, run, format, replace, create class/function,
+# todos, search, definition/references, git, undo, system, processes, kill,
+# shell, show a file, delete), and its arguments are *resolved against the
+# project*: a name the program model knows is a symbol, an existing path is
+# a file, "it"/"this"/"that" is the previous clause's subject, "this file" is
+# the editor's file, and a referring expression ("the function that parses
+# the config") is resolved by retrieval - the project's BM25F index ranks
+# the definitions and the best function or class stands for the phrase
+# (reference resolution by retrieval, after Winograd's SHRDLU resolving
+# descriptions against its world model, here the program model). A clause no
+# pattern takes becomes a question to the index, so every directive gets an
+# answer.
+
+import re
+from nyx.tools import agent_of
+
+var _FILLER = re.compile(r"^(?:please|could you|can you|would you|nyx,?|kindly)\s+", re.I)
+var _SPLIT = re.compile(r"\s*(?:;|,?\s+and then\s+|,?\s+then\s+|\.\s+(?=[A-Za-z]))\s*", re.I)
+
+
+class Step:
+    def __init__(self, tool, args, why):
+        self.tool = tool
+        self.args = args
+        self.why = why
+
+    def __repr__(self):
+        return "Step(" + self.tool + ", " + str(self.args) + ")"
+
+
+class Plan:
+    def __init__(self, directive):
+        self.directive = directive
+        self.steps = []
+        self.notes = []          # what was resolved, and how
+
+    def add(self, tool, args, why):
+        self.steps.append(Step(tool, args, why))
+
+
+def _clean(t):
+    var x = string_strip(t)
+    while string_endswith(x, ".") or string_endswith(x, "!") or string_endswith(x, "?"):
+        x = string_strip(string_slice(x, 0, len(x) - 1))
+    if len(x) >= 2 and ((string_startswith(x, "`") and string_endswith(x, "`")) or (string_startswith(x, "\"") and string_endswith(x, "\"")) or (string_startswith(x, "'") and string_endswith(x, "'"))):
+        x = string_slice(x, 1, len(x) - 1)
+    return x
+
+
+class Planner:
+    def __init__(self, session):
+        self.s = session
+        self.subject = session.topic         # the clause before's subject
+
+    # ── resolution ───────────────────────────────────────────────────────────
+    def _file(self, t):
+        """A path the words name, or ""."""
+        var x = _clean(t)
+        var low = string_lower(x)
+        if low == "this file" or low == "the current file" or low == "the file" or low == "it" and self.s.current_file != "" and self.subject == "":
+            return self.s.current_file
+        for pre in ["the file ", "file ", "the module ", "module "]:
+            if string_startswith(low, pre):
+                x = string_slice(x, len(pre), len(x))
+        if os_path_isfile(self.s.path(x)):
+            return x
+        if os_path_isfile(self.s.path(x + ".ny")):
+            return x + ".ny"
+        return ""
+
+    def _folder(self, t):
+        var x = _clean(t)
+        var low = string_lower(x)
+        if low == "" or low == "the project" or low == "everything" or low == "all files" or low == "all the files" or low == "the code" or low == "the codebase" or low == "the workspace":
+            return ""
+        if os_path_isdir(self.s.path(x)):
+            return x
+        return none
+
+    def symbol(self, t, plan):
+        """The symbol a phrase names: a known name, a pronoun, or the best
+        retrieval hit for a description."""
+        var x = _clean(t)
+        var low = string_lower(x)
+        if low == "it" or low == "this" or low == "that" or low == "this function" or low == "that function" or low == "them":
+            if self.subject != "":
+                return self.subject
+        for pre in ["the function ", "function ", "the method ", "method ", "the class ", "class ", "def "]:
+            if string_startswith(low, pre):
+                x = string_slice(x, len(pre), len(x))
+                low = string_lower(x)
+        x = string_strip(string_split(x, "(")[0])
+        low = string_lower(x)
+        var ag = agent_of(self.s)
+        if re.fullmatch(r"[A-Za-z_][\w.]*", x) and len(ag.model.find(x)) > 0:
+            return x
+        # a description: the best definition retrieval finds for it
+        var q = re.sub(r"^(?:the|a|an)?\s*(?:function|method|class|code)?\s*(?:that|which|who)?\s*", "", low)
+        var rep = ag.ask(q if q != "" else low, 5)
+        for h in rep.hits:
+            if h.kind == "function" or h.kind == "method" or h.kind == "class":
+                plan.notes.append("\"" + x + "\" -> " + h.qualname + " (" + h.cite() + ")")
+                return h.qualname
+        return x
+
+    # ── the clauses ──────────────────────────────────────────────────────────
+    def plan(self, directive):
+        var p = Plan(directive)
+        var text = string_strip(directive)
+        var clauses = [c for c in _SPLIT.split(text) if string_strip(c) != ""]
+        # "X and Y" where Y starts with a verb we know is two clauses too
+        var more = []
+        for c in clauses:
+            var parts = re.split(r",?\s+and\s+(?=(?:run|test|add|write|fix|rename|format|review|commit|explain|show|list|check|document|generate|create|delete|replace|kill|who|where|what|which|find|undo)\b)", c, flags=re.I)
+            for x in parts:
+                if string_strip(x) != "":
+                    more.append(x)
+        for c in more:
+            self.clause(_FILLER.sub("", string_strip(c)), p)
+        return p
+
+    def clause(self, c, p):
+        var m = none
+        var low = string_lower(c)
+        # undo / history
+        if re.fullmatch(r"undo(?: (?:that|it|the last change))?", low):
+            p.add("undo", {}, "revert the last change set")
+            return
+        # rename
+        m = re.match(r"rename\s+(.+?)\s+(?:to|as|into)\s+`?(\w+)`?\s*$", c, re.I)
+        if m:
+            var sym = self.symbol(m.group(1), p)
+            p.add("rename_symbol", {"old": sym, "new": m.group(2)}, "rename " + sym + " to " + m.group(2))
+            self.subject = m.group(2)
+            return
+        # docstrings
+        m = re.match(r"(?:add|write|generate|draft|insert|create)\s+(?:a\s+|the\s+)?(?:doc\s*strings?|docs?|documentation|comments)\s+(?:to|for|in)\s+(.+)$", c, re.I) or re.match(r"(?:document)\s+(.+)$", c, re.I)
+        if m:
+            var tgt = m.group(1)
+            var tl = string_lower(_clean(tgt))
+            tl = re.sub(r"^(?:all|every|each)\s+(?:the\s+)?(?:public\s+)?(?:functions?|methods?)\s+(?:in|of)\s+", "", tl)
+            var f = self._file(tl) if tl != string_lower(_clean(tgt)) else self._file(tgt)
+            if f != "":
+                p.add("add_docstrings", {"target": f}, "docstrings for every public function of " + f)
+            else:
+                var sym = self.symbol(tgt, p)
+                p.add("add_docstrings", {"target": sym}, "a docstring for " + sym)
+                self.subject = sym
+            return
+        # tests
+        m = re.match(r"run\s+(?:all\s+)?(?:the\s+)?(?:unit\s+)?tests?(?:\s+(?:in|of|for)\s+(.+))?$", c, re.I)
+        if m:
+            var tp = _clean(m.group(1)) if m.group(1) != none else ""
+            p.add("run_tests", {"path": tp}, "run the tests" + (" in " + tp if tp != "" else ""))
+            return
+        m = re.match(r"(?:write|generate|create|add|make)\s+(?:some\s+|unit\s+)*tests?\s+(?:for|of|to)\s+(.+)$", c, re.I) or re.match(r"test\s+(.+)$", c, re.I)
+        if m:
+            var tgt2 = m.group(1)
+            var f2 = self._file(tgt2)
+            if f2 != "":
+                for x in ny_symbols(string_split(read_file(self.s.path(f2)), "\n")):
+                    if x[1] == "function" and not string_startswith(x[0], "_"):
+                        p.add("generate_tests", {"symbol": x[0]}, "tests for " + x[0])
+            else:
+                var sym2 = self.symbol(tgt2, p)
+                p.add("generate_tests", {"symbol": sym2}, "tests for " + sym2)
+                self.subject = sym2
+            return
+        # fix
+        m = re.match(r"(?:fix|repair|correct)\s*(.*)$", c, re.I)
+        if m:
+            var tgt3 = re.sub(r"^(?:the\s+)?(?:errors?|bugs?|problems?|issues?|syntax errors?)\s*(?:in|of)?\s*", "", _clean(m.group(1)), flags=re.I)
+            var f3 = self._file(tgt3) if tgt3 != "" else (self.s.current_file if self.s.current_file != "" else "")
+            if f3 != "":
+                p.add("fix_file", {"path": f3}, "repair and fix " + f3)
+                p.add("check", {"path": f3}, "check " + f3 + " parses")
+            else:
+                var d3 = self._folder(tgt3)
+                p.add("check", {"path": d3 if d3 != none else ""}, "find the syntax errors")
+                p.add("fix_all", {"path": d3 if d3 != none else ""}, "repair every file that does not parse, then the mechanical fixes")
+            return
+        # review / lint
+        m = re.match(r"(?:review|lint|audit|inspect|analy[sz]e)\s*(.*)$", c, re.I)
+        if m:
+            var f4 = self._file(m.group(1)) if string_strip(m.group(1)) != "" else self.s.current_file
+            p.add("review", {"path": f4}, "review " + (f4 if f4 != "" else "the project"))
+            return
+        m = re.match(r"check\s+(?:the\s+)?(?:syntax\s+(?:of\s+)?)?(.*)$", c, re.I)
+        if m:
+            var f5 = self._file(m.group(1))
+            p.add("check", {"path": f5}, "syntax check " + (f5 if f5 != "" else "the project"))
+            return
+        # callers / callees
+        m = re.match(r"(?:who|what|which functions?)\s+calls?\s+(.+)$", c, re.I) or re.match(r"(?:callers|call hierarchy|call graph)\s+(?:of|for)\s+(.+)$", c, re.I) or re.match(r"what does\s+(.+?)\s+call$", c, re.I)
+        if m:
+            var sym6 = self.symbol(m.group(1), p)
+            p.add("calls", {"name": sym6}, "the call hierarchy of " + sym6)
+            self.subject = sym6
+            return
+        # where is X defined / used
+        m = re.match(r"where\s+(?:is|are)\s+(.+?)\s+(?:defined|declared)$", c, re.I) or re.match(r"(?:find|go to|show)\s+(?:the\s+)?definition\s+of\s+(.+)$", c, re.I)
+        if m:
+            var sym7 = self.symbol(m.group(1), p)
+            p.add("find_definition", {"name": sym7}, "where " + sym7 + " is defined")
+            self.subject = sym7
+            return
+        m = re.match(r"where\s+(?:is|are)\s+(.+?)\s+used$", c, re.I) or re.match(r"(?:find|show|list)\s+(?:all\s+)?(?:the\s+)?(?:references|uses|usages)\s+(?:to|of)\s+(.+)$", c, re.I)
+        if m:
+            var sym8 = _clean(m.group(1))
+            p.add("find_references", {"name": sym8}, "every use of " + sym8)
+            return
+        # explain
+        m = re.match(r"(?:explain|describe|summari[sz]e|what is|tell me about)\s+(.+)$", c, re.I) or re.match(r"what does\s+(.+?)\s+do$", c, re.I)
+        if m:
+            var f9 = self._file(m.group(1))
+            if f9 != "":
+                p.add("symbols", {"path": f9}, "the outline of " + f9)
+                p.add("review", {"path": f9}, "what the rules find in " + f9)
+            else:
+                var sym9 = self.symbol(m.group(1), p)
+                p.add("explain", {"symbol": sym9}, "explain " + sym9)
+                self.subject = sym9
+            return
+        # run
+        m = re.match(r"run\s+(.+?)(?:\s+on the vm|\s+with the vm)?(?:\s+with\s+(?:args?|arguments?)\s+(.+))?$", c, re.I)
+        if m:
+            var f10 = self._file(m.group(1))
+            if f10 == "" and string_lower(_clean(m.group(1))) in ["it", "this", "the program", "the app"]:
+                f10 = self.s.current_file
+            if f10 != "":
+                p.add("run_file", {"path": f10, "args": m.group(2) if m.group(2) != none else "", "vm": string_find(low, "vm") >= 0}, "run " + f10)
+                return
+        # format
+        m = re.match(r"(?:format|reformat|tidy|clean up)\s*(.*)$", c, re.I)
+        if m:
+            var f11 = self._file(m.group(1)) if string_strip(m.group(1)) != "" else self.s.current_file
+            if f11 != "":
+                p.add("format_file", {"path": f11}, "format " + f11)
+                return
+        # replace
+        m = re.match(r"replace\s+(?:all\s+)?['\"`]?(.+?)['\"`]?\s+(?:with|by)\s+['\"`]?(.+?)['\"`]?(?:\s+in\s+(.+))?$", c, re.I)
+        if m:
+            var where = m.group(3)
+            var args = {"old": m.group(1), "new": m.group(2), "word": re.fullmatch(r"\w+", m.group(1)) != none}
+            if where != none:
+                var f12 = self._file(where)
+                if f12 != "":
+                    args["path"] = f12
+                elif re.match(r"(?:all\s+)?\*?\.?\w+\s+files$", string_strip(where)):
+                    args["include"] = "*." + re.sub(r"^(?:all\s+)?\*?\.?(\w+)\s+files$", r"\1", string_strip(where))
+            p.add("replace_in_files", args, "replace " + m.group(1) + " with " + m.group(2))
+            return
+        # create a class
+        m = re.match(r"(?:create|add|make|write|generate)\s+(?:a\s+)?(?:new\s+)?class\s+(\w+)(?:\s*(?:\(|extending\s+|inheriting(?: from)?\s+|deriving from\s+)(\w+)\)?)?(?:\s+with\s+(?:fields?|attributes?)\s+(.+?))?(?:\s+(?:and\s+)?(?:with\s+)?methods?\s+(.+?))?(?:\s+in\s+(\S+))?$", c, re.I)
+        if m:
+            p.add("create_class", {"name": m.group(1), "base": m.group(2) or "", "fields": re.sub(r"\s+and\s+", ",", m.group(3) or ""),
+                                    "methods": re.sub(r"\s+and\s+", ",", m.group(4) or ""), "path": m.group(5) or ""}, "write class " + m.group(1))
+            self.subject = m.group(1)
+            return
+        # create a function
+        m = re.match(r"(?:create|add|write|make|define)\s+(?:a\s+)?(?:new\s+)?function\s+(\w+)(?:\s*\(([^)]*)\))?(?:\s+(?:that|which)\s+returns?\s+(.+?))?(?:\s+in\s+(\S+))?$", c, re.I)
+        if m:
+            var body = ""
+            if m.group(3) != none:
+                body = "return " + _expr_of(m.group(3))
+            p.add("create_function", {"name": m.group(1), "params": m.group(2) or "", "body": body, "path": m.group(4) or "",
+                                       "doc": ("Return " + m.group(3) + ".") if m.group(3) != none else ""}, "write function " + m.group(1))
+            self.subject = m.group(1)
+            return
+        # todos
+        if re.match(r"(?:list|show|find)\s+(?:all\s+)?(?:the\s+)?(?:todos?|fixmes?|tags)", low):
+            p.add("todos", {}, "the TODO/FIXME tags")
+            return
+        # git
+        m = re.match(r"commit(?:\s+(?:the\s+)?(?:changes|everything|it))?(?:\s+(?:with\s+)?(?:message|msg)?\s*['\"](.+)['\"])?$", c, re.I)
+        if m:
+            var msg = m.group(1) if m.group(1) != none else "nyx: " + self.s.directive
+            p.add("git_commit", {"message": msg}, "commit: " + msg)
+            return
+        if re.match(r"(?:show\s+)?(?:the\s+)?(?:git\s+)?(?:diff|changes)$", low):
+            p.add("git_diff", {}, "the uncommitted changes")
+            return
+        if re.match(r"(?:git\s+)?status$", low):
+            p.add("git_status", {}, "git status")
+            return
+        if re.match(r"(?:show\s+)?(?:the\s+)?(?:git\s+)?(?:log|history|recent commits)$", low):
+            p.add("git_log", {}, "recent commits")
+            return
+        # the machine
+        if re.match(r"(?:show\s+|what(?:'s| is)\s+)?(?:the\s+)?(?:system|machine|computer|hardware)(?:\s+(?:info|information|status|usage|resources))?$", low) or re.match(r"(?:how much\s+)?(?:memory|ram|disk|cpu|battery|gpu)s?(?:\s+(?:usage|left|free|status|info))?$", low):
+            p.add("system_info", {}, "the machine's resources")
+            return
+        m = re.match(r"(?:list|show|top)\s+(?:the\s+)?(?:\d+\s+)?(?:busiest\s+|running\s+)?process(?:es)?(?:\s+(?:by|using the most)\s+(cpu|memory|ram))?", low)
+        if m:
+            var lim = re.search(r"\d+", low)
+            p.add("processes", {"sort": "memory" if m.group(1) == "memory" or m.group(1) == "ram" else "cpu",
+                                "limit": int(lim.group(0)) if lim else 15}, "the busiest processes")
+            return
+        m = re.match(r"(?:kill|stop|terminate|end)\s+(?:the\s+)?process\s+(\d+)$", low)
+        if m:
+            p.add("kill_process", {"pid": int(m.group(1)), "signal": "kill" if string_startswith(low, "kill") else "term"}, "stop process " + m.group(1))
+            return
+        # project overview, files, todo
+        if re.match(r"(?:describe|summari[sz]e|show|give me an overview of)\s+(?:the\s+)?(?:project|workspace|codebase)$", low) or low == "overview":
+            p.add("project_info", {}, "the project's files and line counts")
+            return
+        m = re.match(r"(?:list|show)\s+(?:the\s+)?(?:files|(\*?\.\w+|\w+) files)(?:\s+in\s+(\S+))?$", c, re.I)
+        if m:
+            var pat = "*"
+            if m.group(1) != none:
+                pat = m.group(1) if string_startswith(m.group(1), "*") else "*." + string_strip(string_replace(m.group(1), ".", ""))
+            p.add("list_files", {"pattern": pat, "path": m.group(2) or ""}, "list " + pat)
+            return
+        m = re.match(r"(?:show|open|read|cat|print)\s+(?:the\s+)?(?:file\s+)?(\S+)(?:\s+(?:lines?\s+)?(\d+)\s*(?:-|to)\s*(\d+))?$", c, re.I)
+        if m and self._file(m.group(1)) != "":
+            p.add("read_file", {"path": self._file(m.group(1)), "start": int(m.group(2) or 1), "end": int(m.group(3) or 0)}, "show " + m.group(1))
+            return
+        m = re.match(r"(?:delete|remove)\s+(?:the\s+)?file\s+(\S+)$", c, re.I)
+        if m:
+            p.add("delete_file", {"path": _clean(m.group(1))}, "delete " + m.group(1))
+            return
+        m = re.match(r"(?:find|search(?:\s+for)?|grep)\s+['\"`]?(.+?)['\"`]?(?:\s+in\s+(\S+))?$", c, re.I)
+        if m:
+            p.add("search", {"text": m.group(1), "path": m.group(2) or ""}, "search " + m.group(1))
+            return
+        m = re.match(r"(?:\$|shell|sh|exec(?:ute)?)\s+(.+)$", c, re.I)
+        if m:
+            p.add("shell", {"command": m.group(1)}, "run " + m.group(1))
+            return
+        # anything else is a question to the project's index
+        p.add("ask", {"question": c}, "ask the index")
+
+
+def _expr_of(phrase):
+    """A tiny phrase-to-expression translator for "returns ..." clauses."""
+    var t = string_strip(phrase)
+    var rules = [
+        [r"^the sum of (\w+) and (\w+)$", r"\1 + \2"],
+        [r"^the difference (?:of|between) (\w+) and (\w+)$", r"\1 - \2"],
+        [r"^the product of (\w+) and (\w+)$", r"\1 * \2"],
+        [r"^(\w+) times (\w+)$", r"\1 * \2"],
+        [r"^(\w+) plus (\w+)$", r"\1 + \2"],
+        [r"^(\w+) minus (\w+)$", r"\1 - \2"],
+        [r"^(\w+) divided by (\w+)$", r"\1 / \2"],
+        [r"^the square of (\w+)$", r"\1 * \1"],
+        [r"^the (?:max|maximum) of (\w+) and (\w+)$", r"max(\1, \2)"],
+        [r"^the (?:min|minimum) of (\w+) and (\w+)$", r"min(\1, \2)"],
+        [r"^the length of (\w+)$", r"len(\1)"],
+        [r"^(\w+) reversed$", r"\1[::-1]"],
+        [r"^the sum of (\w+)$", r"sum(\1)"],
+        [r"^the average of (\w+)$", r"sum(\1) / len(\1)"],
+        [r"^whether (\w+) is even$", r"\1 % 2 == 0"],
+        [r"^(\w+) in upper ?case$", r"\1.upper()"],
+    ]
+    for r in rules:
+        if re.match(r[0], t, re.I):
+            return re.sub(r[0], r[1], t, flags=re.I)
+    return t

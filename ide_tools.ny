@@ -2542,6 +2542,7 @@ class IDETools(IDEViews):
         st["ac_items"] = acl
         st["lang"] = d.lang
         st["st_lang"] = self.st_lang
+        st["pty"] = [self.pty != none and self.pty.alive, self.pty.rows if self.pty != none else 0, self.pty.cols if self.pty != none else 0]
         st["sig"] = [self.sig_label, self.sig_active, self.sig_doc]
         st["occ"] = [self.occ_word, self.occ_n, self.occ_writes]
         st["macro"] = [self.macro_rec, len(self.macro), self.macro_plays]
