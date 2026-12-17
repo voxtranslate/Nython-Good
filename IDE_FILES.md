@@ -32,7 +32,9 @@ single file is too large for the parser and each has one concern:
 | `ide_views.ny` | `IDEViews(IDEPaint)` | the side bar views: Explorer, Search, Source Control, Run and Debug, Extensions, Outline, AI |
 | `ide_tools.ny` | `IDETools(IDEViews)` | the Code::Blocks side (round 74): build targets and a time-sliced Build/Rebuild/Clean with a Build Log, bookmarks, code folding, split editor groups, column selection, abbreviations/snippets with tab stops, insert/overwrite, keymaps (VS Code / Code::Blocks) and key rebinding by capture, class wizard, code statistics, TODO list, user tools with macros, environment variables, breakpoint conditions/hit counts/log points, run to cursor, session restore |
 | `ide_live.ny` | `IDELive(IDETools)` | round 81: live debugging (a program run as `nython --debug-port N` under `lib/ide_debugserver.ny`, driven by `lib/ide_debugclient.ny`: Pause, the expandable Variables tree, Set Value, Watch/Debug Console in the selected frame, exception breakpoints, Step Back and Why? from the server's ring buffer) and the PROFILE panel (cProfile's table, callers/callees, a flame graph) |
-| `nython_ide.ny` | `NythonIDE(IDELive)` | state, input routing (mouse, keyboard, text), the frame loop, launch |
+| `ide_agent.ny` | `IDEAgent(IDELive)` | round 82/90: the programming agent (lib/aiagent.ny's NyxAgent): @ask/@explain/@test/@doc/@review/@fix/@calls, the AGENT view with its chat (intent routing, pronouns, earlier turns), call hierarchy, Quick Fix (Ctrl+.) and Explain Problem, hover summaries, completion re-ranking |
+| `ide_cb.ny` | `IDECodeBlocks(IDEAgent)` | round 90: Code::Blocks' features - call tips, occurrence highlights (reads/bindings), macros, sort/dedupe/trim lines, Export as HTML, Compare files, Open Containing Folder |
+| `nython_ide.ny` | `NythonIDE(IDECodeBlocks)` | state, input routing (mouse, keyboard, text), the frame loop, launch |
 
 Models with no window, testable on both engines:
 

@@ -70,7 +70,10 @@ nython/
 ├── ide_tools.ny              ←   Code::Blocks side: build targets, bookmarks,
 │                                folding, snippets, keymaps, wizard, tools
 ├── ide_live.ny               ←   live debugging + the PROFILE panel (round 81)
-├── ide_agent.ny              ←   the programming agent: @ask/@explain/... + AGENT view (round 82)
+├── ide_agent.ny              ←   the programming agent: @ask/@explain/... + AGENT view (round 82),
+│                                its chat, call hierarchy, Quick Fix, Explain Problem (round 90)
+├── ide_cb.ny                 ←   Code::Blocks' features: call tips, occurrences, macros,
+│                                line commands, Export HTML, Compare files (round 90)
 ├── ide_editor.ny             ← EditorBuffer, SyntaxHighlighter
 ├── ide_icons.ny              ← icon set: Codicon glyphs, vector fallback
 ├── ide_project.ny            ← workspace / project model
@@ -341,7 +344,7 @@ These were aligned to match how the IDE calls them:
 | vm_audit48 | 143 | threads and synchronisation: mutex/rwlock/condition/semaphore/barrier/latch/atomics/channels/queues/futures/pools, deadlock detection, no lock convoys (rwlock too, round 76) |
 | vm_audit49 | 52 | async/await: tasks, gather, wait_for, cancellation, deterministic order; tasks are coroutines (no OS thread per task, blocking inside a generator, per-task exception state) |
 | vm_audit50 | 51 | `lib/thread.ny` over the native runtime |
-| vm_audit51 | 53 | native editor text services (symbols, syntax check, diff, search, folding, format, completion index, TODO tags where a comment's text starts) |
+| vm_audit51 | 55 | native editor text services (symbols, syntax check, diff, search, folding, format, completion index, TODO tags where a comment's text starts) |
 | vm_audit60 | 284 | Python values and builtins: dicts, ints, formatting, operators, tuples, strings (same results under python3) |
 | vm_audit61 | 33 | Nython-only value behaviour |
 | vm_audit62 | 29 | tensor type promotion: integer results for integer-closed ops (NumPy's rule), floats otherwise, exact 64-bit sums |
@@ -2273,4 +2276,28 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   the IDE e2e runs against the Windows build with
   `NY_IDE_BINARY=build-win/nywin NY_IDE_ENV="SDL_VIDEODRIVER=windows"` on
   Xvfb (Git for Windows is absent there: `scm` fails by design).
+
+## Round 90 (main session): a responsive IDE, the whole language, Code::Blocks, the agent (see `HANDOFF.md` §0z15)
+
+- **`ide_cb.ny`** (`IDECodeBlocks`, between `IDEAgent` and `NythonIDE`; listed
+  in `tools/ide_lint.py`'s chain): call tips, occurrence highlights with
+  bindings told apart, macros (Ctrl+Alt+R / Ctrl+Alt+P), sort / dedupe / trim
+  lines, Export as HTML, Compare files / with Saved, Open Containing Folder.
+  Painter hooks are stubs in `IDEPaint` (`_occ_refresh`, `_draw_occ_marks`,
+  `_draw_cb_overlays`) overridden there: **an override of a method NythonIDE
+  itself defines would be shadowed** - hook such methods from nython_ide.ny.
+- **The highlighter and completion take the language from the runtime**
+  (`SyntaxHighlighter.load_language()`: `_ny_keywords()`,
+  `_ny_builtins_dict()`); **.py files are the `python` language mode**
+  (`_code_lang(lang)` for "a language the engines run" - use it, not
+  `lang == "nython"`); docstring bodies via `_ml_rows`.
+- **The agent**: the AGENT view's chat (field "agent", `_agent_route`
+  intent routing with pronouns), Show Call Hierarchy (Shift+Alt+H, `@calls`),
+  Quick Fix (Ctrl+., the light bulb) with `_ny_syntax_repairs`' least-cost
+  repairs, Explain Problem (edit-distance suggestions), hover summaries.
+- Completion offers an exact keyword/definition first (`ac_index_rank`
+  excludes only the document's word being typed); Enter after a whole word
+  types a new line.
+- e2e: `language`, `codeblocks`, `agentchat`; their positions come from the
+  hit map (`ide.hitmap()`), not fixed coordinates.
 

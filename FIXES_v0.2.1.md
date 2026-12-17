@@ -5826,6 +5826,27 @@ both engines and under python3).
 | ctypes: `strtod(b"3.25xyz", byref(end))` left `end` pointing at freed memory | a `bytes` argument was copied into a temporary C string freed after the call (CPython passes the bytes object's own buffer, which lives as long as the object) | C strings made from bytes are kept in a 512-entry cache keyed by their contents (`_cstr_cached`) |
 | ctypes: a `BigEndianStructure` subclass was laid out little-endian | its byte order was read from the class's own attributes only | read through the MRO |
 
+## Round 90
+
+### Round 90 (main session) — responsive IDE, the whole language, Code::Blocks' features, the agent (`HANDOFF.md` §0z15)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| At 800 px the active editor tab was not visible; at 1024 px it sat under the Run/Debug buttons | the strip's scroll was only moved when a tab was opened | `_draw_tabs` scrolls the active tab into view when it, the strip width or the tab count changes |
+| The Language Workshop's three columns overlapped at 800 px; Reset All lay over the registry; the form was cut off in a short panel | fixed proportions and button offsets | 3 / 2 / 1 columns with a switch, wrapping buttons, a 290 dp minimum panel height for that tab |
+| `unless`, `until`, `let`, `const`, `typeof`, `nonlocal`, ... were uncoloured; `chan_create`, `gui_*`, exception classes were not completed | hand-written keyword/builtin lists (a third of the language) | `SyntaxHighlighter.load_language()` from `_ny_keywords()` / `_ny_builtins_dict()` |
+| .py files had no highlighting, no Run button, no completion | their language was "plaintext" | a `python` language mode with Python's words only |
+| A docstring's body was coloured as code | the highlighter sees one line at a time | `_ml_rows` per document state, `_line_layout_ml` |
+| Typing `None` then Enter inserted `NotImplemented` | the completion index excluded the exact word typed, so the next candidate was selected | an exact keyword/definition is offered first; Enter after a whole word types a new line |
+| An unclosed `(` was reported at the end of the file | Nython's parser stops at End | CPython's position and message ("'(' was never closed") with its repairs |
+| A macro replayed the test driver's state dumps | Ctrl+Shift+Alt+J was recorded | the developer dumps and bare modifiers are not recorded |
+
+New: call tips, occurrence highlights (reads / bindings), macros, line
+sorting / dedupe / trim, Export as HTML, Compare files / with Saved, Open
+Containing Folder (`ide_cb.ny`); the agent's chat with intent routing and
+pronouns, call hierarchy, Quick Fix with least-cost repairs, Explain Problem,
+hover summaries, `@calls` (`ide_agent.ny`).
+
 ## Round 89
 
 ### Round 89 (main session) — the IDE audited from its snapshots (`HANDOFF.md` §0z14)

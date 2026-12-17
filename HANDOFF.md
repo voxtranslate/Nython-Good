@@ -669,6 +669,95 @@ Verified merged (G, H, I, the main session's fixes and J): sweep 478 runs,
 cbp (80 units) and the API baseline clean; under Wine (64-bit) vm_audit124
 219, vm_audit119 85 and vm_audit125 14 pass on both engines.
 
+## 0z15. Round 90 (main session) — a responsive IDE, the whole language in the editor, Code::Blocks' missing features, the agent integrated
+
+Asked to make every existing function work, add what Code::Blocks has and the
+IDE lacked, cover the whole language, integrate the AI agents "with various
+interactions", and make the IDE responsive to the screen size.
+
+**Responsive** (snapshots at 800x600 ... 2560x1440, every view and panel tab):
+- The active editor tab scrolled off (800 px) or sat under the editor actions
+  (1024 px): `_draw_tabs` measures the strip first and scrolls the active tab
+  into view whenever the active tab, the strip's width or the number of tabs
+  changes (`tab_rev_*`); a wheel scroll can still move it away.
+- The Language Workshop stacks: three columns from 760 dp, below that the
+  define form beside a Defined / Try it switch (`_ws_seg`, `ws_pane`), below
+  480 dp one column with three segments; its buttons wrap; the panel grows to
+  290 dp while that tab shows (keeping 120 dp of editor). The Inspector's hint
+  wraps.
+
+**The whole language in the editor** (`ide_editor.ny`, `ide_paint.ny`):
+- `SyntaxHighlighter.load_language()` asks the runtime for every keyword the
+  lexer has (`_ny_keywords()`: unless/until/let/const/fn/typeof/... were
+  plain names) and every builtin (`_ny_builtins_dict()`: 1,171 public names -
+  chan_*/gui_*/tensor builtins, exception classes as types); completion's
+  native index is built from the same lists.
+- **.py files are a language mode** (`python`: `_lang_for`, `_code_lang`):
+  coloured and completed by Python's words only (`hl.py`, a second completion
+  index), run / debug / profile / checked like .ny files; an untitled Python
+  buffer runs as a .py temp file; the status bar says Python.
+- Docstrings: `_ml_rows(d)` (per document state) finds the rows inside a
+  triple-quoted string and `_line_layout_ml` colours them as a string up to
+  the closing quotes (it coloured a docstring's body as code).
+- Words the Language Workshop defines take the keyword colour while they exist
+  (`_ws_sync_hl`).
+- Completion: an exact keyword / definition ranks first and is offered (it was
+  excluded, so typing `None` + Enter inserted `NotImplemented`); Enter after
+  a word typed in full types a new line (`_ac_key`). vm_audit51's `exclude`
+  check now asserts the new rule (55 checks).
+
+**Code::Blocks' missing features** - `ide_cb.ny`, class `IDECodeBlocks`
+between `IDEAgent` and `NythonIDE` (`tools/ide_lint.py` knows the chain):
+- Call tips (Ctrl+Shift+Space, automatic inside a call): the innermost call
+  around the caret (`_sig_context`, strings and brackets skipped), its
+  parameters from this file's definitions, the workspace's (`fs_symbols` plus
+  the def line), Python's signatures of the builtins (`_CB_PY_SIGS`) and the
+  docstring's first line; the current parameter marked, `*rest` keeps taking
+  extra arguments; Escape hides it until the caret leaves that call.
+- Occurrences of the identifier under the caret, with the **bindings told
+  apart** (`_occ_is_write`: assignment / augmented assignment target,
+  def/class, for/as targets, var/let/const/global/nonlocal, a parameter, a
+  tuple target) - VS Code's read/write document highlights without a
+  language server.
+- Macros: Ctrl+Alt+R records the editor's keys and text (not the developer
+  dumps, not the stopping chord), Ctrl+Alt+P plays, "Play Macro on Every
+  Following Line" repeats while each play moves down (Emacs'
+  apply-macro-to-region-lines); a playback is one undo step.
+- Sort Lines Ascending/Descending, Remove Duplicate Lines, Trim Trailing
+  Whitespace (Ctrl+K Ctrl+X): the selected lines or the document, one undo
+  step each.
+- Export as HTML (the editor's colours, docstrings included), Compare Active
+  File With... / with Saved (a unified diff from `text_diff`'s Myers hunks,
+  in a read-only diff editor), Open Containing Folder.
+
+**The agent integrated** (`ide_agent.ny`):
+- The AGENT view has a chat input (Ctrl+Alt+I, field "agent"): a message is
+  routed to the agent's verbs by what it says (`_agent_route`): "/verb arg";
+  "explain X", "what does X do", a bare known function name; "who calls X",
+  "callers of X", "what does X call"; "tests for X"; "document X"; "review";
+  "fix"; anything else is asked of the index. "it/this/that" stand for the
+  symbol the previous turn was about (`agent_topic`). Earlier turns are listed
+  (a click shows that answer again); Up/Down recall questions.
+- Show Call Hierarchy (Shift+Alt+H, `@calls f` in the Terminal): callers three
+  levels deep with cycles marked, then callees, every row a link.
+- Quick Fix (Ctrl+., the light bulb in the gutter of a line with a problem,
+  the editor's context menu): the least-cost repairs of a syntax error
+  (`_ny_syntax_repairs`, applied last edit first as one undo step), Explain
+  this problem, and the agent's actions for the function around the caret
+  (`_qf_function_at_caret`: by indentation - ny_symbols gives no end line).
+- Explain Problem: the location and line; the parser's repairs; for a
+  NameError the names it may have meant (Damerau-Levenshtein within two edits
+  over this file's symbols and the builtins, subsequence matches only when
+  none is that close) and the workspace definition to import; related code.
+- An unclosed bracket is reported at the bracket: when Nython's parser stops
+  at the end of the file and CPython's front end says "'(' was never closed",
+  the problem takes CPython's position and message, with its repairs.
+- Hover: once the workspace is indexed, a workspace function shows the
+  agent's summary (signature, docstring, where, callers) - never indexing for
+  a hover.
+
+e2e: `language` (17), `codeblocks` (26), `agentchat` (22), `workshop` (28).
+
 ## 0z14. Round 89 (main session) — the IDE audited from its snapshots
 
 Asked to "compile, take a snapshot of the IDE, correct the errors and make
