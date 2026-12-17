@@ -750,6 +750,11 @@ node_ptr Parser::statement_(){   // round 83: statement() records its span in as
             || nt == TokenType::SubAssign || nt == TokenType::MulAssign || nt == TokenType::DivAssign
             || nt == TokenType::NewLine || nt == TokenType::End || usedAsName();
     };
+    // PEP 695: `type X = ...` / `type X[T] = ...` (soft keyword)
+    if(see(TokenType::Identifier) && token().value == "type"
+       && (peek(1).type() == TokenType::Identifier || nameKeyword(peek(1).type()))
+       && (peek(2).type() == TokenType::Assign || peek(2).type() == TokenType::BracketOpen))
+        return typeAliasStmt();
     if(see(TokenType::Class)) return classDecl();
     if(see(TokenType::Interface) && !soft_name()) return interfaceDecl();
     if(see(TokenType::Struct) && !soft_name()) return structDecl();
@@ -3651,6 +3656,114 @@ static node_ptr async_def_desugar(const Token& tok, node_ptr fn, bool is_generat
     return fn;
 }
 
+
+// ── PEP 695 (round 91) ──────────────────────────────────────────────────────
+// `__import__("typing")._ny_<what>(args...)`: the helpers live in lib/typing.ny
+static node_ptr typing_call(const Token& at, const std::string& what, std::vector<node_ptr> args){
+    Token it = at; it.value = "__import__";
+    auto imp = make_node<CallNode>(it, make_node<VariableNode>(it));
+    Token st = at; st.value = "typing";
+    imp->add(make_node<StringNode>(st));
+    auto call = make_node<CallNode>(at, make_node<AttributeNode>(at, imp, what));
+    for(auto& a : args) call->add(a);
+    return call;
+}
+static node_ptr str_lit(const Token& at, const std::string& v){ Token t = at; t.value = v; return make_node<StringNode>(t); }
+static node_ptr int_lit(const Token& at, int v){ Token t = at; t.value = std::to_string(v); return make_node<IntegerNode>(t); }
+static node_ptr thunk_of(const Token& at, node_ptr body){
+    if(!body){ return make_node<NoneNode>(at); }
+    Token lt = at; lt.value = "lambda";
+    return make_node<LambdaNode>(lt, body);
+}
+static node_ptr name_ref(const Token& at, const std::string& n){ Token t = at; t.value = n; return make_node<VariableNode>(t); }
+
+std::vector<Parser::TParam> Parser::typeParams(){
+    std::vector<TParam> out;
+    mustBe(TokenType::BracketOpen);
+    while(!see(TokenType::BracketClose)){
+        TParam p;
+        int tp0 = scanner->current;
+        if(have(TokenType::Mul)) p.kind = 1;
+        else if(have(TokenType::Exp)) p.kind = 2;
+        p.tok = token();
+        p.name = identifier();
+        if(have(TokenType::Colon)){
+            if(p.kind != 0) throw SyntaxError(p.tok.location(), "cannot use bound with " + std::string(p.kind == 1 ? "TypeVarTuple" : "ParamSpec"));
+            p.constraints = see(TokenType::ParenOpen);
+            p.bound = expression();
+            if(p.constraints && p.bound && p.bound->type() != NodeType::TUPLE) p.constraints = false;
+        }
+        if(have(TokenType::Assign)) p.deflt = expression();
+        if(ast_mode_){   // ast.parse: TypeVar(name, bound) / TypeVarTuple(name) / ParamSpec(name)
+            auto pn = std::make_shared<PyAstNode>(p.tok, p.kind == 0 ? "TypeVar" : p.kind == 1 ? "TypeVarTuple" : "ParamSpec");
+            pn->str("name", p.name);
+            if(p.bound) pn->kid("bound", p.bound);
+            spanSet(pn.get(), tp0);
+            p.ast = pn;
+        }
+        out.push_back(p);
+        if(!have(TokenType::Comma)) break;
+    }
+    mustBe(TokenType::BracketClose);
+    if(out.empty()) throw SyntaxError(token().location(), "Type parameter list cannot be empty");
+    return out;
+}
+
+// [T = typing._ny_tparam(...), ..., decl, name = typing._ny_tp_set(name, (T, ...))]
+node_ptr Parser::typeParamBlock(const Token& at, const std::vector<TParam>& tps, node_ptr decl, const std::string& name){
+    auto block = make_node<BlockNode>(at);
+    auto tup = make_node<TupleNode>(at);
+    for(auto& p : tps){
+        std::vector<node_ptr> a{int_lit(at, p.kind), str_lit(at, p.name), thunk_of(at, p.bound),
+                                make_node<BoolNode>(at, p.constraints), thunk_of(at, p.deflt)};
+        block->add(make_node<AssignmentNode>(at, name_ref(at, p.name), typing_call(at, "_ny_tparam", a)));
+        tup->add(name_ref(at, p.name));
+    }
+    block->add(decl);
+    block->add(make_node<AssignmentNode>(at, name_ref(at, name), typing_call(at, "_ny_tp_set", {name_ref(at, name), tup})));
+    return block;
+}
+
+// type X = value / type X[T] = value: the value is evaluated when first read
+node_ptr Parser::typeAliasStmt(){
+    int tk0 = scanner->current;
+    Token at = token();
+    next();   // `type`
+    Token nt = token();
+    std::string name = identifier();
+    std::vector<TParam> tps;
+    if(see(TokenType::BracketOpen)) tps = typeParams();
+    mustBe(TokenType::Assign);
+    node_ptr value = expression();
+    if(ast_mode_){   // TypeAlias(name, type_params, value)
+        auto ta = std::make_shared<PyAstNode>(at, "TypeAlias");
+        auto nm = make_node<VariableNode>(nt);
+        static_cast<VariableNode*>(nm.get())->name = name;
+        spanSet(nm.get(), tk0 + 1);
+        ta->kid("name", nm);
+        std::vector<node_ptr> pl;
+        for(auto& p : tps) pl.push_back(p.ast);
+        ta->list("type_params", pl)->kid("value", value);
+        spanSet(ta.get(), tk0);
+        have(TokenType::SemiColon); have(TokenType::NewLine);
+        return ta;
+    }
+    have(TokenType::SemiColon); have(TokenType::NewLine);
+    auto tup = make_node<TupleNode>(at);
+    for(auto& p : tps) tup->add(name_ref(at, p.name));
+    auto alias = make_node<AssignmentNode>(nt, name_ref(nt, name),
+        typing_call(at, "_ny_tp_alias", {str_lit(at, name), thunk_of(at, value), tup}));
+    if(tps.empty()) return alias;
+    auto block = make_node<BlockNode>(at);
+    for(auto& p : tps){
+        std::vector<node_ptr> a{int_lit(at, p.kind), str_lit(at, p.name), thunk_of(at, p.bound),
+                                make_node<BoolNode>(at, p.constraints), thunk_of(at, p.deflt)};
+        block->add(make_node<AssignmentNode>(at, name_ref(at, p.name), typing_call(at, "_ny_tparam", a)));
+    }
+    block->add(alias);
+    return block;
+}
+
 node_ptr Parser::functionDecl(bool is_method){
     bool is_async = s_async_def_next;
     s_async_def_next = false;
@@ -3665,6 +3778,8 @@ node_ptr Parser::functionDecl(bool is_method){
     std::string raw_name = rawToken().value;
     std::string name = identifier();
     if(name != raw_name && name != mangled(raw_name)) raw_name = name;
+    std::vector<TParam> tparams;
+    if(see(TokenType::BracketOpen)) tparams = typeParams();   // PEP 695
     std::vector<node_ptr> params;
     if(see(TokenType::ParenOpen)) {
         next(); // consume (
@@ -3724,8 +3839,12 @@ node_ptr Parser::functionDecl(bool is_method){
         }
         static_cast<FunctionNode*>(fn.get())->annotations = m;
     }
-    if(is_async && !ast_mode_) return async_def_desugar(tok, fn, is_gen, class_method && name != "__new__", class_static);   // round 83: not in ast mode
-    return fn;
+    if(ast_mode_){ for(auto& p : tparams) static_cast<FunctionNode*>(fn.get())->type_params.push_back(p.ast); }
+    if(is_async && !ast_mode_){   // round 83: not in ast mode
+        node_ptr d = async_def_desugar(tok, fn, is_gen, class_method && name != "__new__", class_static);
+        return tparams.empty() ? d : typeParamBlock(tok, tparams, d, name);
+    }
+    return (tparams.empty() || ast_mode_) ? fn : typeParamBlock(tok, tparams, fn, name);
 }
 
 
@@ -3825,7 +3944,10 @@ std::vector<node_ptr> Parser::paramList(){
             if(have(TokenType::Colon)) {
                 int a0 = scanner->current;
                 // `*args: *Ts` (PEP 646) is a starred annotation
-                node_ptr ann = (ast_mode_ && va && see(TokenType::Mul)) ? starElem() : ternary();
+                node_ptr ann;
+                if(ast_mode_ && va && see(TokenType::Mul)) ann = starElem();
+                else if(va && see(TokenType::Mul)){ Token st = token(); next(); ann = typing_call(st, "_ny_unpack", {ternary()}); }   // Unpack[Ts]
+                else ann = ternary();
                 param_ann_.push_back({ptok.value, annotationValue(ann, a0, scanner->current)});
             }
             if(ast_mode_) spanSet(pnode.get(), n0);   // round 83
@@ -3880,6 +4002,8 @@ node_ptr Parser::classDecl(){
     // Optional bases: class Foo(Bar, Baz) or class Foo extends Bar
     // Supports: extends, inherits, and parenthesized syntax
     std::vector<node_ptr> bases;
+    std::vector<TParam> tparams;
+    if(see(TokenType::BracketOpen)) tparams = typeParams();   // PEP 695
     // A base: a name or a dotted one (class C(threading.Thread)); the engines
     // look it up when the class statement runs. `metaclass=M` and other
     // keywords are read and not used.
@@ -3974,6 +4098,11 @@ node_ptr Parser::classDecl(){
             have(TokenType::Colon);
         }
     }
+    if(!tparams.empty() && !ast_mode_){   // class A[T]: Generic[T] is a base (typing._ny_generic_base)
+        auto tup = make_node<TupleNode>(tok);
+        for(auto& p : tparams) tup->add(name_ref(tok, p.name));
+        bases.push_back(typing_call(tok, "_ny_generic_base", {tup}));
+    }
     have(TokenType::Colon); // consume : before block
     ann_scope_.push_back('c');
     class_ann_used_.push_back(false);
@@ -4014,7 +4143,8 @@ node_ptr Parser::classDecl(){
         if(!bind_as.empty()) cp->bind_name = bind_as;   // round 78
         cp->qualname = class_qualname;                  // round 79
     }
-    return cls;
+    if(ast_mode_){ for(auto& p : tparams) static_cast<ClassNode*>(cls.get())->type_params.push_back(p.ast); return cls; }
+    return tparams.empty() ? cls : typeParamBlock(tok, tparams, cls, bind_as.empty() ? name : bind_as);   // PEP 695
 }
 
 node_ptr Parser::interfaceDecl(){

@@ -2666,10 +2666,28 @@ struct AstExporter {
                 auto* me = static_cast<MapEntryNode*>(e.get());
                 if (me->key && me->key->tok().value == "return") { AstPos rp; set(m, "returns", expr(me->val, "Load", rp)); }
             }
-        set(m, "type_params", emptyList());
+        set(m, "type_params", typeParamList(f->type_params));
         p = own(n.get(), tokPos(n->tok()));
         setp(m, p);
         return m.v;
+    }
+
+    Value typeParamList(const std::vector<node_ptr>& v) {
+        ListBuilder l(E);
+        for (auto& tp : v) {
+            if (!tp) continue;
+            auto* a = static_cast<PyAstNode*>(tp.get());
+            NMap m = node(a->kind.c_str());
+            set(m, "name", S(*a->strOf("name")));
+            if (a->kind == "TypeVar") {
+                node_ptr b = a->kidOf("bound");
+                if (b) { AstPos bp; set(m, "bound", expr(b, "Load", bp)); }
+                else set(m, "bound", NONE_VALUE);
+            }
+            setp(m, own(tp.get(), tokPos(tp->tok())));
+            l.add(m.v);
+        }
+        return l.done();
     }
 
     Value classDef(ClassNode* c, const node_ptr& n, Value decos, AstPos& p) {
@@ -2685,7 +2703,7 @@ struct AstExporter {
         set(m, "keywords", ks.done());
         set(m, "body", body(c->body));
         set(m, "decorator_list", decos);
-        set(m, "type_params", emptyList());
+        set(m, "type_params", typeParamList(c->type_params));
         p = own(n.get(), tokPos(n->tok()));
         setp(m, p);
         return m.v;
@@ -2749,7 +2767,11 @@ struct AstExporter {
             return stmt(t, p);
         }
         NMap m = node(k.c_str());
-        if (k == "Assign") {
+        if (k == "TypeAlias") {
+            setx(m, "name", a->kidOf("name"), "Store");
+            set(m, "type_params", typeParamList(*a->listOf("type_params")));
+            setx(m, "value", a->kidOf("value"));
+        } else if (k == "Assign") {
             set(m, "targets", exprs(*a->listOf("targets"), "Store"));
             setx(m, "value", a->kidOf("value"));
         } else if (k == "AnnAssign") {

@@ -33,7 +33,8 @@ __all__ = ["IllegalMonthError", "IllegalWeekdayError", "setfirstweekday", "first
            "day_abbr", "Calendar", "TextCalendar", "HTMLCalendar", "LocaleTextCalendar",
            "LocaleHTMLCalendar", "weekheader", "JANUARY", "FEBRUARY", "MARCH", "APRIL",
            "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER",
-           "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
+           "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY",
+           "Day", "Month"]
 
 error = ValueError
 
@@ -54,25 +55,56 @@ class IllegalWeekdayError(ValueError):
         return "bad weekday number %r; must be 0 (Monday) to 6 (Sunday)" % (self.weekday,)
 
 
-JANUARY = 1
-FEBRUARY = 2
-MARCH = 3
-APRIL = 4
-MAY = 5
-JUNE = 6
-JULY = 7
-AUGUST = 8
-SEPTEMBER = 9
-OCTOBER = 10
-NOVEMBER = 11
-DECEMBER = 12
-MONDAY = 0
-TUESDAY = 1
-WEDNESDAY = 2
-THURSDAY = 3
-FRIDAY = 4
-SATURDAY = 5
-SUNDAY = 6
+import enum
+
+
+@enum.global_enum
+class Month(enum.IntEnum):
+    JANUARY = 1
+    FEBRUARY = 2
+    MARCH = 3
+    APRIL = 4
+    MAY = 5
+    JUNE = 6
+    JULY = 7
+    AUGUST = 8
+    SEPTEMBER = 9
+    OCTOBER = 10
+    NOVEMBER = 11
+    DECEMBER = 12
+
+
+@enum.global_enum
+class Day(enum.IntEnum):
+    MONDAY = 0
+    TUESDAY = 1
+    WEDNESDAY = 2
+    THURSDAY = 3
+    FRIDAY = 4
+    SATURDAY = 5
+    SUNDAY = 6
+
+
+# the members as module constants (enum.global_enum's job; CPython 3.12)
+JANUARY = Month.JANUARY
+FEBRUARY = Month.FEBRUARY
+MARCH = Month.MARCH
+APRIL = Month.APRIL
+MAY = Month.MAY
+JUNE = Month.JUNE
+JULY = Month.JULY
+AUGUST = Month.AUGUST
+SEPTEMBER = Month.SEPTEMBER
+OCTOBER = Month.OCTOBER
+NOVEMBER = Month.NOVEMBER
+DECEMBER = Month.DECEMBER
+MONDAY = Day.MONDAY
+TUESDAY = Day.TUESDAY
+WEDNESDAY = Day.WEDNESDAY
+THURSDAY = Day.THURSDAY
+FRIDAY = Day.FRIDAY
+SATURDAY = Day.SATURDAY
+SUNDAY = Day.SUNDAY
 
 mdays = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
@@ -148,7 +180,7 @@ def weekday(year, month, day):
     if not (_MINYEAR <= year and year <= _MAXYEAR):
         year = 2000 + year % 400
     _check_date(year, month, day)
-    return (_ordinal(year, month, day) + 6) % 7
+    return Day((_ordinal(year, month, day) + 6) % 7)
 
 
 def monthrange(year, month):

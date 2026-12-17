@@ -669,6 +669,69 @@ Verified merged (G, H, I, the main session's fixes and J): sweep 478 runs,
 cbp (80 units) and the API baseline clean; under Wine (64-bit) vm_audit124
 219, vm_audit119 85 and vm_audit125 14 pass on both engines.
 
+## 0z19. Round 91 (main session, part 4) — the language's open items: PEP 695, sys.monitoring, interfaces, calendar (vm_audit136-138)
+
+Asked: "Points du langage". Triage of the "Not done" lists in this file and a
+probe of Python 3.12/3.13 features against python3.12 (`/tmp` scripts printing a
+dict of results from both) found, in order of weight:
+
+**PEP 695 - type parameters and `type` statements (both engines, vm_audit136, 38).**
+`def f[T: int, *Ts, **P](...)`, `async def`, `class A[T](Base)`, `type X[T] = ...`
+parsed (it was a syntax error). `*args: *Ts` (PEP 646's starred annotation) too.
+Lowering (`Parser::typeParams` / `typeParamBlock` / `typeAliasStmt`): the parameters
+are **bound as plain names in the enclosing scope just before the statement**
+(`T = typing._ny_tparam(kind, "T", lambda: bound, is_constraints, lambda: default)`),
+then the declaration, then `f = typing._ny_tp_set(f, (T,))` (sets `__type_params__`).
+A class gets `Generic[T, ...]` appended to its bases (`typing._ny_generic_base`).
+`type X = value` is `X = typing._ny_tp_alias("X", lambda: value, (T,))`: a
+`typing.TypeAliasType` whose `__value__` is evaluated on first read. Bounds, constraints
+and defaults are lazy too (`T: Later` may name a class defined afterwards:
+`_BoundVarianceMixin.__getattr__`). `TypeVar`/`ParamSpec` take `infer_variance`;
+PEP 695 ones have `__infer_variance__` and repr without a variance prefix.
+Deviation from CPython (documented, deliberate): CPython scopes the parameters in an
+annotation scope; here they **leak into the enclosing scope** (a module's `T`, a
+class attribute `T` for a method's parameter) and a later `T` rebinds - code that
+reads `T` after defining two generics sees the last. The cheap form was chosen over a
+wrapper function because a wrapper changes `__qualname__`, method binding and frames.
+**ast mode** (`ast.parse`): `type_params` on FunctionDef/AsyncFunctionDef/ClassDef and
+TypeAlias nodes (TypeVar/TypeVarTuple/ParamSpec with CPython's positions; `dump` and
+`unparse` equal CPython 3.12's); this removed the 24 PEP 695 skips of vm_audit130
+(1441 checks now, 3 skipped: compiler-only targets). Not done: PEP 696 defaults in
+ast mode (3.13 syntax; parsed and honoured at run time only).
+
+**sys.monitoring (PEP 669, vm_audit137).** `lib/_sysmonitoring.ny`, reached as
+`sys.monitoring` through the prelude's `sys.__getattr__` (`_ny_sys_getattr`; the module
+is imported on first use): tool ids 0-5, `use_tool_id`/`free_tool_id`/`get_tool`,
+`register_callback`, `set_events`/`get_events`, local events, `restart_events`,
+`DISABLE`/`MISSING`, `events.*`, 3.13's `clear_tool_id`. It sits on `sys.settrace` /
+`sys.setprofile` (and `threading.`'s), chained to the program's own tracer: PY_START,
+PY_RETURN, CALL (C calls with their callable; a Python callee's is looked up by code
+object, else MISSING), C_RETURN, C_RAISE, LINE, RAISE, STOP_ITERATION fire; a
+callback's own calls are not monitored. **Cannot fire**: INSTRUCTION, JUMP, BRANCH
+(need the VM's bytecode), PY_YIELD/PY_RESUME/PY_THROW/PY_UNWIND/RERAISE/
+EXCEPTION_HANDLED (the engines' hooks do not tell a yield from a return, nor an unwind
+from a raise); they can be set and are accepted. A tool that sets events pays
+`sys.settrace`'s cost. `DISABLE` is one table for every tool (CPython: per tool).
+
+**Interfaces**: `class C implements A, B` was only an `A` on the interpreter (`C() is B`
+false; `valueIsOfType` followed `class_parent`, the first base). It now walks every base.
+`C.__mro__` on the interpreter still omits interfaces (the VM lists them): adding
+interface nodes to `classMro` crashed `__mro__` (bad_alloc in the value conversion of a
+non-ClassNode) - open. vm_audit138 (9), Nython-language.
+
+**calendar** (3.12): `Month` and `Day` IntEnums, `JANUARY..` / `MONDAY..` are their
+members (repr `calendar.JANUARY`), `weekday()` and `monthrange()` give `Day`.
+
+**Still open** (re-checked): CPython's "cannot access free variable 'x' where it is not
+associated with a value in enclosing scope" (NameError text only; both engines give
+"name 'x' is not defined"); `block:` opens no scope of its own; `pass()` is accepted;
+the VM runs no dynamic language extensions; symbolic *postfix* operators; the
+`os.environ` `__` bug of §0z18; `itertools.batched(strict=)` (3.13).
+
+Rebuild note: editing `include/NythonExecutor.hpp`, `ASTNodes.hpp`, `Parser.hpp` or
+`NyPrelude.hpp` recompiles ~85 units (25-45 minutes with `-j4` here): batch header
+edits, and never start a second `make` in the same build directory.
+
 ## 0z18. Round 91 (main session, part 3) — the OS resources layer: psutil, and the AI that controls it (vm_audit134, vm_audit135)
 
 Asked: "Couche OS psutil" - the last open piece of "complete our operating system

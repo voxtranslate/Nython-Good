@@ -93,7 +93,7 @@ __all__ = ["Annotated", "Any", "Callable", "ClassVar", "Concatenate", "Final", "
            "SupportsComplex", "SupportsFloat", "SupportsIndex", "SupportsInt", "SupportsRound",
            "ChainMap", "Counter", "Deque", "Dict", "DefaultDict", "List", "OrderedDict", "Set",
            "FrozenSet", "NamedTuple", "TypedDict", "Generator", "BinaryIO", "IO", "Match",
-           "Pattern", "TextIO", "AnyStr", "assert_type", "assert_never", "cast",
+           "Pattern", "TextIO", "AnyStr", "TypeAliasType", "assert_type", "assert_never", "cast",
            "clear_overloads", "dataclass_transform", "final", "get_args", "get_origin",
            "get_overloads", "get_type_hints", "is_typeddict", "LiteralString", "Never", "NewType",
            "no_type_check", "no_type_check_decorator", "NoReturn", "NotRequired", "overload",
@@ -549,7 +549,36 @@ class ForwardRef:
 
 # ── type variables ───────────────────────────────────────────────────────────
 class _BoundVarianceMixin:
+    # PEP 695 parameters (typing._ny_tparam) make `__bound__`, `__constraints__`
+    # and `__default__` on first read, from the thunks the parser passed
+    def __getattr__(self, name):
+        if name == "__bound__" or name == "__constraints__":
+            d = self.__dict__
+            th = d.get("_lazy_bound", None)
+            if th is None:
+                raise AttributeError(name)
+            v = th()
+            if d.get("_lazy_constraints", False):
+                d["__constraints__"] = tuple(v)
+                d["__bound__"] = None
+            else:
+                d["__bound__"] = v
+                d["__constraints__"] = ()
+            return d[name]
+        if name == "__default__":
+            th = self.__dict__.get("_lazy_default", None)
+            if th is None:
+                raise AttributeError(name)
+            v = th()
+            self.__dict__["__default__"] = v
+            return v
+        raise AttributeError("'" + type(self).__name__ + "' object has no attribute '" + name + "'")
+
+    def has_default(self):
+        return self.__dict__.get("_lazy_default", None) is not None or "__default__" in self.__dict__
+
     def _init_bound(self, bound, covariant, contravariant):
+        self.__infer_variance__ = False
         if covariant and contravariant:
             raise ValueError("Bivariant types are not supported.")
         self.__covariant__ = bool(covariant)
@@ -567,7 +596,9 @@ class _BoundVarianceMixin:
 
     def __repr__(self):
         prefix = "~"
-        if self.__covariant__:
+        if self.__infer_variance__:
+            prefix = ""
+        elif self.__covariant__:
             prefix = "+"
         elif self.__contravariant__:
             prefix = "-"
@@ -585,9 +616,13 @@ class _BoundVarianceMixin:
 
 class TypeVar(_BoundVarianceMixin):
     """Type variable."""
-    def __init__(self, name, *constraints, bound=None, covariant=False, contravariant=False):
+    def __init__(self, name, *constraints, bound=None, covariant=False, contravariant=False, infer_variance=False):
         self.__name__ = name
         self._init_bound(bound, covariant, contravariant)
+        if infer_variance:
+            if covariant or contravariant:
+                raise ValueError("Variance cannot be specified with infer_variance.")
+            self.__infer_variance__ = True
         if constraints and bound is not None:
             raise TypeError("Constraints cannot be combined with bound=...")
         if constraints and len(constraints) == 1:
@@ -612,6 +647,18 @@ class TypeVarTuple:
     def __init__(self, name):
         self.__name__ = name
         self.__module__ = "typing"
+
+    def __getattr__(self, name):
+        if name == "__default__":
+            th = self.__dict__.get("_lazy_default", None)
+            if th is not None:
+                v = th()
+                self.__dict__["__default__"] = v
+                return v
+        raise AttributeError("'TypeVarTuple' object has no attribute '" + name + "'")
+
+    def has_default(self):
+        return self.__dict__.get("_lazy_default", None) is not None
 
     def __iter__(self):
         return iter([Unpack[self]])
@@ -665,9 +712,13 @@ class ParamSpecKwargs:
 
 class ParamSpec(_BoundVarianceMixin):
     """Parameter specification variable."""
-    def __init__(self, name, *, bound=None, covariant=False, contravariant=False):
+    def __init__(self, name, *, bound=None, covariant=False, contravariant=False, infer_variance=False):
         self.__name__ = name
         self._init_bound(bound, covariant, contravariant)
+        if infer_variance:
+            if covariant or contravariant:
+                raise ValueError("Variance cannot be specified with infer_variance.")
+            self.__infer_variance__ = True
         self.__module__ = "typing"
 
     @property
@@ -689,6 +740,113 @@ class ParamSpec(_BoundVarianceMixin):
 def _is_param_expr(arg):
     return arg is Ellipsis or isinstance(arg, tuple) or isinstance(arg, list) or isinstance(arg, ParamSpec) or isinstance(arg, _ConcatenateGenericAlias)
 
+
+
+# ── PEP 695: the parser's helpers (round 91) ─────────────────────────────────
+# `def f[T]`, `class A[T: int]`, `type X[T] = ...` lower to calls of these.
+def _ny_tparam(kind, name, bound, constraints, default):
+    """A type parameter made by the syntax: kind 0 TypeVar, 1 TypeVarTuple,
+    2 ParamSpec; bound/default are thunks (or None), evaluated on first read."""
+    if kind == 1:
+        tv = TypeVarTuple(name)
+    elif kind == 2:
+        tv = ParamSpec(name)
+        tv.__infer_variance__ = True
+    else:
+        tv = TypeVar(name)
+        tv.__infer_variance__ = True
+    if kind != 1:
+        d = tv.__dict__
+        d.pop("__bound__", None)
+        d.pop("__constraints__", None)
+        d["_lazy_bound"] = bound
+        d["_lazy_constraints"] = constraints
+    if default is not None:
+        tv.__dict__["_lazy_default"] = default
+    tv.__dict__["__module__"] = "typing"
+    return tv
+
+
+def _ny_unpack(x):
+    return Unpack[x]
+
+
+def _ny_tp_set(obj, params):
+    obj.__type_params__ = params
+    return obj
+
+
+def _ny_generic_base(params):
+    ps = tuple([Unpack[p] if isinstance(p, TypeVarTuple) else p for p in params])
+    return Generic[ps if len(ps) != 1 else ps[0]]
+
+
+class TypeAliasType:
+    """The type of `type X = ...` (PEP 695): X.__value__ is evaluated when first read."""
+    def __init__(self, name, value, *, type_params=()):
+        if not isinstance(name, str):
+            raise TypeError("TypeAliasType() argument 'name' must be str, not " + type(name).__name__)
+        self.__name__ = name
+        self.__type_params__ = tuple(type_params)
+        self._thunk = lambda: value
+        self._have = False
+        self._value = None
+        self.__module__ = _alias_module()
+
+    @property
+    def __value__(self):
+        if not self._have:
+            self._value = self._thunk()
+            self._have = True
+        return self._value
+
+    @property
+    def __parameters__(self):
+        out = []
+        for p in self.__type_params__:
+            if isinstance(p, TypeVarTuple):
+                out.append(p)
+            elif isinstance(p, ParamSpec) or isinstance(p, TypeVar):
+                out.append(p)
+        return tuple(out)
+
+    def __getitem__(self, params):
+        if not self.__type_params__:
+            raise TypeError("Only generic type aliases are subscriptable")
+        if not isinstance(params, tuple):
+            params = (params,)
+        return _GenericAlias(self, params)
+
+    def __or__(self, right):
+        return Union[self, right]
+
+    def __ror__(self, left):
+        return Union[left, self]
+
+    def __repr__(self):
+        return self.__name__
+
+    def __reduce__(self):
+        return self.__name__
+
+    def __call__(self, *args, **kwargs):
+        raise TypeError("'typing.TypeAliasType' object is not callable")
+
+    def __init_subclass__(cls, *args, **kwargs):
+        raise TypeError("type 'typing.TypeAliasType' is not an acceptable base type")
+
+
+def _alias_module():
+    f = sys._getframe(2) if hasattr(sys, "_getframe") else None
+    while f is not None and f.f_globals.get("__name__") in ("typing", None):
+        f = f.f_back
+    return f.f_globals.get("__name__", "__main__") if f is not None else "__main__"
+
+
+def _ny_tp_alias(name, thunk, params):
+    a = TypeAliasType(name, None, type_params=params)
+    a._thunk = thunk
+    return a
 
 # ── generic aliases ──────────────────────────────────────────────────────────
 class _BaseGenericAlias:

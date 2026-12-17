@@ -360,6 +360,14 @@ private:
     node_ptr ifStmt();
     node_ptr whileStmt();
     node_ptr forStmt();
+    // PEP 695 (round 91): `def f[T: int, *Ts, **P]`, `class A[T]`, `type X[T] = ...`.
+    // The parameters are TypeVar/TypeVarTuple/ParamSpec objects made by
+    // typing._ny_tparam, bound as plain names in the scope of the statement
+    // (before it), and set as the object's __type_params__ after it.
+    struct TParam { int kind = 0; Token tok; std::string name; node_ptr bound; bool constraints = false; node_ptr deflt; node_ptr ast; };
+    std::vector<TParam> typeParams();
+    node_ptr typeParamBlock(const Token& at, const std::vector<TParam>& tps, node_ptr decl, const std::string& name);
+    node_ptr typeAliasStmt();
     node_ptr functionDecl(bool is_method = false);
     node_ptr classDecl();
     node_ptr returnStmt();

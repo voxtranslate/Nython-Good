@@ -809,6 +809,7 @@ struct AssertNode : Node {
 // ═══════════════════════════════════════════════════════════════════════════
 
 struct FunctionNode : Node {
+    std::vector<node_ptr> type_params;   // PEP 695, ast mode only (PyAstNode TypeVar/TypeVarTuple/ParamSpec)
     std::string name; std::vector<node_ptr> params; node_ptr body; bool is_method;
     std::string doc; bool has_doc = false;   // its docstring (__doc__, round 77)
     std::vector<node_ptr> defaults; // default values for parameters
@@ -863,6 +864,7 @@ struct LambdaNode : Node {
 };
 
 struct ClassNode : Node {
+    std::vector<node_ptr> type_params;   // PEP 695, ast mode only
     std::string name; std::vector<node_ptr> bases; node_ptr body;
     std::string doc; bool has_doc = false;   // its docstring (__doc__, round 77)
     // A class of a module imported by name is named "module.Class" (its

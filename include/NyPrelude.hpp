@@ -4014,6 +4014,14 @@ def _ny_single_display(value):
     h(value)
     return None
 
+def _ny_sys_getattr(name):
+    # sys.monitoring (PEP 669, round 91) is lib/_sysmonitoring.ny, made on first use
+    if name == "monitoring":
+        import _sysmonitoring
+        _ny_sys_ref[0].monitoring = _sysmonitoring
+        return _sysmonitoring
+    raise AttributeError("module 'sys' has no attribute '" + name + "'")
+
 def _ny_sys_extend(sysmod):
     # the Python-level members of sys: the language level Nython implements
     # (the standard library's ports follow CPython 3.12) in version_info,
@@ -4065,6 +4073,7 @@ def _ny_sys_extend(sysmod):
     sysmod._getframemodulename = _ny_getframemodulename   # round 86
     sysmod._current_frames = _ny_current_frames
     sysmod._current_exceptions = _ny_current_exceptions
+    sysmod.__getattr__ = _ny_sys_getattr   # round 91: sys.monitoring
     sysmod.getswitchinterval = _ny_getswitchinterval
     sysmod.setswitchinterval = _ny_setswitchinterval
     # round 85

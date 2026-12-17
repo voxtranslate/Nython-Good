@@ -14158,15 +14158,29 @@ public:
 
         // Class membership, walking the inheritance chain so
         // `child is Base` holds.
-        std::string cur = actual;
-        int guard = 0;
-        while (!cur.empty() && guard++ < 64) {
-            if (cur == want) return true;
-            auto cbn = class_by_name.find(cur);
-            if (cbn == class_by_name.end()) break;
-            auto pit = class_parent.find(cbn->second);
-            if (pit == class_parent.end()) break;
-            cur = pit->second;
+        // round 91: every base, not only the first (`class C implements A, B`
+        // is a B too), depth-first
+        {
+            std::vector<std::string> todo{actual};
+            std::unordered_set<std::string> seen;
+            int guard = 0;
+            while (!todo.empty() && guard++ < 256) {
+                std::string cur = std::move(todo.back());
+                todo.pop_back();
+                if (cur.empty()) continue;
+                if (cur == want) return true;
+                if (!seen.insert(cur).second) continue;
+                auto cbn = class_by_name.find(cur);
+                if (cbn == class_by_name.end()) continue;
+                Node* nd = (Node*)cbn->second;
+                if (nd && nd->type() == NodeType::CLASS) {
+                    auto& bs = static_cast<ClassNode*>(nd)->bases;
+                    for (size_t i = bs.size(); i-- > 0;) if (bs[i]) todo.push_back(bs[i]->value());
+                } else {
+                    auto pit = class_parent.find(cbn->second);
+                    if (pit != class_parent.end()) todo.push_back(pit->second);
+                }
+            }
         }
         return false;
     }

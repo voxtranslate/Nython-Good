@@ -742,7 +742,7 @@ CASES = [
     ('single', 'あ'),
 ]
 
-# sources whose ast.parse Nython skips (besides PEP 695 type parameters):
+# sources whose ast.parse Nython skips:
 # its tree builder refuses them where only CPython's compiler does
 AST_GAPS = {"*a = b", "with x as *y: pass", "match x:\n case {1+2j: a, 1+2j: b}: pass"}
 
@@ -977,13 +977,12 @@ def run(args, src=None, name="prog.py"):
 # ── compile() and ast.parse of CPython's own syntax-error corpus ─────────────
 # (ast.parse gives Nython's own tree, in Python's shape: a source CPython's
 # parser accepts and its compiler rejects is checked by the front end, then
-# built - and the tree builder has no PEP 695 type parameters, nor a few
-# targets only CPython's compiler refuses; those checks are skipped on
-# Nython and counted - HANDOFF §0z11)
+# built - and the tree builder lacks a few targets only CPython's
+# compiler refuses; those checks are skipped on Nython and counted - HANDOFF §0z11)
 import re
 AST_GAPS = %(ast_gaps)r
 def ast_gap(src):
-    return NYTHON and (re.search(r"(class|def)\s+\w+\s*\[", src) is not None or src in AST_GAPS)
+    return NYTHON and src in AST_GAPS
 skipped = []
 for i, (mode, src, want_c, want_a) in enumerate(CASES):
     check("compile #%d %s %r" % (i, mode, src[:60]), outcome(lambda: compile(src, "<case>", mode, dont_inherit=True)), want_c)
@@ -1071,7 +1070,7 @@ TAIL = r'''
 import shutil
 shutil.rmtree(T, ignore_errors=True)
 if skipped:
-    print(str(len(skipped)) + " ast.parse checks skipped (type parameters, compiler-only targets): Nython's tree builder")
+    print(str(len(skipped)) + " ast.parse checks skipped (compiler-only targets): Nython's tree builder")
 
 pass_n = 0
 fail_n = 0

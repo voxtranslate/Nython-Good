@@ -5828,6 +5828,16 @@ both engines and under python3).
 
 ## Round 91
 
+### Round 91 (main session, part 4) — the language's open items (`HANDOFF.md` §0z19)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `def f[T](x)`, `class A[T]`, `type X = ...`, `*args: *Ts`: syntax error / `type X = int` bound X to `int` | PEP 695 and 646 syntax not parsed | parsed on both engines; parameters bound before the statement, `__type_params__` set, `Generic[...]` base, lazy `TypeAliasType`; `ast.parse` gives `type_params` / `TypeAlias` as CPython does (vm_audit136, vm_audit130: 24 skipped checks now run) |
+| `sys.monitoring` missing | PEP 669 not implemented | `lib/_sysmonitoring.ny` over the engines' tracing, loaded by `sys.__getattr__` (vm_audit137) |
+| `class C implements A, B`: `C() is B` false (interpreter) | the type test walked the first base only | every base, depth first (vm_audit138) |
+| `calendar.Month` / `calendar.Day` missing; `weekday()` gave an int | 3.12 additions | IntEnums, constants are members, `weekday` gives `Day` |
+| Open: `C.__mro__` lacks interfaces on the interpreter; free-variable NameError text; `block:` scope | see HANDOFF §0z19 | - |
+
 ### Round 91 (main session, part 3) — psutil and nysys (`HANDOFF.md` §0z18)
 
 | Symptom | Cause | Fix |
