@@ -51,15 +51,15 @@ var c = a.mul(b).add(a)
 # c = a*b + a = 2*3 + 2 = 8; dc/da = b + 1 = 4; dc/db = a = 2
 check("forward a*b+a", c.data, 8.0)
 c.backward()
-check("dc/da", a.grad, 4.0)
-check("dc/db", b.grad, 2.0)
+check("dc/da", a.grad.data, 4.0)
+check("dc/db", b.grad.data, 2.0)
 
 print("== gradient accumulates across multiple uses of the same Variable ==")
 var x = Variable(3.0, true)
 var y = x.mul(x)
 # y = x^2, dy/dx = 2x = 6 - both "uses" of x in the mul must contribute
 y.backward()
-check("dy/dx for x*x", x.grad, 6.0)
+check("dy/dx for x*x", x.grad.data, 6.0)
 
 print("== pow/exp/log hand-derived gradients ==")
 var p = Variable(2.0, true)
@@ -67,44 +67,44 @@ var pw = p.pow(3.0)
 # pw = p^3 = 8, d/dp = 3*p^2 = 12
 check("p^3 forward", pw.data, 8.0)
 pw.backward()
-check("d(p^3)/dp", p.grad, 12.0)
+check("d(p^3)/dp", p.grad.data, 12.0)
 
 var ev = Variable(0.0, true)
 var ex = ev.exp()
 # e^0 = 1, d/dev = e^0 = 1
 check_close("exp forward", ex.data, 1.0, 0.0001)
 ex.backward()
-check_close("d(exp)/dx at 0", ev.grad, 1.0, 0.0001)
+check_close("d(exp)/dx at 0", ev.grad.data, 1.0, 0.0001)
 
 var lv = Variable(2.0, true)
 var lg = lv.log()
 # ln(2), d/dlv = 1/2
 lg.backward()
-check_close("d(log)/dx at 2", lv.grad, 0.5, 0.0001)
+check_close("d(log)/dx at 2", lv.grad.data, 0.5, 0.0001)
 
 print("== relu, sigmoid, tanh gradients at known points ==")
 var r1 = Variable(5.0, true)
 var ro1 = r1.relu()
 ro1.backward()
-check("relu grad, positive input", r1.grad, 1.0)
+check("relu grad, positive input", r1.grad.data, 1.0)
 
 var r2 = Variable(0.0 - 5.0, true)
 var ro2 = r2.relu()
 ro2.backward()
-check("relu grad, negative input", r2.grad, 0.0)
+check("relu grad, negative input", r2.grad.data, 0.0)
 
 var s = Variable(0.0, true)
 var so = s.sigmoid()
 # sigmoid(0) = 0.5, d/dx = sigmoid*(1-sigmoid) = 0.25
 check_close("sigmoid(0) forward", so.data, 0.5, 0.0001)
 so.backward()
-check_close("d(sigmoid)/dx at 0", s.grad, 0.25, 0.0001)
+check_close("d(sigmoid)/dx at 0", s.grad.data, 0.25, 0.0001)
 
 var th = Variable(0.0, true)
 var tho = th.tanh()
 check_close("tanh(0) forward", tho.data, 0.0, 0.0001)
 tho.backward()
-check_close("d(tanh)/dx at 0", th.grad, 1.0, 0.0001)
+check_close("d(tanh)/dx at 0", th.grad.data, 1.0, 0.0001)
 
 print("== vector ops: dot, sum, mean ==")
 var vx = Variable(tensor([1.0, 2.0, 3.0]), true)
@@ -113,20 +113,20 @@ var d = vx.dot(vy)
 # dot = 1*4+2*5+3*6 = 32; d(dot)/dvx = vy, d(dot)/dvy = vx
 check("dot forward", d.data, 32.0)
 d.backward()
-check("d(dot)/dvx", vx.grad, [4.0, 5.0, 6.0])
-check("d(dot)/dvy", vy.grad, [1.0, 2.0, 3.0])
+check("d(dot)/dvx", vx.grad.data, [4.0, 5.0, 6.0])
+check("d(dot)/dvy", vy.grad.data, [1.0, 2.0, 3.0])
 
 var vs = Variable(tensor([1.0, 2.0, 3.0]), true)
 var ssum = vs.sum()
 check("vector sum forward", ssum.data, 6.0)
 ssum.backward()
-check("d(sum)/dv is all-ones", vs.grad, [1.0, 1.0, 1.0])
+check("d(sum)/dv is all-ones", vs.grad.data, [1.0, 1.0, 1.0])
 
 var vm = Variable(tensor([2.0, 4.0, 6.0]), true)
 var mn = vm.mean()
 check_close("vector mean forward", mn.data, 4.0, 0.0001)
 mn.backward()
-var g0 = vm.grad[0]
+var g0 = vm.grad.data[0]
 check_close("d(mean)/dv_i is 1/n", g0, 1.0 / 3.0, 0.0001)
 
 print("== numerical gradient check (finite differences) ==")
@@ -158,8 +158,8 @@ out2.backward()
 var eps = 0.0001
 var num_da = (f_value(a0 + eps, b0) - f_value(a0 - eps, b0)) / (2.0 * eps)
 var num_db = (f_value(a0, b0 + eps) - f_value(a0, b0 - eps)) / (2.0 * eps)
-check_close("numerical vs analytic da", aa2.grad, num_da, 0.001)
-check_close("numerical vs analytic db", bb2.grad, num_db, 0.001)
+check_close("numerical vs analytic da", aa2.grad.data, num_da, 0.001)
+check_close("numerical vs analytic db", bb2.grad.data, num_db, 0.001)
 
 print("== end-to-end: gradient descent actually reduces the loss ==")
 # LinearVar + mse_loss + SGDVar: the point of the whole exercise. A fixed

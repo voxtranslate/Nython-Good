@@ -5828,6 +5828,24 @@ both engines and under python3).
 
 ## Round 91
 
+### Round 91 (main session, part 2) — nytorch after PyTorch (`HANDOFF.md` §0z17)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| 378 of 636 PyTorch public names missing (40.6% covered) | nytorch had a subset of tensor ops, layers, optimizers | `tools/nytorch_api_diff.py` found them; filled: 634 / 636 |
+| `x[1:3]`, `x[:, 0]`, `x[mask]`, `x[[0, 1], [2, 0]]` unsupported | `__getitem__` knew int and list only | PyTorch's indexing, and assignment through it |
+| `t[1:3]` called `Tensor.slice(dim, ...)` with the wrong arguments | the parser spells `t[a:b]` as `t.slice(a, b)` and a class with a `slice` method keeps it | the method is `slice_dim` |
+| `y.backward()` twice double-counted shared sub-graphs | intermediate gradients were never cleared | the sweep clears them (`retain_grad()` keeps one), leaves accumulate |
+| `(x * (x > 0)).backward()` raised | comparisons entered the graph | comparisons give bool tensors without a gradient |
+| `x.grad.zero_()`, `x.grad.norm()`, `x.grad.shape` failed | `.grad` was a raw list | `.grad` is a Tensor view on the list (`_g`) |
+| `torch.tensor([True, False])` used as an index list | no bool dtype | bool/int tags: masks are masks |
+| `F.binary_cross_entropy_with_logits(..., pos_weight=vector)` wrong | the kernel took a scalar and read a tensor as 1.0 | per-class weights composed from tensor ops |
+| `model.parameters()` / `state_dict()` in alphabetical order, keys `layers.0.weight` | fields were sorted for engine determinism | registration order (both engines agree now), `0.weight` |
+| BatchNorm state_dict lacked `num_batches_tracked` | not modelled | a buffer, counted in training |
+| `ReduceLROnPlateau` reduced too early; `ConstantLR`/`LinearLR` could not be chained or sequenced | thresholds, patience and recursive forms differed from PyTorch | PyTorch's formulas, `initial_lr`, `SequentialLR`/`ChainedScheduler` match its iterates |
+| `torch.zeros(2, 3)`, `torch.einsum(eq, a, b)`, `x.reshape(2, 3)`, `x.permute(1, 0)` rejected | only the list forms | PyTorch's calling forms |
+| `class MyDS(Dataset)` without `__init__` could not be built | the older Dataset took (X, Y) | optional |
+
 ### Round 91 (main session) — nyx and the terminal's shell (`HANDOFF.md` §0z16)
 
 | Symptom | Cause | Fix |

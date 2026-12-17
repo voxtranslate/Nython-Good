@@ -1,5 +1,5 @@
 # ─── nytorch optimizers, LR schedulers and training utilities ────────────────
-# Optimizers work on Parameters (Tensors with requires_grad) and read p.grad
+# Optimizers work on Parameters (Tensors with requires_grad) and read p._g
 # after loss.backward(), like torch.optim:
 #
 #   var opt = Adam(model.parameters(), 0.001)
@@ -35,7 +35,7 @@ def _o_list_params(params):
     return out
 
 def _o_grad_list(p):
-    var g = p.grad
+    var g = p._g
     if type(g) != "list":
         return [g]
     return g
@@ -70,7 +70,7 @@ class Optimizer:
     def zero_grad(self):
         var i = 0
         while i < len(self.params):
-            self.params[i].grad = none
+            self.params[i]._g = none
             i = i + 1
     def get_lr(self):
         return self.lr
@@ -118,7 +118,7 @@ class SGD(Optimizer):
         var i = 0
         while i < len(self.params):
             var p = self.params[i]
-            if p.grad != none:
+            if p._g != none:
                 var dl = _o_data_list(p)
                 nt_sgd_step(dl, _o_grad_list(p), self.bufs[i], self.lr, self.momentum, self.dampening, self.weight_decay, self.nesterov, not self.started[i])
                 _o_write_back(p, dl)
@@ -184,7 +184,7 @@ class _AdamBase(Optimizer):
         var i = 0
         while i < len(self.params):
             var p = self.params[i]
-            if p.grad != none:
+            if p._g != none:
                 var dl = _o_data_list(p)
                 nt_adam_step(dl, _o_grad_list(p), self.m[i], self.v[i], self.lr, self.beta1, self.beta2, self.eps, self.weight_decay, self.t, self.decoupled)
                 _o_write_back(p, dl)
@@ -243,7 +243,7 @@ class RMSprop(Optimizer):
         var i = 0
         while i < len(self.params):
             var p = self.params[i]
-            if p.grad != none:
+            if p._g != none:
                 var dl = _o_data_list(p)
                 nt_rmsprop_step(dl, _o_grad_list(p), self.sq[i], self.lr, self.alpha, self.eps, self.weight_decay, self.momentum, self.bufs[i])
                 _o_write_back(p, dl)
@@ -282,7 +282,7 @@ class Adagrad(Optimizer):
         var i = 0
         while i < len(self.params):
             var p = self.params[i]
-            if p.grad != none:
+            if p._g != none:
                 var dl = _o_data_list(p)
                 nt_adagrad_step(dl, _o_grad_list(p), self.sums[i], self.lr, self.eps, self.weight_decay)
                 _o_write_back(p, dl)
@@ -342,7 +342,14 @@ class Lion:
         return params
 
 
-# ── LR schedulers: they read and write optimizer.lr ─────────────────────────
+# the lr an optimizer started with: the first scheduler made for it records
+# it and every later one starts from it (PyTorch's group["initial_lr"])
+def _sch_base(o):
+    if o._init_lr == none:
+        o._init_lr = o.get_lr()
+    return o._init_lr
+
+# ── LR schedulers: they read and write optimizer.get_lr() ─────────────────────────
 class StepLR:
     # lr *= gamma every step_size calls to step()
     def __init__(self, optimizer, step_size, gamma=0.1):
@@ -353,10 +360,10 @@ class StepLR:
     def step(self):
         self.epoch = self.epoch + 1
         if self.epoch % self.step_size == 0:
-            self.optimizer.lr = self.optimizer.lr * self.gamma
-        return self.optimizer.lr
+            self.optimizer.set_lr(self.optimizer.get_lr() * self.gamma)
+        return self.optimizer.get_lr()
     def get_last_lr(self):
-        return [self.optimizer.lr]
+        return [self.optimizer.get_lr()]
 
 def LRScheduler(optimizer, step_size, gamma):
     return StepLR(optimizer, step_size, gamma)
@@ -372,10 +379,10 @@ class MultiStepLR:
     def step(self):
         self.epoch = self.epoch + 1
         if self.epoch in self.milestones:
-            self.optimizer.lr = self.optimizer.lr * self.gamma
-        return self.optimizer.lr
+            self.optimizer.set_lr(self.optimizer.get_lr() * self.gamma)
+        return self.optimizer.get_lr()
     def get_last_lr(self):
-        return [self.optimizer.lr]
+        return [self.optimizer.get_lr()]
 
 class ExponentialLR:
     def __init__(self, optimizer, gamma):
@@ -384,10 +391,10 @@ class ExponentialLR:
         self.epoch = 0
     def step(self):
         self.epoch = self.epoch + 1
-        self.optimizer.lr = self.optimizer.lr * self.gamma
-        return self.optimizer.lr
+        self.optimizer.set_lr(self.optimizer.get_lr() * self.gamma)
+        return self.optimizer.get_lr()
     def get_last_lr(self):
-        return [self.optimizer.lr]
+        return [self.optimizer.get_lr()]
 
 class ConstantLR:
     # lr * factor for the first total_iters steps, then the base lr
@@ -395,16 +402,16 @@ class ConstantLR:
         self.optimizer = optimizer
         self.factor = factor
         self.total_iters = total_iters
-        self.base_lr = optimizer.lr
+        self.base_lr = _sch_base(optimizer)
         self.epoch = 0
-        self.optimizer.lr = self.base_lr * factor
+        self.optimizer.set_lr(optimizer.get_lr() * factor)
     def step(self):
         self.epoch = self.epoch + 1
-        if self.epoch >= self.total_iters:
-            self.optimizer.lr = self.base_lr
-        return self.optimizer.lr
+        if self.epoch == self.total_iters:
+            self.optimizer.set_lr(self.optimizer.get_lr() * (1.0 / self.factor))
+        return self.optimizer.get_lr()
     def get_last_lr(self):
-        return [self.optimizer.lr]
+        return [self.optimizer.get_lr()]
 
 class LinearLR:
     # linear ramp of the factor from start_factor to end_factor over total_iters
@@ -413,74 +420,119 @@ class LinearLR:
         self.start_factor = start_factor
         self.end_factor = end_factor
         self.total_iters = total_iters
-        self.base_lr = optimizer.lr
+        self.base_lr = _sch_base(optimizer)
         self.epoch = 0
-        self.optimizer.lr = self.base_lr * start_factor
+        self.optimizer.set_lr(optimizer.get_lr() * start_factor)
     def step(self):
         self.epoch = self.epoch + 1
-        var e = self.epoch
-        if e > self.total_iters:
-            e = self.total_iters
-        var f = self.start_factor + (self.end_factor - self.start_factor) * e / (1.0 * self.total_iters)
-        self.optimizer.lr = self.base_lr * f
-        return self.optimizer.lr
+        if self.epoch <= self.total_iters:
+            var d = self.end_factor - self.start_factor
+            self.optimizer.set_lr(self.optimizer.get_lr() * (1.0 + d / (self.total_iters * self.start_factor + (self.epoch - 1) * d)))
+        return self.optimizer.get_lr()
     def get_last_lr(self):
-        return [self.optimizer.lr]
+        return [self.optimizer.get_lr()]
 
 class LambdaLR:
     # lr = base_lr * fn(epoch)
     def __init__(self, optimizer, lr_lambda):
         self.optimizer = optimizer
         self.fn = lr_lambda
-        self.base_lr = optimizer.lr
+        self.base_lr = _sch_base(optimizer)
         self.epoch = 0
-        self.optimizer.lr = self.base_lr * self.fn(0)
+        self.optimizer.set_lr(self.base_lr * self.fn(0))
     def step(self):
         self.epoch = self.epoch + 1
-        self.optimizer.lr = self.base_lr * self.fn(self.epoch)
-        return self.optimizer.lr
+        self.optimizer.set_lr(self.base_lr * self.fn(self.epoch))
+        return self.optimizer.get_lr()
     def get_last_lr(self):
-        return [self.optimizer.lr]
+        return [self.optimizer.get_lr()]
 
 class CosineAnnealingLR:
-    # eta_min + (base - eta_min) * (1 + cos(pi * t / T_max)) / 2
+    # eta_min + (base - eta_min) * (1 + cos(pi * t / T_max)) / 2, in PyTorch's
+    # recursive form (so it chains with other schedulers)
     def __init__(self, optimizer, T_max, eta_min=0.0):
         self.optimizer = optimizer
         self.T_max = T_max
         self.lr_min = eta_min
-        self.lr_max = optimizer.lr
+        self.lr_max = _sch_base(optimizer)
         self.t = 0
     def step(self):
         self.t = self.t + 1
-        var c = cos((3.14159265358979 * float(self.t)) / float(self.T_max))
-        self.optimizer.lr = self.lr_min + 0.5 * (self.lr_max - self.lr_min) * (1.0 + c)
-        return self.optimizer.lr
+        var e = self.t
+        var T = float(self.T_max)
+        var lr = self.optimizer.get_lr()
+        var nlr = lr
+        if (e - 1 - self.T_max) % (2 * self.T_max) == 0:
+            nlr = lr + (self.lr_max - self.lr_min) * (1.0 - cos(3.141592653589793 / T)) / 2.0
+        else:
+            nlr = (1.0 + cos(3.141592653589793 * e / T)) / (1.0 + cos(3.141592653589793 * (e - 1) / T)) * (lr - self.lr_min) + self.lr_min
+        self.optimizer.set_lr(nlr)
+        return self.optimizer.get_lr()
     def get_last_lr(self):
-        return [self.optimizer.lr]
+        return [self.optimizer.get_lr()]
 
 class ReduceLROnPlateau:
-    # older positional form (optimizer, factor, patience, min_lr); lr *= factor
-    # after `patience` non-improving step(metric) calls
-    def __init__(self, optimizer, factor=0.1, patience=10, min_lr=0.0):
+    # torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="min", factor=0.1,
+    # patience=10, threshold=1e-4, threshold_mode="rel", cooldown=0, min_lr=0, eps=1e-8)
+    # (the older positional form (optimizer, factor, patience, min_lr) still works)
+    def __init__(self, optimizer, mode="min", factor=0.1, patience=10, threshold=0.0001, threshold_mode="rel", cooldown=0, min_lr=0.0, eps=0.00000001):
         self.optimizer = optimizer
+        if type(mode) != "str":
+            # (optimizer, factor, patience, min_lr)
+            var f0 = mode
+            var p0 = factor
+            var m0 = patience
+            mode = "min"
+            factor = f0
+            patience = p0
+            min_lr = m0
+            if type(patience) != "int":
+                patience = 10
+        self.mode = mode
         self.factor = factor
         self.patience = patience
+        self.threshold = threshold
+        self.threshold_mode = threshold_mode
+        self.cooldown = cooldown
         self.min_lr = min_lr
+        self.eps = eps
+        self.cooldown_counter = 0
+        self.num_bad_epochs = 0
+        self.last_epoch = 0
         self.best = 1e300
-        self.counter = 0
+        if mode == "max":
+            self.best = -1e300
+    def _better(self, a, best):
+        if self.mode == "min" and self.threshold_mode == "rel":
+            return a < best * (1.0 - self.threshold)
+        if self.mode == "min":
+            return a < best - self.threshold
+        if self.threshold_mode == "rel":
+            return a > best * (self.threshold + 1.0)
+        return a > best + self.threshold
     def step(self, metric):
-        if metric < self.best:
-            self.best = metric
-            self.counter = 0
+        var cur = float(metric)
+        self.last_epoch = self.last_epoch + 1
+        if self._better(cur, self.best):
+            self.best = cur
+            self.num_bad_epochs = 0
         else:
-            self.counter = self.counter + 1
-            if self.counter >= self.patience:
-                var new_lr = self.optimizer.lr * self.factor
-                if new_lr < self.min_lr:
-                    new_lr = self.min_lr
-                self.optimizer.lr = new_lr
-                self.counter = 0
-        return self.optimizer.lr
+            self.num_bad_epochs = self.num_bad_epochs + 1
+        if self.cooldown_counter > 0:
+            self.cooldown_counter = self.cooldown_counter - 1
+            self.num_bad_epochs = 0
+        if self.num_bad_epochs > self.patience:
+            var old = self.optimizer.get_lr()
+            var new_lr = old * self.factor
+            if new_lr < self.min_lr:
+                new_lr = self.min_lr
+            if old - new_lr > self.eps:
+                self.optimizer.set_lr(new_lr)
+            self.cooldown_counter = self.cooldown
+            self.num_bad_epochs = 0
+        return self.optimizer.get_lr()
+    def get_last_lr(self):
+        return [self.optimizer.get_lr()]
 
 class WarmupCosineScheduler:
     def __init__(self, optimizer, warmup_steps, total_steps, lr_min):
@@ -488,16 +540,16 @@ class WarmupCosineScheduler:
         self.warmup_steps = warmup_steps
         self.total_steps = total_steps
         self.lr_min = lr_min
-        self.base_lr = optimizer.lr
+        self.base_lr = optimizer.get_lr()
         self.t = 0
     def step(self):
         self.t = self.t + 1
         if self.t <= self.warmup_steps:
-            self.optimizer.lr = self.base_lr * float(self.t) / float(self.warmup_steps)
+            self.optimizer.set_lr(self.base_lr * float(self.t) / float(self.warmup_steps))
         else:
             var prog = float(self.t - self.warmup_steps) / float(self.total_steps - self.warmup_steps)
-            self.optimizer.lr = self.lr_min + 0.5 * (self.base_lr - self.lr_min) * (1.0 + cos(3.14159265358979 * prog))
-        return self.optimizer.lr
+            self.optimizer.set_lr(self.lr_min + 0.5 * (self.base_lr - self.lr_min) * (1.0 + cos(3.14159265358979 * prog)))
+        return self.optimizer.get_lr()
 
 class CyclicLR:
     # triangular policy
@@ -514,8 +566,8 @@ class CyclicLR:
         var sc = 1.0 - x
         if sc < 0.0:
             sc = 0.0
-        self.optimizer.lr = self.base_lr + (self.max_lr - self.base_lr) * sc
-        return self.optimizer.lr
+        self.optimizer.set_lr(self.base_lr + (self.max_lr - self.base_lr) * sc)
+        return self.optimizer.get_lr()
 
 
 # ── gradient utilities ──────────────────────────────────────────────────────
@@ -526,7 +578,7 @@ def clip_grad_norm_(params, max_norm):
     var total = 0.0
     var i = 0
     while i < len(ps):
-        if ps[i].grad != none:
+        if ps[i]._g != none:
             total = total + nt_sqnorm(_o_grad_list(ps[i]))
         i = i + 1
     var norm = sqrt(total)
@@ -534,12 +586,12 @@ def clip_grad_norm_(params, max_norm):
         var sc = max_norm / (norm + 0.000001)
         i = 0
         while i < len(ps):
-            var g = ps[i].grad
+            var g = ps[i]._g
             if g != none:
                 if type(g) == "list":
                     nt_scale_(g, sc)
                 else:
-                    ps[i].grad = g * sc
+                    ps[i]._g = g * sc
             i = i + 1
     return norm
 
@@ -547,12 +599,12 @@ def clip_grad_value_(params, clip_value):
     var ps = _o_list_params(params)
     var i = 0
     while i < len(ps):
-        var g = ps[i].grad
+        var g = ps[i]._g
         if g != none:
             if type(g) == "list":
-                ps[i].grad = nt_clamp(g, 0.0 - clip_value, clip_value)
+                ps[i]._g = nt_clamp(g, 0.0 - clip_value, clip_value)
             else:
-                ps[i].grad = nt_clamp([g], 0.0 - clip_value, clip_value)[0]
+                ps[i]._g = nt_clamp([g], 0.0 - clip_value, clip_value)[0]
         i = i + 1
 
 class EarlyStopping:

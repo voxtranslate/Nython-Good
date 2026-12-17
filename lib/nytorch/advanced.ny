@@ -230,8 +230,8 @@ class SimpleMambaBlock(Module):
     def forward(self, x):
         var t = _t_wrap(x)
         var proj = self.in_proj.forward(self.norm.forward(t))
-        var h_in = proj.slice(0, 0, self.d_inner)
-        var z = proj.slice(0, self.d_inner, 2 * self.d_inner)
+        var h_in = proj.slice_dim(0, 0, self.d_inner)
+        var z = proj.slice_dim(0, self.d_inner, 2 * self.d_inner)
         var h_out = self.ssm.forward([h_in])[0]
         return t + self.out_proj.forward(z.silu() * h_out)
 

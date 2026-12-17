@@ -351,7 +351,7 @@ class KANLayer(Module):
             var tr = Tensor(self.knots[p + 1:p + 1 + n], false, [1, n])
             var left = (X - tl) * (1.0 / (float(p) * h))
             var right = (tr - X) * (1.0 / (float(p) * h))
-            B = left * B.slice(1, 0, n) + right * B.slice(1, 1, n + 1)
+            B = left * B.slice_dim(1, 0, n) + right * B.slice_dim(1, 1, n + 1)
             p = p + 1
         return B
 
@@ -1037,7 +1037,7 @@ class WorldModel(Module):
 
     def posterior(self, obs):
         var p = self.enc.forward(_no_vec(obs))
-        return [p.slice(0, 0, self.latent_dim), p.slice(0, self.latent_dim, 2 * self.latent_dim).clamp(-5.0, 2.0)]
+        return [p.slice_dim(0, 0, self.latent_dim), p.slice_dim(0, self.latent_dim, 2 * self.latent_dim).clamp(-5.0, 2.0)]
 
     def encode(self, obs):
         var ms = self.posterior(obs)
@@ -1574,7 +1574,7 @@ class ContinualLearner(Module):
             var ps = self.parameters()
             var k = 0
             while k < len(ps):
-                g = g + _t_flat(ps[k].grad)
+                g = g + _t_flat(ps[k]._g)
                 k = k + 1
             var j = 0
             while j < n:

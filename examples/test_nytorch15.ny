@@ -512,7 +512,7 @@ var hh = Tensor([0.2, -0.4, 0.6])
 var f_manual = node2.f2.weight.mv(node2.f1.weight.mv(hh).add(node2.f1.bias).tanh()).add(node2.f2.bias)
 assert_true("NeuralODE dynamics = W2 tanh(W1 h + b1) + b2", node2.dynamics(hh, 0.0).allclose(f_manual, 0.0, 0.000000001))
 node2.forward(Tensor([0.2, -0.4, 0.6], true)).sum().backward()
-assert_true("NeuralODE: gradient reaches the dynamics weights", node2.f1.weight.grad != none and Tensor(node2.f1.weight.grad).abs().sum().item() > 0.0)
+assert_true("NeuralODE: gradient reaches the dynamics weights", node2.f1.weight.grad != none and Tensor(node2.f1.weight.grad.data).abs().sum().item() > 0.0)
 
 # KAN: the B-spline basis is a partition of unity, and a KAN fits a curve
 var kl = KANLayer(1, 1, 5, 3)

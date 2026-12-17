@@ -156,7 +156,10 @@ class _BatchNormBase(Module):
         self.bias = _l_const([num_features], 0.0)
         self.register_buffer("running_mean", _l_buffer([num_features], 0.0))
         self.register_buffer("running_var", _l_buffer([num_features], 1.0))
+        self.register_buffer("num_batches_tracked", Tensor(0.0, false, []))
     def _bn(self, x):
+        if self.training:
+            self.num_batches_tracked.data = self.num_batches_tracked.data + 1.0
         return _fn_batch_norm(x, self.running_mean, self.running_var, self.weight, self.bias, self.training, self.momentum, self.eps)
     def extra_repr(self):
         return str(self.num_features) + ", eps=" + str(self.eps) + ", momentum=" + str(self.momentum)
@@ -406,8 +409,8 @@ class GLU(Module):
         self.half = int(in_dim / 2)
     def forward(self, x):
         var t = _t_wrap(x)
-        var a = t.slice(-1, 0, self.half)
-        var b = t.slice(-1, self.half, self.in_dim)
+        var a = t.slice_dim(-1, 0, self.half)
+        var b = t.slice_dim(-1, self.half, self.in_dim)
         return a * b.sigmoid()
 
 class SwiGLU(Module):

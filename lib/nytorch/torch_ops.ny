@@ -16,6 +16,12 @@
 
 import "lib/nytorch/tensor.ny"
 
+# `slice` is a prelude class: inside a function installed on Tensor a bare
+# slice(...) would resolve to the Tensor.slice method, so keep an alias.
+var _o_slice = slice
+var _o_pyfloat = float
+var _o_pyint = int
+
 # ── small helpers ───────────────────────────────────────────────────────────
 def _o_dtype(t, name):
     t._dtype = name
@@ -474,7 +480,7 @@ def _o_getitem(a, idx):
         var fill = []
         var f = 0
         while f < nd - consumed:
-            fill.append(slice(none, none, none))
+            fill.append(_o_slice(none, none, none))
             f = f + 1
         items = items[0:ell] + fill + items[ell + 1:]
     var t = a
@@ -520,6 +526,8 @@ def _o_getitem(a, idx):
     return t
 
 def _m_getitem(self, idx):
+    if self._mm != none and (idx == 0 or idx == 1) and type(idx) == "int":
+        return self._mm[idx]
     return _o_getitem(self, idx)
 
 # the flat positions in `a` that a[idx] refers to (an index map is indexed the
@@ -562,7 +570,7 @@ def _o_shadow(a):
     if a.requires_grad:
         s._prev = a._prev
         s._bw = a._bw
-        s.grad = none
+        s._g = none
     s._dtype = a._dtype
     return s
 
@@ -582,7 +590,7 @@ def _o_adopt(a, r):
         a.requires_grad = true
         a._prev = r._prev
         a._bw = r._bw
-        a.grad = none
+        a._g = none
     return a
 
 def _o_inplace(a, fn):
@@ -1096,11 +1104,21 @@ def _m_cumprod(self, dim):
     return _o_cum("prod", self, dim)
 
 def _o_named(values, indices):
-    # (values, indices) that reads as a tuple and as its values
-    values.indices = indices
-    values.values = values
-    values._mm = [values, indices]
-    return values
+    # torch.return_types.*: a (values, indices) pair.  The result is a tensor
+    # standing for `values` (older code used max(dim) as a plain tensor) that
+    # also unpacks as (values, indices), indexes as [0] / [1] and carries
+    # .values / .indices.
+    var r = Tensor(values.data, values.requires_grad, values.shape)
+    if values.requires_grad:
+        r._prev = [values]
+        def _bw(g):
+            values._acc(g)
+        r._bw = _bw
+    r._dtype = values._dtype
+    r.values = values
+    r.indices = indices
+    r._mm = [values, indices]
+    return r
 
 def _o_cumarg(op, a, dim):
     var d = _o_dim(dim, len(a.shape))
@@ -2008,11 +2026,11 @@ def _m_cdist(self, other, p=2.0):
     return _t_bin("pow", _t_reduce("sum", _t_bin("pow", _t_un("abs", diff), Tensor(float(p))), -1, false, 1.0), Tensor(1.0 / float(p)))
 
 def _m_dist(self, other, p=2):
-    return _m_norm2(_t_bin("sub", self, _t_wrap(other)), p)
+    return _m_norm2(_t_bin("sub", self, _t_wrap(other)), none, false, p)
 
 def _o_pairwise_distance(x1, x2, p=2.0, eps=0.000001, keepdim=false):
     var diff = _t_bin("add", _t_bin("sub", _t_wrap(x1), _t_wrap(x2)), Tensor(float(eps)))
-    return _m_norm2(diff, p, -1, keepdim)
+    return _m_norm2(diff, -1, keepdim, p)
 
 def _o_cosine_similarity(x1, x2, dim=1, eps=0.00000001):
     var a = _t_wrap(x1)
@@ -2321,8 +2339,14 @@ def _m_bool_truth(self):
 def _m_contains(self, x):
     return _m_any(_t_bin("eq", self.detach(), _t_wrap(x))).item() != 0
 
-def _m_index_op(self, i):
-    return int(self.item())
+def _m_index_op(self):
+    return _o_pyint(self.item())
+
+def _m_float_dunder(self):
+    return _o_pyfloat(self.item())
+
+def _m_int_dunder(self):
+    return _o_pyint(self.item())
 
 # element-wise operators
 def _m_lt(self, o):
@@ -2367,6 +2391,33 @@ def _m_pos(self):
     return self
 def _m_rtruediv(self, o):
     return _t_bin("div", _t_wrap(o), self)
+
+def _m_unfold(self, dimension, size, step):
+    var d = _o_dim(dimension, len(self.shape))
+    var n = self.shape[d]
+    if size > n:
+        raise RuntimeError("maximum size for tensor at dimension " + str(d) + " is " + str(n) + " but size is " + str(size))
+    var nw = (n - size) // step + 1
+    var idx = []
+    var w = 0
+    while w < nw:
+        var k = 0
+        while k < size:
+            idx.append(w * step + k)
+            k = k + 1
+        w = w + 1
+    var g = _t_index_select(self, d, idx)
+    var s = self.shape
+    var r = _t_reshape(g, s[0:d] + [nw, size] + s[d + 1:])
+    var order = list(range(len(r.shape)))
+    var moved = order[0:d + 1] + order[d + 2:] + [d + 1]
+    return _t_permute(r, moved)
+
+def _m_is_cuda(self):
+    return false
+
+def _o_ip_index_put(sh, indices, values, accumulate=false):
+    return _m_index_put(sh, indices, values, accumulate)
 
 def _m_masked_fill_op(self, mask, value):
     return _m_masked_fill(self, mask, value)
@@ -2587,7 +2638,7 @@ def _o_install_tensor_methods():
         "masked_fill": _m_masked_fill, "masked_select": _m_masked_select, "masked_scatter": _m_masked_scatter,
         "gather": _m_gather, "take_along_dim": _m_take_along_dim, "scatter": _m_scatter, "scatter_add": _m_scatter_add,
         "scatter_reduce": _m_scatter_reduce, "index_add": _m_index_add, "index_copy": _m_index_copy,
-        "index_fill": _m_index_fill, "take": _m_take, "put": _m_put, "index_put": _m_index_put,
+        "index_fill": _m_index_fill, "take": _m_take, "put": _m_put, "index_put": _m_index_put, "unfold": _m_unfold, "where": _m_where1,
         "cumsum": _m_cumsum, "cumprod": _m_cumprod, "cummax": _m_cummax, "cummin": _m_cummin,
         "logcumsumexp": _m_logcumsumexp, "diff": _m_diff,
         "argsort": _m_argsort, "sort": _m_sort, "msort": _m_msort, "topk": _m_topk, "kthvalue": _m_kthvalue,
@@ -2612,7 +2663,7 @@ def _o_install_tensor_methods():
         "storage_offset": _m_storage_offset, "data_ptr": _m_data_ptr,
         "new_tensor": _m_new_tensor, "new_zeros": _m_new_zeros, "new_ones": _m_new_ones, "new_full": _m_new_full,
         "new_empty": _m_new_empty, "register_hook": _m_register_hook,
-        "__iter__": _m_iter, "__bool__": _m_bool_truth, "__contains__": _m_contains, "__index__": _m_index_op,
+        "__float__": _m_float_dunder, "__int__": _m_int_dunder, "__iter__": _m_iter, "__bool__": _m_bool_truth, "__contains__": _m_contains, "__index__": _m_index_op,
         "__lt__": _m_lt, "__le__": _m_le, "__gt__": _m_gt, "__ge__": _m_ge,
         "__mod__": _m_mod, "__rmod__": _m_rmod, "__floordiv__": _m_floordiv, "__rfloordiv__": _m_rfloordiv,
         "__rpow__": _m_rpow, "__rmatmul__": _m_rmatmul, "__abs__": _m_abs_op, "__invert__": _m_invert,
@@ -2640,7 +2691,7 @@ def _o_install_tensor_methods():
         "neg_": _o_ip_neg, "index_add_": _o_ip_index_add, "scatter_": _o_ip_scatter, "scatter_add_": _o_ip_scatter_add,
         "index_fill_": _o_ip_index_fill, "index_copy_": _o_ip_index_copy, "tril_": _o_ip_tril, "triu_": _o_ip_triu,
         "remainder_": _o_ip_remainder, "fmod_": _o_ip_fmod, "clamp_min_": _o_ip_clamp_min, "clamp_max_": _o_ip_clamp_max,
-        "put_": _o_ip_put, "masked_scatter_": _o_ip_masked_scatter
+        "put_": _o_ip_put, "index_put_": _o_ip_index_put, "masked_scatter_": _o_ip_masked_scatter
     }
     var ik = list(ip.keys())
     i = 0
@@ -2735,4 +2786,457 @@ Tensor.T = property(_m_T)
 Tensor.mT = property(_m_mT)
 Tensor.dtype = property(_m_dtype)
 Tensor.device = property(_m_device)
+Tensor.is_cuda = property(_m_is_cuda)
 Tensor.is_leaf = property(_m_is_leaf)
+
+# ── creation functions with PyTorch's calling forms ─────────────────────────
+def _tc_size(args):
+    return _o_shape_args(args)
+
+def _tc_zeros(self, *size, requires_grad=false, dtype=none, device=none, out=none, layout=none, pin_memory=false):
+    var s = _tc_size(size)
+    var t = _o_zeros(s)
+    t.requires_grad = requires_grad
+    return _tc_cast(t, dtype)
+
+def _tc_ones(self, *size, requires_grad=false, dtype=none, device=none, out=none, layout=none, pin_memory=false):
+    var s = _tc_size(size)
+    var t = _o_full(s, 1.0)
+    t.requires_grad = requires_grad
+    return _tc_cast(t, dtype)
+
+def _tc_empty(self, *size, requires_grad=false, dtype=none, device=none, out=none, layout=none, pin_memory=false):
+    return _tc_zeros(self, *size, requires_grad=requires_grad, dtype=dtype)
+
+def _tc_cast(t, dtype):
+    if dtype == none:
+        return t
+    var r = _o_cast(t.detach(), dtype)
+    r.requires_grad = t.requires_grad
+    return r
+
+def _tc_full(self, size, fill_value, requires_grad=false, dtype=none, device=none):
+    var t = _o_full(_o_list(size), float(fill_value))
+    t.requires_grad = requires_grad
+    return _tc_cast(t, dtype)
+
+def _tc_rand(self, *size, requires_grad=false, dtype=none, device=none, generator=none):
+    var s = _tc_size(size)
+    var t = Tensor(_t_fix(nt_rand(s), s), requires_grad, s)
+    return t
+
+def _tc_randn(self, *size, requires_grad=false, dtype=none, device=none, generator=none):
+    var s = _tc_size(size)
+    var t = Tensor(_t_fix(nt_randn(s), s), requires_grad, s)
+    return t
+
+def _tc_randint(self, low, high=none, size=none, dtype=none, device=none, generator=none):
+    var lo = low
+    var hi = high
+    var sz = size
+    if size == none:
+        # randint(high, size)
+        sz = high
+        hi = low
+        lo = 0
+    var s = _o_list(sz)
+    return _o_int(Tensor(_t_fix(nt_randint(lo, hi, s), s), false, s))
+
+def _tc_randperm(self, n, dtype=none, device=none, generator=none):
+    return _o_int(Tensor(nt_randperm(n), false, [n]))
+
+def _tc_like(self, t, fill, requires_grad=false, dtype=none):
+    var r = _o_full(t.shape, fill)
+    r.requires_grad = requires_grad
+    return _tc_cast(r, dtype)
+
+def _tc_zeros_like(self, t, requires_grad=false, dtype=none, device=none):
+    return _tc_like(self, _t_wrap(t), 0.0, requires_grad, dtype)
+
+def _tc_ones_like(self, t, requires_grad=false, dtype=none, device=none):
+    return _tc_like(self, _t_wrap(t), 1.0, requires_grad, dtype)
+
+def _tc_empty_like(self, t, requires_grad=false, dtype=none, device=none):
+    return _tc_like(self, _t_wrap(t), 0.0, requires_grad, dtype)
+
+def _tc_full_like(self, t, fill_value, requires_grad=false, dtype=none, device=none):
+    return _tc_like(self, _t_wrap(t), float(fill_value), requires_grad, dtype)
+
+def _tc_rand_like(self, t, requires_grad=false, dtype=none, device=none):
+    var s = _t_wrap(t).shape
+    return Tensor(_t_fix(nt_rand(s), s), requires_grad, s)
+
+def _tc_randn_like(self, t, requires_grad=false, dtype=none, device=none):
+    var s = _t_wrap(t).shape
+    return Tensor(_t_fix(nt_randn(s), s), requires_grad, s)
+
+def _tc_randint_like(self, t, low, high=none, dtype=none, device=none):
+    var s = _t_wrap(t).shape
+    return _tc_randint(self, low, high, s)
+
+def _tc_logspace(self, start, end, steps, base=10.0, dtype=none, device=none, requires_grad=false):
+    var lin = nt_linspace(start, end, steps)
+    var d = nt_binary("pow", float(base), [], lin, [steps])[0]
+    return Tensor(d, requires_grad, [steps])
+
+def _tc_arange(self, start, end=none, step=1, dtype=none, device=none, requires_grad=false):
+    var a = start
+    var b = end
+    if end == none:
+        a = 0
+        b = start
+    var d = nt_arange(a, b, step)
+    var t = Tensor(d, requires_grad, [len(d)])
+    return _tc_cast(t, dtype)
+
+def _tc_linspace(self, start, end, steps, dtype=none, device=none, requires_grad=false):
+    return Tensor(nt_linspace(start, end, steps), requires_grad, [steps])
+
+def _tc_eye(self, n, m=none, dtype=none, device=none, requires_grad=false):
+    var r = nt_eye(n, m)
+    return Tensor(r[0], requires_grad, r[1])
+
+def _tc_tensor(self, data, dtype=none, device=none, requires_grad=false, pin_memory=false):
+    var t = data
+    if isinstance(data, Tensor):
+        t = Tensor(data.data if type(data.data) != "list" else list(data.data), requires_grad, data.shape)
+        t._dtype = data._dtype
+    else:
+        t = Tensor(data, requires_grad)
+    return _tc_cast(t, dtype)
+
+def _tc_as_tensor(self, data, dtype=none, device=none):
+    return _tc_cast(_t_wrap(data), dtype)
+
+def _tc_normal(self, mean=0.0, std=1.0, size=none, generator=none):
+    if isinstance(mean, Tensor) or isinstance(std, Tensor):
+        var m = _t_wrap(mean)
+        var sd = _t_wrap(std)
+        var shp = _o_bshape([m.shape, sd.shape])
+        var z = Tensor(_t_fix(nt_randn(shp), shp), false, shp)
+        return _t_bin("add", m, _t_bin("mul", z, sd))
+    var s = _o_list(size)
+    return Tensor(_t_fix(nt_normal(_o_prod(s), float(mean), float(std)), s), false, s)
+
+def _tc_bernoulli(self, input, p=none, generator=none):
+    var t = _t_wrap(input)
+    var u = nt_rand(t.shape)
+    var pr = t if p == none else _o_full(t.shape, float(p))
+    return _t_bin("lt", Tensor(_t_fix(u, t.shape), false, t.shape), pr)
+
+def _tc_multinomial(self, input, num_samples, replacement=false, generator=none):
+    var w = _t_wrap(input)
+    var two = len(w.shape) == 2
+    var rows = [w] if not two else _m_unbind(w, 0)
+    var out = []
+    var r = 0
+    while r < len(rows):
+        var p = list(_t_flat(rows[r].data))
+        var tot = 0.0
+        var i = 0
+        while i < len(p):
+            tot = tot + p[i]
+            i = i + 1
+        var picks = []
+        while len(picks) < num_samples:
+            var u = nt_rand([1])[0] * tot
+            var acc = 0.0
+            var j = 0
+            while j < len(p) - 1 and acc + p[j] <= u:
+                acc = acc + p[j]
+                j = j + 1
+            if p[j] <= 0:
+                j = 0
+                while j < len(p) - 1 and p[j] <= 0:
+                    j = j + 1
+            picks.append(float(j))
+            if not replacement:
+                tot = tot - p[j]
+                p[j] = 0.0
+        out.append(picks)
+        r = r + 1
+    if two:
+        var flat = []
+        for row in out:
+            flat = flat + row
+        return _o_int(Tensor(tensor(flat), false, [len(out), num_samples]))
+    return _o_int(Tensor(tensor(out[0]), false, [num_samples]))
+
+def _tc_tril_indices(self, row, col, offset=0):
+    var rs = []
+    var cs = []
+    var i = 0
+    while i < row:
+        var j = 0
+        while j < col:
+            if j - i <= offset:
+                rs.append(float(i))
+                cs.append(float(j))
+            j = j + 1
+        i = i + 1
+    return _o_int(Tensor(tensor(rs + cs), false, [2, len(rs)]))
+
+def _tc_triu_indices(self, row, col, offset=0):
+    var rs = []
+    var cs = []
+    var i = 0
+    while i < row:
+        var j = 0
+        while j < col:
+            if j - i >= offset:
+                rs.append(float(i))
+                cs.append(float(j))
+            j = j + 1
+        i = i + 1
+    return _o_int(Tensor(tensor(rs + cs), false, [2, len(rs)]))
+
+def _tc_hstack(self, tensors):
+    return _o_hstack(tensors)
+
+def _tc_vstack(self, tensors):
+    return _o_vstack(tensors)
+
+def _tc_dstack(self, tensors):
+    return _o_dstack(tensors)
+
+def _tc_column_stack(self, tensors):
+    return _o_column_stack(tensors)
+
+def _tc_meshgrid(self, *tensors, indexing="ij"):
+    var ts = tensors
+    if len(ts) == 1 and (type(ts[0]) == "list" or type(ts[0]) == "tuple"):
+        ts = ts[0]
+    return _o_meshgrid(list(ts), indexing)
+
+def _tc_broadcast_tensors(self, *tensors):
+    var ts = tensors
+    if len(ts) == 1 and (type(ts[0]) == "list" or type(ts[0]) == "tuple"):
+        ts = ts[0]
+    return _o_broadcast_tensors(list(ts))
+
+def _tc_broadcast_shapes(self, *shapes):
+    return _o_bshape([_o_list(s) for s in shapes])
+
+def _tc_atleast_1d(self, t):
+    return _o_atleast(t, 1)
+
+def _tc_atleast_2d(self, t):
+    return _o_atleast(t, 2)
+
+def _tc_atleast_3d(self, t):
+    return _o_atleast(t, 3)
+
+def _tc_einsum(self, eq, *operands):
+    var ops = operands
+    if len(ops) == 1 and (type(ops[0]) == "list" or type(ops[0]) == "tuple"):
+        ops = ops[0]
+    var ds = []
+    var ss = []
+    var i = 0
+    while i < len(ops):
+        var t = _t_wrap(ops[i])
+        ds.append(_t_flat(t.data))
+        ss.append(t.shape)
+        i = i + 1
+    var r = nt_einsum(eq, ds, ss)
+    var out = _t_newn(_t_fix(r[0], r[1]), r[1], [_t_wrap(o) for o in ops])
+    if out.requires_grad:
+        # backward: contract the output gradient with the other operands
+        var tens = [_t_wrap(o) for o in ops]
+        var lhs = eq.split("->")[0].split(",")
+        var rhs = eq.split("->")[1] if "->" in eq else _tc_implicit_out(lhs)
+        def _bw(g):
+            var gt = Tensor(g, false, out.shape)
+            var k = 0
+            while k < len(tens):
+                if tens[k].requires_grad:
+                    var parts = [rhs]
+                    var args = [gt]
+                    var m = 0
+                    while m < len(tens):
+                        if m != k:
+                            parts.append(lhs[m])
+                            args.append(Tensor(tens[m].data, false, tens[m].shape))
+                        m = m + 1
+                    var e2 = ",".join(parts) + "->" + lhs[k]
+                    var dd = []
+                    var sh = []
+                    for a in args:
+                        dd.append(_t_flat(a.data))
+                        sh.append(a.shape)
+                    var rr = nt_einsum(e2, dd, sh)
+                    tens[k]._acc(_t_fix(rr[0], rr[1]))
+                k = k + 1
+        out._bw = _bw
+    return out
+
+def _tc_implicit_out(lhs):
+    var counts = {}
+    for term in lhs:
+        for ch in term:
+            counts[ch] = counts.get(ch, 0) + 1
+    var letters = sorted([c for c in counts.keys() if counts[c] == 1])
+    return "".join(letters)
+
+def _tc_equal(self, a, b):
+    return _t_wrap(a).equal(_t_wrap(b))
+
+def _tc_cosine_similarity(self, x1, x2, dim=1, eps=0.00000001):
+    return _o_cosine_similarity(x1, x2, dim, eps)
+
+def _tc_pairwise_distance(self, x1, x2, p=2.0, eps=0.000001, keepdim=false):
+    return _o_pairwise_distance(x1, x2, p, eps, keepdim)
+
+def _tc_inner(self, a, b):
+    var x = _t_wrap(a)
+    var y = _t_wrap(b)
+    if len(x.shape) == 0 or len(y.shape) == 0:
+        return _t_bin("mul", x, y)
+    return _m_tensordot(x, y, ([len(x.shape) - 1], [len(y.shape) - 1]))
+
+def _tc_numel(self, t):
+    return _o_prod(_t_wrap(t).shape)
+
+def _tc_cov(self, input, correction=1, fweights=none, aweights=none):
+    var x = _t_wrap(input)
+    if len(x.shape) == 1:
+        x = _m_unsqueeze(x, 0)
+    var n = x.shape[1]
+    var mu = _t_reduce("mean", x, 1, true, 1.0)
+    var xc = _t_bin("sub", x, mu)
+    return _t_bin("div", _t_matmul(xc, _t_permute(xc, [1, 0])), Tensor(float(n - correction)))
+
+def _tc_corrcoef(self, input):
+    var c = _tc_cov(self, input)
+    var d = _t_un("sqrt", _m_diagonal(c))
+    return _t_bin("div", _t_bin("div", c, _m_unsqueeze(d, 1)), _m_unsqueeze(d, 0))
+
+def _tc_block_diag(self, *tensors):
+    var ts = [_o_atleast(t, 2) for t in tensors]
+    var rows = 0
+    var cols = 0
+    for t in ts:
+        rows = rows + t.shape[0]
+        cols = cols + t.shape[1]
+    var r0 = 0
+    var c0 = 0
+    var parts = []
+    for t in ts:
+        var left = _o_zeros([t.shape[0], c0])
+        var right = _o_zeros([t.shape[0], cols - c0 - t.shape[1]])
+        parts.append(_t_cat([left, t, right], 1))
+        c0 = c0 + t.shape[1]
+    return _t_cat(parts, 0)
+
+def _tc_cartesian_prod(self, *tensors):
+    var g = _o_meshgrid(list(tensors), "ij")
+    return _t_stack([_t_reshape(x, [-1]) for x in g], 1)
+
+def _tc_combinations(self, input, r=2, with_replacement=false):
+    var x = _t_wrap(input)
+    var n = x.shape[0]
+    var idx = []
+    def rec(start, cur):
+        if len(cur) == r:
+            idx.append(list(cur))
+            return
+        var i = start
+        while i < n:
+            cur.append(i)
+            rec(i if with_replacement else i + 1, cur)
+            cur.pop()
+            i = i + 1
+    rec(0, [])
+    if len(idx) == 0:
+        return _o_zeros([0, r])
+    var cols = []
+    var c = 0
+    while c < r:
+        cols.append(_t_index_select(x, 0, [row[c] for row in idx]))
+        c = c + 1
+    return _t_stack(cols, 1)
+
+def _tc_gradient(self, input, spacing=1.0, dim=none, edge_order=1):
+    var x = _t_wrap(input)
+    var dims = list(range(len(x.shape))) if dim == none else _o_list(dim)
+    var outs = []
+    for d in dims:
+        var n = x.shape[d]
+        var h = float(spacing)
+        var mid = _t_bin("div", _t_bin("sub", _t_slice(x, d, 2, n, 1), _t_slice(x, d, 0, n - 2, 1)), Tensor(2.0 * h))
+        var first = _t_bin("div", _t_bin("sub", _t_slice(x, d, 1, 2, 1), _t_slice(x, d, 0, 1, 1)), Tensor(h))
+        var last = _t_bin("div", _t_bin("sub", _t_slice(x, d, n - 1, n, 1), _t_slice(x, d, n - 2, n - 1, 1)), Tensor(h))
+        outs.append(_t_cat([first, mid, last], d))
+    return tuple(outs)
+
+def _tc_histogram(self, input, bins, range=none, weight=none, density=false):
+    var x = _t_wrap(input)
+    var d = _t_flat(x.data)
+    var lo = 0.0
+    var hi = 1.0
+    if range != none:
+        lo = float(range[0])
+        hi = float(range[1])
+    else:
+        lo = d[0]
+        hi = d[0]
+        for v in d:
+            if v < lo:
+                lo = v
+            if v > hi:
+                hi = v
+    var edges = nt_linspace(lo, hi, bins + 1)
+    var counts = [0.0] * bins
+    var w = none if weight == none else _t_flat(_t_wrap(weight).data)
+    var i = 0
+    while i < len(d):
+        var v = d[i]
+        if v >= lo and v <= hi:
+            var b = int((v - lo) / (hi - lo) * bins)
+            if b >= bins:
+                b = bins - 1
+            counts[b] = counts[b] + (1.0 if w == none else w[i])
+        i = i + 1
+    var h = Tensor(tensor(counts), false, [bins])
+    if density:
+        var tot = 0.0
+        for c in counts:
+            tot = tot + c
+        var width = (hi - lo) / bins
+        h = _t_bin("div", h, Tensor(tot * width))
+    return _NamedTuple2(h, Tensor(edges, false, [bins + 1]), "hist", "bin_edges")
+
+def _o_install_creation():
+    var table = {
+        "zeros": _tc_zeros, "ones": _tc_ones, "empty": _tc_empty, "full": _tc_full, "rand": _tc_rand,
+        "randn": _tc_randn, "randint": _tc_randint, "randperm": _tc_randperm, "zeros_like": _tc_zeros_like,
+        "ones_like": _tc_ones_like, "empty_like": _tc_empty_like, "full_like": _tc_full_like,
+        "rand_like": _tc_rand_like, "randn_like": _tc_randn_like, "randint_like": _tc_randint_like,
+        "logspace": _tc_logspace, "arange": _tc_arange, "linspace": _tc_linspace, "eye": _tc_eye,
+        "tensor": _tc_tensor, "as_tensor": _tc_as_tensor, "normal": _tc_normal, "bernoulli": _tc_bernoulli,
+        "multinomial": _tc_multinomial, "tril_indices": _tc_tril_indices, "triu_indices": _tc_triu_indices,
+        "hstack": _tc_hstack, "vstack": _tc_vstack, "dstack": _tc_dstack, "column_stack": _tc_column_stack,
+        "meshgrid": _tc_meshgrid, "broadcast_tensors": _tc_broadcast_tensors, "broadcast_shapes": _tc_broadcast_shapes,
+        "atleast_1d": _tc_atleast_1d, "atleast_2d": _tc_atleast_2d, "atleast_3d": _tc_atleast_3d,
+        "einsum": _tc_einsum, "inner": _tc_inner, "ger": _o_mk_tmethod("outer"), "equal": _tc_equal, "cosine_similarity": _tc_cosine_similarity,
+        "pairwise_distance": _tc_pairwise_distance, "numel": _tc_numel, "cov": _tc_cov, "corrcoef": _tc_corrcoef,
+        "block_diag": _tc_block_diag, "cartesian_prod": _tc_cartesian_prod, "combinations": _tc_combinations,
+        "gradient": _tc_gradient, "histogram": _tc_histogram
+    }
+    var ks = list(table.keys())
+    var i = 0
+    while i < len(ks):
+        setattr(_Torch, ks[i], table[ks[i]])
+        i = i + 1
+    Tensor.searchsorted = _m_searchsorted
+    Tensor.bucketize = _m_bucketize
+    setattr(_Torch, "searchsorted", _tc_searchsorted)
+    _Torch.bucketize = _tc_bucketize
+
+def _tc_searchsorted(self, sorted_sequence, values, out_int32=false, right=false, side=none, sorter=none):
+    return _m_searchsorted(_t_wrap(sorted_sequence), values, right, side)
+
+def _tc_bucketize(self, input, boundaries, right=false, out_int32=false):
+    return _m_bucketize(_t_wrap(input), boundaries, right)
+
+_o_install_creation()

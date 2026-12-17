@@ -9,7 +9,7 @@
 #   var y = Variable(tensor([3.0, 4.0]), true)
 #   var z = x.mul(y).sum()
 #   z.backward()
-#   x.grad     # [3.0, 4.0]
+#   x._g     # [3.0, 4.0]
 #
 # The small layers below (LinearVar, LinearLayerVar, MLPVar, LinearMatVar,
 # MLPMatVar) and SGDVar/AdamVar predate nn.Module and torch.optim-style
@@ -56,16 +56,16 @@ class SGDVar:
         var i = 0
         while i < len(self.params):
             var p = self.params[i]
-            if p.grad != none:
+            if p._g != none:
                 if type(p.data) == "list":
-                    nt_axpy(p.data, 0.0 - self.lr, p.grad)
+                    nt_axpy(p.data, 0.0 - self.lr, p._g)
                 else:
-                    p.data = p.data - self.lr * p.grad
+                    p.data = p.data - self.lr * p._g
             i = i + 1
     def zero_grad(self):
         var i = 0
         while i < len(self.params):
-            self.params[i].grad = none
+            self.params[i]._g = none
             i = i + 1
 
 # n_out independent LinearVar units stacked into one vector output.
@@ -113,7 +113,7 @@ class MLPVar:
             i = i + 1
         return out
 
-# Bias-corrected Adam on Variable.grad (the native in-place update).
+# Bias-corrected Adam on Variable._g (the native in-place update).
 class AdamVar:
     def __init__(self, params, lr, beta1, beta2, eps):
         self.params = params
@@ -132,16 +132,16 @@ class AdamVar:
     def zero_grad(self):
         var i = 0
         while i < len(self.params):
-            self.params[i].grad = none
+            self.params[i]._g = none
             i = i + 1
     def step(self):
         self.t = self.t + 1
         var i = 0
         while i < len(self.params):
             var p = self.params[i]
-            if p.grad != none:
+            if p._g != none:
                 var d = _t_flat(p.data)
-                nt_adam_step(d, _t_flat(p.grad), self.m[i], self.v[i], self.lr, self.beta1, self.beta2, self.eps, 0.0, self.t, false)
+                nt_adam_step(d, _t_flat(p._g), self.m[i], self.v[i], self.lr, self.beta1, self.beta2, self.eps, 0.0, self.t, false)
                 if type(p.data) != "list":
                     p.data = d[0]
             i = i + 1

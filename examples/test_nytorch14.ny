@@ -385,7 +385,7 @@ torch.manual_seed(1)
 var lrf_model = Sequential(Linear(2, 8), ReLU(), Linear(8, 1))
 var lrf_opt = SGD(lrf_model.parameters(), 0.001)
 var lrf_data = [[Tensor([[0.0, 1.0], [1.0, 0.0], [1.0, 1.0], [0.5, 0.5]]), Tensor([[1.0], [1.0], [2.0], [1.0]])]]
-var lrf_w0 = lrf_model.state_dict()["layers.0.weight"].clone()
+var lrf_w0 = lrf_model.state_dict()["0.weight"].clone()
 var lr_finder = LearningRateFinder(lrf_model, lrf_opt, 1e-4, 10.0, 100)
 assert_eq("LRFinder name", lr_finder.get_name(), "LearningRateFinder")
 var lr_result = lr_finder.run(lrf_data)
@@ -393,7 +393,7 @@ assert_true("LRFinder best_lr > 0", lr_result["best_lr"] > 0.0)
 assert_true("LRFinder min_loss >= 0", lr_result["min_loss"] >= 0.0)
 assert_true("LRFinder stops at divergence or after n_steps", lr_result["n_steps"] > 10 and lr_result["n_steps"] <= 100)
 assert_true("LRFinder suggestion lies in the range", lr_result["best_lr"] >= 1e-4 and lr_result["best_lr"] <= 10.0)
-assert_true("LRFinder restores the weights", lrf_model.state_dict()["layers.0.weight"].allclose(lrf_w0))
+assert_true("LRFinder restores the weights", lrf_model.state_dict()["0.weight"].allclose(lrf_w0))
 var summary = lr_finder.plot_summary()
 assert_true("LRFinder summary non-empty", len(summary) > 10)
 
@@ -515,12 +515,12 @@ var sig_a = [0.5, -0.2, 0.3, 0.9, -0.4, 0.1, 0.7, 0.2]
 var sig_b = [0.5, -0.2, 0.3, 0.9, 5.0, 5.0, 5.0, 5.0]
 var ta = tcn2.forward(sig_a, false)
 var tb = tcn2.forward(sig_b, false)
-assert_true("TCN: outputs up to t=3 ignore later inputs", ta.slice(1, 0, 4).allclose(tb.slice(1, 0, 4)))
-assert_true("TCN: later outputs do change", not ta.slice(1, 4, 8).allclose(tb.slice(1, 4, 8)))
+assert_true("TCN: outputs up to t=3 ignore later inputs", ta.slice_dim(1, 0, 4).allclose(tb.slice_dim(1, 0, 4)))
+assert_true("TCN: later outputs do change", not ta.slice_dim(1, 4, 8).allclose(tb.slice_dim(1, 4, 8)))
 var wn2 = WaveNet(4, 2, 1, 8)
 var la = wn2.logits(sig_a)
 var lb = wn2.logits(sig_b)
-assert_true("WaveNet is causal", la.slice(1, 0, 4).allclose(lb.slice(1, 0, 4)))
+assert_true("WaveNet is causal", la.slice_dim(1, 0, 4).allclose(lb.slice_dim(1, 0, 4)))
 
 # the speech recogniser learns one utterance through the CTC loss
 torch.manual_seed(7)

@@ -88,16 +88,16 @@ CORE = {
 LOOKUP = {
     "torch.*": "hasattr(torch, {n!r})",
     "Tensor": "(hasattr(Tensor, {n!r}) or hasattr(_probe_t, {n!r}))",
-    "nn": "{n!r} in globals()",
+    "nn": "hasattr(torch.nn, {n!r})",
     "Module": "(hasattr(Module, {n!r}) or hasattr(_probe_m, {n!r}))",
     "F": "hasattr(F, {n!r})",
-    "init": "(\"init\" in globals() and hasattr(init, {n!r}))",
-    "optim": "{n!r} in globals()",
+    "init": "hasattr(torch.nn.init, {n!r})",
+    "optim": "hasattr(torch.optim, {n!r})",
     "Optimizer": "(hasattr(Optimizer, {n!r}) or hasattr(_probe_o, {n!r}))",
-    "lr_scheduler": "{n!r} in globals()",
-    "data": "{n!r} in globals()",
-    "autograd": "(\"autograd\" in globals() and hasattr(autograd, {n!r}.split('.')[0]))",
-    "utils": "{n!r} in globals()",
+    "lr_scheduler": "hasattr(torch.optim.lr_scheduler, {n!r})",
+    "data": "hasattr(torch.utils.data, {n!r})",
+    "autograd": "hasattr(torch.autograd, {n!r}.split('.')[0])",
+    "utils": "hasattr(torch.nn.utils, {n!r})",
 }
 
 

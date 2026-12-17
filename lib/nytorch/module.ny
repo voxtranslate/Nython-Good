@@ -19,6 +19,9 @@
 import "lib/nytorch/tensor.ny"
 
 class Module:
+    # names of list fields whose items are named by index alone ("0.weight",
+    # as nn.Sequential / nn.ModuleList), not "layers.0.weight"
+    _flat_lists = []
     def __init__(self):
         self.training = true
         self._buffer_names = []
@@ -31,7 +34,9 @@ class Module:
 
     # ── discovery ───────────────────────────────────────────────────────────
     def _field_names(self):
-        return sorted(self.fields())
+        # registration (assignment) order, as PyTorch: parameters() and
+        # state_dict() list weight before bias, layer 0 before layer 1
+        return list(self.fields())
 
     def named_children(self):
         var out = []
@@ -44,9 +49,13 @@ class Module:
                 out.append([nm, v])
             elif type(v) == "list":
                 var j = 0
+                var flat = nm in self._flat_lists
                 while j < len(v):
                     if isinstance(v[j], Module):
-                        out.append([nm + "." + str(j), v[j]])
+                        if flat:
+                            out.append([str(j), v[j]])
+                        else:
+                            out.append([nm + "." + str(j), v[j]])
                     j = j + 1
             i = i + 1
         return out
@@ -76,12 +85,16 @@ class Module:
                     out.append([prefix + nm, v])
             elif type(v) == "list":
                 var j = 0
+                var flatp = nm in self._flat_lists
                 while j < len(v):
                     if is_parameter(v[j]):
                         var k2 = id(v[j])
                         if not seen.has_key(k2):
                             seen[k2] = true
-                            out.append([prefix + nm + "." + str(j), v[j]])
+                            if flatp:
+                                out.append([prefix + str(j), v[j]])
+                            else:
+                                out.append([prefix + nm + "." + str(j), v[j]])
                     j = j + 1
             i = i + 1
         var ch = self.named_children()
@@ -188,7 +201,7 @@ class Module:
         var ps = self.parameters()
         var i = 0
         while i < len(ps):
-            ps[i].grad = none
+            ps[i]._g = none
             i = i + 1
 
     def requires_grad_(self, flag):
@@ -217,6 +230,7 @@ class Module:
 
 # ── containers ──────────────────────────────────────────────────────────────
 class Sequential(Module):
+    _flat_lists = ["layers"]
     # Sequential(m1, m2, ...) (up to 16) or Sequential([m1, m2, ...]).
     # (Fixed optional arguments rather than *mods: a constructor's *args
     # arrive empty on the interpreter.)
@@ -256,6 +270,7 @@ class Sequential(Module):
 
 
 class ModuleList(Module):
+    _flat_lists = ["items"]
     def __init__(self, mods):
         super().__init__()
         self.items = []
@@ -557,6 +572,11 @@ def _fn_bce_logits(x, target, pos_weight, reduction):
     var xs = x.shape
     if t.shape != xs:
         raise ValueError("target shape " + str(t.shape) + " does not match input shape " + str(xs))
+    if isinstance(pos_weight, Tensor):
+        # a per-class weight: composed from tensor ops (the kernel takes a scalar)
+        var pwt = pos_weight
+        var l = _t_bin("add", _t_bin("mul", _t_bin("mul", pwt, t), _t_un("softplus", _t_un("neg", x))), _t_bin("mul", _t_bin("sub", Tensor(1.0), t), _t_un("softplus", x)))
+        return _fn_reduce(l, reduction)
     var r = nt_bce_logits(_t_flat(x.data), _t_flat(t.data), pos_weight, reduction)
     var ls = []
     var d = r[0]
@@ -800,9 +820,9 @@ class _Functional:
         if dim == none:
             dim = -1
         return _fn_cosine_similarity(a, b, dim, eps)
-    def normalize(self, x, dim=none, eps=0.000000000001):
-        if dim == none:
-            dim = -1
-        return _fn_normalize(x, dim, eps)
+    def normalize(self, x, p=2.0, dim=1, eps=0.000000000001):
+        var t = _t_wrap(x)
+        var n = _t_un("sqrt", _t_reduce("sum", _t_un("square", t), dim, true, 1.0)) if p == 2.0 else _t_bin("pow", _t_reduce("sum", _t_bin("pow", _t_un("abs", t), Tensor(float(p))), dim, true, 1.0), Tensor(1.0 / float(p)))
+        return _t_bin("div", t, _t_uns("clamp_min", n, float(eps)))
 
 var F = _Functional()

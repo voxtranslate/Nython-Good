@@ -536,9 +536,9 @@ class SelectiveSSM(Module):
     # one step from state h (dim, N): returns [y (dim,), new h]
     def _step(self, xt, h):
         var p = self.x_proj.forward(xt)
-        var dt = self.dt_proj.forward(p.slice(0, 0, self.dt_rank)).softplus()
-        var B = p.slice(0, self.dt_rank, self.dt_rank + self.state_dim)
-        var C = p.slice(0, self.dt_rank + self.state_dim, self.dt_rank + 2 * self.state_dim)
+        var dt = self.dt_proj.forward(p.slice_dim(0, 0, self.dt_rank)).softplus()
+        var B = p.slice_dim(0, self.dt_rank, self.dt_rank + self.state_dim)
+        var C = p.slice_dim(0, self.dt_rank + self.state_dim, self.dt_rank + 2 * self.state_dim)
         var A = self.A_log.exp().neg()
         var dA = self.discretize(dt, A)
         var dBx = (dt * xt).unsqueeze(1) * B.unsqueeze(0)
@@ -618,8 +618,8 @@ class MambaBlock(Module):
     def forward(self, x):
         var xt = _t_wrap(x)
         var xz = self.in_proj.forward(self.norm.forward(xt))
-        var xi = xz.slice(0, 0, self.d_inner)
-        var z = xz.slice(0, self.d_inner, 2 * self.d_inner)
+        var xi = xz.slice_dim(0, 0, self.d_inner)
+        var z = xz.slice_dim(0, self.d_inner, 2 * self.d_inner)
         var xc = self._conv_step(xi).silu()
         var y = self.ssm.forward(xc) * z.silu()
         return xt + self.out_proj.forward(y)
@@ -742,12 +742,12 @@ class DiTBlock(Module):
             X = X.unsqueeze(0)
         var h = self.hidden_dim
         var mod = self.adaLN.forward(_t_wrap(t_emb).silu())
-        var shift_msa = mod.slice(0, 0, h)
-        var scale_msa = mod.slice(0, h, 2 * h)
-        var gate_msa = mod.slice(0, 2 * h, 3 * h)
-        var shift_mlp = mod.slice(0, 3 * h, 4 * h)
-        var scale_mlp = mod.slice(0, 4 * h, 5 * h)
-        var gate_mlp = mod.slice(0, 5 * h, 6 * h)
+        var shift_msa = mod.slice_dim(0, 0, h)
+        var scale_msa = mod.slice_dim(0, h, 2 * h)
+        var gate_msa = mod.slice_dim(0, 2 * h, 3 * h)
+        var shift_mlp = mod.slice_dim(0, 3 * h, 4 * h)
+        var scale_mlp = mod.slice_dim(0, 4 * h, 5 * h)
+        var gate_mlp = mod.slice_dim(0, 5 * h, 6 * h)
         X = X + gate_msa * self.self_attention(self.adaln_modulate(self.norm1.forward(X), shift_msa, scale_msa))
         X = X + gate_mlp * self.mlp_forward(self.adaln_modulate(self.norm2.forward(X), shift_mlp, scale_mlp))
         if single:
@@ -832,8 +832,8 @@ class DiffusionTransformer(Module):
             tokens = self.blocks[i].forward(tokens, c)
             i = i + 1
         var m = self.final_adaLN.forward(c.silu())
-        var shift = m.slice(0, 0, self.hidden_dim)
-        var scale = m.slice(0, self.hidden_dim, 2 * self.hidden_dim)
+        var shift = m.slice_dim(0, 0, self.hidden_dim)
+        var scale = m.slice_dim(0, self.hidden_dim, 2 * self.hidden_dim)
         var out = self.final_linear.forward(self.final_norm.forward(tokens) * (scale + 1.0) + shift)
         return out.reshape([self.input_dim])
 
@@ -1124,14 +1124,14 @@ class EnergyBasedModel(Module):
         var ps = self.parameters()
         var i = 0
         while i < len(ps):
-            saved.append(ps[i].grad)
+            saved.append(ps[i]._g)
             i = i + 1
         self.energy_tensor(xt).backward()
         i = 0
         while i < len(ps):
-            ps[i].grad = saved[i]
+            ps[i]._g = saved[i]
             i = i + 1
-        return Tensor(xt.grad)
+        return Tensor(xt._g)
 
     def langevin_step(self, x, step_size):
         var xt = _t_wrap(x).detach()
@@ -1260,10 +1260,10 @@ class xLSTMCell(Module):
     def forward_sLSTM(self, x):
         var H = self.hidden_dim
         var g = self.gates.forward(torch.cat([self._in(x), Tensor(self.h)], 0))
-        var it = g.slice(0, 0, H)
-        var ft = g.slice(0, H, 2 * H)
-        var z = g.slice(0, 2 * H, 3 * H).tanh()
-        var o = g.slice(0, 3 * H, 4 * H).sigmoid()
+        var it = g.slice_dim(0, 0, H)
+        var ft = g.slice_dim(0, H, 2 * H)
+        var z = g.slice_dim(0, 2 * H, 3 * H).tanh()
+        var o = g.slice_dim(0, 3 * H, 4 * H).sigmoid()
         var m_prev = Tensor(self.m)
         var m = (ft + m_prev).maximum(it)
         var i_s = (it - m).exp()
@@ -1602,8 +1602,8 @@ class RotaryPositionalEncoding:
 
     def rotate_half(self, x):
         var t = _t_wrap(x)
-        var x1 = t.slice(-1, 0, self.half_dim)
-        var x2 = t.slice(-1, self.half_dim, self.dim)
+        var x1 = t.slice_dim(-1, 0, self.half_dim)
+        var x2 = t.slice_dim(-1, self.half_dim, self.dim)
         return torch.cat([x2.neg(), x1], t.dim() - 1)
 
     # x (dim,) at `position`, or (L, dim) / (..., L, dim) starting there

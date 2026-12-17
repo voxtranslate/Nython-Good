@@ -669,6 +669,89 @@ Verified merged (G, H, I, the main session's fixes and J): sweep 478 runs,
 cbp (80 units) and the API baseline clean; under Wine (64-bit) vm_audit124
 219, vm_audit119 85 and vm_audit125 14 pass on both engines.
 
+## 0z17. Round 91 (main session, part 2) — nytorch after PyTorch (vm_audit133)
+
+Asked: "complete our ... nytorch framework since it is still incomplete (use
+REA on pytorch and ameliorate it)". Method: a reverse-engineering pass first
+(`tools/nytorch_api_diff.py`: a curated list of 636 public names across torch.*,
+Tensor, nn, Module, F, init, optim, Optimizer, lr_scheduler, data, autograd, utils,
+each validated against real PyTorch 2.16 and looked up in nytorch) - **258 / 636
+(40.6%) before, 634 / 636 (99.7%) after** (the two left: `gradgradcheck`, which
+needs a differentiable backward, and `torch.solve`, removed from PyTorch) - then
+the gaps were filled and **checked against PyTorch's own numbers**:
+`examples/vm_audit133.ny` has 617 cases (values, gradients, shapes) whose expected
+values are computed by PyTorch in float64 (`PYTHONPATH=<torch> python3
+tools/vm_audit133_spec.py > examples/vm_audit133.ny`); each case is one expression
+valid in both languages. It passes on both engines. Sweep row:
+`tools/nytorch_api_baseline.json` (coverage may not shrink).
+
+New files (in `lib/nytorch.ny`'s order): `torch_ops.ny`, `linalg.ny`, `optim_api.ny`,
+`nn_functional.ny`, `nn_modules.ny`, `torch_api.ny`; natives in
+`src/builtins/nytensor.cpp` (25 more unary functions with gradients; `nt_cumulate`/
+`nt_cumarg`/`nt_argsort`/`nt_scatter`; batched `nt_linalg`: LU, Cholesky, Householder QR
+with LAPACK's signs, Jacobi eigh and SVD).
+
+- **Tensor/torch.\***: PyTorch's indexing (slices, `...`, None, bool masks, lists and
+  tensors, advanced indices combined as NumPy/PyTorch do), `__setitem__` through the same
+  machinery, ~190 methods/functions (cumsum/cumprod/cummax, sort/topk/kthvalue/median/
+  mode/unique, gather/scatter/scatter_reduce/index_*/put, flip/roll/rot90/tril/triu/diag*,
+  repeat/tile/repeat_interleave, split/chunk/unbind, meshgrid, trapz, cdist, kron,
+  tensordot, einsum with gradient, ...), comparisons producing bool tensors that carry
+  no gradient, `.dtype`/`.device`/`.T`/`.is_leaf`, `x.max(1)` that unpacks as
+  `(values, indices)`, `.values`/`.indices`, `[0]`/`[1]` and still works as a tensor.
+- **In-place ops** (`add_`, `zero_`, `copy_`, `masked_fill_`, `x[i] = v`, ...): computed
+  out of place from a *shadow* node (the tensor as it was) and written into the tensor's
+  storage; the tensor then becomes the result's node. In-place on a leaf that requires
+  grad is refused as in PyTorch. Known limit: an op whose backward reads its own output
+  (exp, sigmoid, tanh, softmax) followed by an in-place edit of that output differs from
+  PyTorch only in that PyTorch raises where nytorch computes with the new values.
+- **`x.grad` is a Tensor** (a view on the raw gradient list now kept in `_g`, which every
+  kernel and optimizer uses); `x.grad.zero_()` writes through. The tests that compared
+  `.grad` with a list read `.grad.data`. `backward()` no longer keeps intermediate
+  gradients (`retain_grad()` does), so a second `backward()` is correct, tensor hooks
+  (`register_hook`) run, `inputs=` restricts accumulation; `torch.autograd.grad`,
+  `Function`/`ctx`, `gradcheck`, `functional.{jacobian,hessian,jvp,vjp,hvp}`,
+  `torch.func.{grad,vmap,jacrev,hessian,functional_call}`, `checkpoint`. **Second
+  order**: the native backward is not differentiable, so `create_graph=True` raises;
+  hessian/hvp use a 4th-order central difference of the exact gradient (~1e-9).
+- **linalg** with gradients: inv, det, slogdet, cholesky, qr, eigh, svd (the gradient is
+  invariant under the sign gauge of singular vectors), solve, pinv, lstsq, matrix_exp
+  (scaling and squaring, differentiable), norms, cond, rank. Singular vectors' signs are
+  LAPACK-arbitrary: tests compare reconstructions.
+- **nn**: Module API (modules, named_modules, apply, hooks - forward/pre/full backward,
+  by wrapping the instance's forward, so a module without hooks pays nothing -,
+  get_submodule/parameter, buffers, dtype/device no-ops, `load_state_dict` strict with
+  PyTorch's message), **parameters in registration order** (the engines agree on field
+  order now; `Sequential` children are named `0.weight`, not `layers.0.weight`, so
+  PyTorch state dicts load), `num_batches_tracked`, ConvTranspose1d/2d, Conv3d, 3-d
+  pooling, adaptive pooling, InstanceNorm, Bilinear, EmbeddingBag, padding modules,
+  Upsample, PixelShuffle, Fold/Unfold, ModuleDict, ParameterList/Dict, Transformer
+  decoder and full Transformer, 10 more losses; F: every function in PyTorch's list
+  (interpolate nearest/bilinear/bicubic/area, grid_sample, affine_grid, sdpa, ...).
+  **Resampling is one idea**: adaptive pooling and every interpolation mode are a small
+  dense matrix per axis, `M_h @ x @ M_w^T` (two native batched matmuls; the backward is the
+  transposed matrices). Transposed convolution is the adjoint of the native convolution:
+  its forward is `nt_conv2d_bw`'s input gradient and its backward is `nt_conv2d`.
+- **optim**: `param_groups` (a view that follows edits both ways), several groups per
+  optimizer, add_param_group, state_dict/load_state_dict, zero_grad(set_to_none),
+  `step(closure)`, Adadelta, Adamax, RAdam, ASGD, Rprop, LBFGS (verified to 1e-12 against
+  PyTorch's iterates); lr_scheduler: the PyTorch formulas (chainable recursive forms for
+  ConstantLR/LinearLR/CosineAnnealingLR/PolynomialLR, `initial_lr`), plus
+  CosineAnnealingWarmRestarts, OneCycleLR, SequentialLR, ChainedScheduler,
+  MultiplicativeLR, ReduceLROnPlateau as PyTorch's; data: DataLoader with `__iter__`,
+  samplers, `default_collate`, `random_split`, Subset/ConcatDataset, IterableDataset;
+  `torch.nn.init`; namespaces `torch.nn/optim/utils.data/autograd/func/linalg`.
+- **Language traps found**: an object that has a method called `slice` loses `x[a:b]`
+  (the parser spells it `x.slice(a, b)`): **Tensor.slice was renamed `slice_dim`**;
+  inside a function attached to a class a bare `slice(...)` resolves to that class's
+  `slice` (keep `_o_slice = slice`); functions stored on a class become bound methods
+  (namespace objects hold plain functions as *instance* attributes).
+- **Not done**: Conv3d/pool3d are composed from the 2-d kernels (correct, slow);
+  `gradgradcheck`; mixed precision / real dtypes (everything is float64, int/bool are
+  tags: `.half()` is a no-op); sparse tensors, complex numbers, `torch.fft`, `torch.jit`,
+  CUDA (`torch.cuda.is_available()` is false); views are copies except reshape-like ones
+  (`x[0].zero_()` does not write back, `x[0] = v` does).
+
 ## 0z16. Round 91 (main session) — nyx, a directive agent for the terminal; the terminal's interactive shell (vm_audit132)
 
 Asked for AI agents that take directives in the terminal and act on a project
@@ -677,7 +760,8 @@ completed after PyTorch, the language and the OS completed with the AI
 integrated into the resources of the machine. Three sub-agents were started
 for nytorch (REA of PyTorch), the OS resources layer (psutil) and the
 language's open items; all three were cut by the usage limit before their
-first commit and **none of that work exists** (see "Not done").
+first commit. nytorch was then done by the main session (§0z17); the psutil
+layer and the language's open items are still not done.
 
 **nyx** (`lib/nyx/`, `nython -m nyx [options] "directive"`; also `nyx <directive>`
 typed in the IDE's terminal):

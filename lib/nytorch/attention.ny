@@ -89,10 +89,10 @@ class MultiheadAttention(Module):
 
     def _proj(self, x, i):
         var E = self.embed_dim
-        var w = self.in_proj_weight.slice(0, i * E, (i + 1) * E)
+        var w = self.in_proj_weight.slice_dim(0, i * E, (i + 1) * E)
         var b = none
         if self.in_proj_bias != none:
-            b = self.in_proj_bias.slice(0, i * E, (i + 1) * E)
+            b = self.in_proj_bias.slice_dim(0, i * E, (i + 1) * E)
         return _fn_linear(x, w, b)
 
     def forward(self, query, key, value, attn_mask=none, key_padding_mask=none):
@@ -356,9 +356,9 @@ class GRUCell(Module):
         var H = self.hidden_size
         var gi = _fn_linear(x, self.weight_ih, self.bias_ih)
         var gh = _fn_linear(hx, self.weight_hh, self.bias_hh)
-        var r = (gi.slice(-1, 0, H) + gh.slice(-1, 0, H)).sigmoid()
-        var z = (gi.slice(-1, H, 2 * H) + gh.slice(-1, H, 2 * H)).sigmoid()
-        var n = (gi.slice(-1, 2 * H, 3 * H) + r * gh.slice(-1, 2 * H, 3 * H)).tanh()
+        var r = (gi.slice_dim(-1, 0, H) + gh.slice_dim(-1, 0, H)).sigmoid()
+        var z = (gi.slice_dim(-1, H, 2 * H) + gh.slice_dim(-1, H, 2 * H)).sigmoid()
+        var n = (gi.slice_dim(-1, 2 * H, 3 * H) + r * gh.slice_dim(-1, 2 * H, 3 * H)).tanh()
         return z.rsub(1.0) * n + z * hx
     def zero_hidden(self):
         return Tensor(nt_full([self.hidden_size], 0.0), false, [self.hidden_size])
@@ -390,10 +390,10 @@ class LSTMCell(Module):
             c = state[1]
         var H = self.hidden_size
         var g = _fn_linear(x, self.weight_ih, self.bias_ih) + _fn_linear(h, self.weight_hh, self.bias_hh)
-        var i = g.slice(-1, 0, H).sigmoid()
-        var f = g.slice(-1, H, 2 * H).sigmoid()
-        var gg = g.slice(-1, 2 * H, 3 * H).tanh()
-        var o = g.slice(-1, 3 * H, 4 * H).sigmoid()
+        var i = g.slice_dim(-1, 0, H).sigmoid()
+        var f = g.slice_dim(-1, H, 2 * H).sigmoid()
+        var gg = g.slice_dim(-1, 2 * H, 3 * H).tanh()
+        var o = g.slice_dim(-1, 3 * H, 4 * H).sigmoid()
         var c2 = f * c + i * gg
         var h2 = o * c2.tanh()
         return [h2, c2]

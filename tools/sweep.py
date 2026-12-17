@@ -99,6 +99,13 @@ def main(argv):
         api = subprocess.run([shutil.which("python3"), os.path.join(REPO, "tools", "api_diff.py"), "--check", baseline,
                               "--bin", binary, "-j", str(jobs)], capture_output=True, text=True, errors="replace")
         cur[("tools/api_baseline.json", "api")] = ("ok" if api.returncode == 0 else "fail", api.stdout + api.stderr)
+    # round 91: nytorch's PyTorch API coverage may not shrink
+    # (tools/nytorch_api_diff.py --check against tools/nytorch_api_baseline.json)
+    nb = os.path.join(REPO, "tools", "nytorch_api_baseline.json")
+    if shutil.which("python3") and os.path.exists(nb):
+        nyt = subprocess.run([shutil.which("python3"), os.path.join(REPO, "tools", "nytorch_api_diff.py"), "--check", nb,
+                              "--bin", binary], capture_output=True, text=True, errors="replace")
+        cur[("tools/nytorch_api_baseline.json", "api")] = ("ok" if nyt.returncode == 0 else "fail", nyt.stdout + nyt.stderr)
     # round 88: the engines trust the installation's Python-language library
     # files to pass CPython 3.12's front end (src/Lexer.cpp, NY_PYFRONT):
     # each must (tools/pyfront_libcheck.py), and none may use Nython's `var`

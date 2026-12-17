@@ -6,7 +6,7 @@
 #   var x = Tensor([[1.0, 2.0], [3.0, 4.0]], true)
 #   var y = x.matmul(x.t()).sum()
 #   y.backward()
-#   x.grad            # flat, row-major, same layout as x.data
+#   x.grad           # flat, row-major, same layout as x.data
 #
 # REPRESENTATION. A tensor is `data` — a flat row-major list of floats (a bare
 # float for a 0-d tensor) — plus `shape`, a list of ints. Considered instead:
@@ -112,18 +112,20 @@ def _t_acc(t, g, gs):
             g = g[0]
     elif len(ts) == 0 and type(g) == "list":
         g = g[0]
-    if t.grad == none:
-        t.grad = g
+    if t._g == none:
+        t._g = g
     elif type(g) == "list":
-        t.grad = tensor_add(t.grad, g)
+        t._g = tensor_add(t._g, g)
     else:
-        t.grad = t.grad + g
+        t._g = t._g + g
 
 def _t_dims(dim, nd):
     if dim == none:
         return none
     if type(dim) == "list":
         return dim
+    if type(dim) == "tuple":
+        return list(dim)
     return [dim]
 
 def _t_sq_shape(s, dims):
@@ -196,15 +198,15 @@ def _t_bin_scalar(op, a, b):
                 _t_bin_generic_bw(op, a, b, out, g)
                 return
             if a.requires_grad:
-                if a.grad == none:
-                    a.grad = ga
+                if a._g == none:
+                    a._g = ga
                 else:
-                    a.grad = a.grad + ga
+                    a._g = a._g + ga
             if b.requires_grad:
-                if b.grad == none:
-                    b.grad = gb
+                if b._g == none:
+                    b._g = gb
                 else:
-                    b.grad = b.grad + gb
+                    b._g = b._g + gb
         out._bw = _bw
     return out
 
@@ -549,10 +551,10 @@ def _t_stack_scalars(ts):
             while k < len(ts):
                 var t = ts[k]
                 if t.requires_grad:
-                    if t.grad == none:
-                        t.grad = g[k]
+                    if t._g == none:
+                        t._g = g[k]
                     else:
-                        t.grad = t.grad + g[k]
+                        t._g = t._g + g[k]
                 k = k + 1
         out._bw = _bw
     return out
@@ -663,7 +665,7 @@ class Tensor:
         self.data = data
         self.shape = shape
         self.requires_grad = requires_grad
-        self.grad = none
+        self._g = none
         self._prev = none
         self._bw = none
         if shape == none:
@@ -673,6 +675,8 @@ class Tensor:
         if _t_isnum(data):
             self.data = float(data)
             self.shape = []
+            if type(data) == "bool":
+                self._dtype = "bool"
         elif isinstance(data, Tensor):
             self.data = data.data
             self.shape = data.shape
@@ -681,11 +685,18 @@ class Tensor:
                 var r = nt_from_nested(data)
                 self.data = r[0]
                 self.shape = r[1]
+                var leaf = data
+                while type(leaf) == "list" and len(leaf) > 0:
+                    leaf = leaf[0]
+                if type(leaf) == "bool":
+                    self._dtype = "bool"
             else:
                 if len(data) > 0 and not _t_isnum(data[0]):
                     raise TypeError("Tensor(): list elements must be numbers or lists (use torch.stack for a list of tensors)")
                 self.data = tensor(data)
                 self.shape = [len(data)]
+                if len(data) > 0 and type(data[0]) == "bool":
+                    self._dtype = "bool"
         elif data == none:
             self.data = []
             self.shape = [0]
@@ -724,12 +735,12 @@ class Tensor:
     def _acc(self, g):
         if not self.requires_grad:
             return
-        if self.grad == none:
-            self.grad = g
+        if self._g == none:
+            self._g = g
         elif type(g) == "list":
-            self.grad = tensor_add(self.grad, g)
+            self._g = tensor_add(self._g, g)
         else:
-            self.grad = self.grad + g
+            self._g = self._g + g
 
     # ── autograd ────────────────────────────────────────────────────────────
     # Reverse-mode sweep over the graph that produced this tensor. The
@@ -742,73 +753,19 @@ class Tensor:
         if not self.requires_grad:
             raise RuntimeError("element 0 of tensors does not require grad and does not have a grad_fn")
         if create_graph:
-            raise NotImplementedError("backward(create_graph=True): higher-order gradients go through torch.autograd.functional.hessian / hvp (finite-difference over exact first-order gradients)")
-        var s = self.shape
-        var topo = _t_topo(self)
-        # gradients already stored in the leaves are set aside, so hooks and
-        # `inputs=` see only what this sweep produces, then added back
-        var prior = []
-        var i = 0
-        while i < len(topo):
-            var nd = topo[i]
-            if nd._prev == none:
-                prior.append(nd.grad)
-                nd.grad = none
-            else:
-                prior.append(none)
-                nd.grad = none
-            i = i + 1
+            raise NotImplementedError("backward(create_graph=True): higher-order gradients go through torch.autograd.functional.hessian / hvp (finite differences over exact first-order gradients)")
+        var seed = gradient
         if gradient == none:
-            if len(s) == 0:
-                self.grad = 1.0
+            if len(self.shape) == 0:
+                seed = 1.0
             else:
-                self.grad = nt_full(s, 1.0)
+                seed = nt_full(self.shape, 1.0)
         elif isinstance(gradient, Tensor):
-            self.grad = gradient.data
-        else:
-            self.grad = gradient
-        i = len(topo) - 1
-        while i >= 0:
-            var v = topo[i]
-            if v.grad != none:
-                if v._hooks != none:
-                    var hk = 0
-                    while hk < len(v._hooks):
-                        var rr = v._hooks[hk](Tensor(v.grad, false, v.shape))
-                        if rr != none:
-                            v.grad = _t_wrap(rr).data
-                        hk = hk + 1
-                if v._bw != none:
-                    v._bw(v.grad)
-                    if not v._retain:
-                        v.grad = none
-            i = i - 1
-        # restore the earlier leaf gradients, summed with this sweep's
-        i = 0
-        while i < len(topo):
-            var lf = topo[i]
-            if lf._prev == none:
-                var keep = true
-                if inputs != none:
-                    keep = false
-                    var q = 0
-                    while q < len(inputs):
-                        if inputs[q] is lf:
-                            keep = true
-                        q = q + 1
-                if not keep:
-                    lf.grad = prior[i]
-                elif prior[i] != none:
-                    if lf.grad == none:
-                        lf.grad = prior[i]
-                    elif type(lf.grad) == "list":
-                        lf.grad = tensor_add(prior[i], lf.grad)
-                    else:
-                        lf.grad = prior[i] + lf.grad
-            i = i + 1
+            seed = gradient.data
+        _t_backward_core([self], [seed], true, none, inputs)
 
     def zero_grad(self):
-        self.grad = none
+        self._g = none
 
     def detach(self):
         return Tensor(self.data, false, self.shape)
@@ -1157,7 +1114,9 @@ class Tensor:
         return _t_index_select(self, dim, index)
     def narrow(self, dim, start, length):
         return _t_slice(self, dim, start, start + length, 1)
-    def slice(self, dim, start, stop, step=1):
+    # (named slice_dim: a method called `slice` would take over `t[a:b]`,
+    # which the language spells t.slice(a, b) - see torch_ops.ny)
+    def slice_dim(self, dim, start, stop, step=1):
         return _t_slice(self, dim, start, stop, step)
     def select(self, dim_or_index, index=none):
         # select(i) (legacy: element i of a 1-d tensor) or select(dim, i)
@@ -1214,7 +1173,119 @@ class Tensor:
 # dtype tag: "bool" for comparison results, none otherwise (see torch_ops.ny)
 Tensor._dtype = none
 Tensor._hooks = none
+Tensor._mm = none
 Tensor._retain = false
+Tensor._gt = none
+
+# `x.grad` is a Tensor (as in PyTorch) over the raw gradient list the kernels
+# and optimizers keep in `_g`; the list is shared, so in-place edits through
+# the view (x.grad.zero_(), x.grad.mul_(0.5)) reach the real gradient.
+def _t_grad_get(self):
+    var g = self._g
+    if g == none:
+        return none
+    var c = self._gt
+    if c != none and c.data is g:
+        return c
+    var t = Tensor(g, false, self.shape)
+    self._gt = t
+    return t
+
+def _t_grad_set(self, v):
+    self._gt = none
+    if v == none:
+        self._g = none
+    elif isinstance(v, Tensor):
+        if v.shape != self.shape and len(self.shape) > 0 and _t_numel(v.shape) == _t_numel(self.shape):
+            self._g = v.data
+        else:
+            self._g = v.data
+    else:
+        self._g = v
+
+Tensor.grad = property(_t_grad_get, _t_grad_set)
+
+# The reverse sweep over everything reachable from `roots` (each seeded with
+# its gradient).  accumulate=true is Tensor.backward: leaf gradients are added
+# to what the leaves already hold, intermediates' are dropped after use unless
+# retain_grad() was called.  accumulate=false is torch.autograd._g: nothing
+# is left behind, and the total gradient reaching each tensor of `capture` is
+# returned (a list of gradients or none, same order).  Tensor hooks run on the
+# total gradient of a node just before it is used.
+def _t_backward_core(roots, seeds, accumulate, capture, inputs):
+    var holder = Tensor(0.0, true, [])
+    holder._prev = roots
+    var topo = _t_topo(holder)
+    topo.pop()
+    var prior = []
+    var i = 0
+    while i < len(topo):
+        var nd = topo[i]
+        prior.append(nd._g)
+        nd._g = none
+        i = i + 1
+    var r = 0
+    while r < len(roots):
+        var sd = seeds[r]
+        if roots[r]._g == none:
+            roots[r]._g = sd
+        elif type(sd) == "list":
+            roots[r]._g = tensor_add(roots[r]._g, sd)
+        else:
+            roots[r]._g = roots[r]._g + sd
+        r = r + 1
+    var want = {}
+    var got = []
+    if capture != none:
+        var c = 0
+        while c < len(capture):
+            want[id(capture[c])] = c
+            got.append(none)
+            c = c + 1
+    i = len(topo) - 1
+    while i >= 0:
+        var v = topo[i]
+        if v._g != none:
+            if v._hooks != none:
+                var hk = 0
+                while hk < len(v._hooks):
+                    var rr = v._hooks[hk](Tensor(v._g, false, v.shape))
+                    if rr != none:
+                        v._g = _t_wrap(rr).data
+                    hk = hk + 1
+            if capture != none and want.has_key(id(v)):
+                got[want[id(v)]] = v._g
+            if v._bw != none:
+                v._bw(v._g)
+                if not (accumulate and v._retain):
+                    if v._prev != none:
+                        v._g = none
+        i = i - 1
+    i = 0
+    while i < len(topo):
+        var lf = topo[i]
+        if not accumulate:
+            lf._g = prior[i]
+        elif lf._prev == none:
+            var keep = true
+            if inputs != none:
+                keep = false
+                var q = 0
+                while q < len(inputs):
+                    if inputs[q] is lf:
+                        keep = true
+                    q = q + 1
+            if not keep:
+                lf._g = prior[i]
+            elif prior[i] != none:
+                if lf._g == none:
+                    lf._g = prior[i]
+                elif type(lf._g) == "list":
+                    lf._g = tensor_add(prior[i], lf._g)
+                else:
+                    lf._g = prior[i] + lf._g
+        i = i + 1
+    return got
 
 # every node reachable from root through _prev that requires grad, parents
 # before children (an explicit stack: graphs of any depth)

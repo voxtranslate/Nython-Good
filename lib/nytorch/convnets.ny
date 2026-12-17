@@ -468,7 +468,7 @@ class MFCCExtractor:
     def extract_delta(self, waveform):
         var c = self.extract(waveform)
         var T = c.size()[1]
-        var delta = c.slice(1, 1, T) - c.slice(1, 0, T - 1)
+        var delta = c.slice_dim(1, 1, T) - c.slice_dim(1, 0, T - 1)
         return {"mfcc": c, "delta": delta, "n_coeffs": self.n_mfcc}
 
     def get_name(self):
@@ -1690,8 +1690,8 @@ class GradientAnalyzer:
     def record_grads(self, layer_name, grad_tensor):
         var g = grad_tensor
         if isinstance(g, Tensor):
-            if g.grad != none:
-                g = g.grad
+            if g._g != none:
+                g = g._g
             else:
                 g = g.data
         g = _t_flat(g)
@@ -1711,8 +1711,8 @@ class GradientAnalyzer:
         var np = module.named_parameters()
         var i = 0
         while i < len(np):
-            if np[i][1].grad != none:
-                self.record_grads(np[i][0], np[i][1].grad)
+            if np[i][1]._g != none:
+                self.record_grads(np[i][0], np[i][1]._g)
             i = i + 1
 
     def detect_problems(self):

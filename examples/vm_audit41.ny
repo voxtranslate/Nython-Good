@@ -64,7 +64,7 @@ var a_plus = [1.0 + eps, 2.0, 3.0, 4.0, 5.0, 6.0]
 var a_minus = [1.0 - eps, 2.0, 3.0, 4.0, 5.0, 6.0]
 var b_orig = [7.0, 8.0, 9.0, 10.0, 11.0, 12.0]
 var num_a0 = (mm_sum(a_plus, b_orig) - mm_sum(a_minus, b_orig)) / (2.0 * eps)
-check_close("matmul dA[0] matches numerical", A.grad[0], num_a0, 0.001)
+check_close("matmul dA[0] matches numerical", A.grad.data[0], num_a0, 0.001)
 
 print("== add_bias_row: broadcasting forward and gradient ==")
 var M = Variable(tensor([1.0, 2.0, 3.0, 4.0]), true)
@@ -74,8 +74,8 @@ var bias = Variable(tensor([10.0, 20.0]), true)
 var biased = M.add_bias_row(bias)
 check("add_bias_row forward", biased.data, [11.0, 22.0, 13.0, 24.0])
 biased.sum().backward()
-check("add_bias_row: self grad is identity (all ones)", M.grad, [1.0, 1.0, 1.0, 1.0])
-check("add_bias_row: bias grad sums down each column", bias.grad, [2.0, 2.0])
+check("add_bias_row: self grad is identity (all ones)", M.grad.data, [1.0, 1.0, 1.0, 1.0])
+check("add_bias_row: bias grad sums down each column", bias.grad.data, [2.0, 2.0])
 
 print("== select_row: extracts one row, gradient lands only there ==")
 var R = Variable(tensor([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]), true)
@@ -84,7 +84,7 @@ R.cols = 2
 var row1 = R.select_row(1)
 check("select_row forward", row1.data, [3.0, 4.0])
 row1.sum().backward()
-check("select_row grad only on the selected row", R.grad, [0.0, 0.0, 1.0, 1.0, 0.0, 0.0])
+check("select_row grad only on the selected row", R.grad.data, [0.0, 0.0, 1.0, 1.0, 0.0, 0.0])
 
 print("== LinearMatVar/MLPMatVar: numerical gradient check on a real batched forward pass ==")
 # Inputs deliberately avoid the exact zero vector [0.0, 0.0]: bias starts
@@ -118,7 +118,7 @@ while pi < len(params):
         var lm = check_model.forward(x_batch_check).sum().data
         p.data[pj] = orig
         var num = (lp - lm) / (2.0 * eps)
-        var diff = num - p.grad[pj]
+        var diff = num - p.grad.data[pj]
         if diff < 0.0:
             diff = 0.0 - diff
         if diff > max_diff:

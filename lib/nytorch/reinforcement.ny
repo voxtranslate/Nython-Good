@@ -897,10 +897,10 @@ class NASCell(Module):
 
     # one gradient step on the architecture parameters
     def update_arch(self, lr):
-        if self.arch_params.grad == none:
+        if self.arch_params._g == none:
             raise ValueError("NASCell.update_arch: no gradient; call backward() on a loss computed through forward() first")
-        nt_axpy(self.arch_params.data, 0.0 - lr, self.arch_params.grad)
-        self.arch_params.grad = none
+        nt_axpy(self.arch_params.data, 0.0 - lr, self.arch_params._g)
+        self.arch_params._g = none
 
     def get_name(self):
         return self.name

@@ -400,6 +400,20 @@ def _la_vector_norm(x, ord=2, dim=none, keepdim=false):
         return _t_un("sqrt", _t_reduce("sum", _t_un("square", x), dim, keepdim, 1.0))
     return _t_bin("pow", _t_reduce("sum", _t_bin("pow", _t_un("abs", x), Tensor(float(o))), dim, keepdim, 1.0), Tensor(1.0 / float(o)))
 
+def _la_drop_dims(t, d0, d1, keepdim):
+    if keepdim:
+        return t
+    var nd = len(t.shape)
+    var a = _o_dim(d0, nd)
+    var b = _o_dim(d1, nd)
+    var keep = []
+    var i = 0
+    while i < nd:
+        if i != a and i != b:
+            keep.append(t.shape[i])
+        i = i + 1
+    return _t_reshape(t, keep)
+
 def _la_matrix_norm(x, ord="fro", dim=[-2, -1], keepdim=false):
     var d0 = dim[0]
     var d1 = dim[1]
@@ -415,15 +429,16 @@ def _la_matrix_norm(x, ord="fro", dim=[-2, -1], keepdim=false):
         return _t_reduce("min", sv2, -1, false, 1.0)
     if ord == 1 or ord == -1:
         var cs = _t_reduce("sum", _t_un("abs", x), d0, true, 1.0)
-        if ord == 1:
-            return _m_squeeze(_t_reduce("max", cs, d1, keepdim, 1.0), d0) if not keepdim else _t_reduce("max", cs, d1, true, 1.0)
-        return _m_squeeze(_t_reduce("min", cs, d1, keepdim, 1.0), d0) if not keepdim else _t_reduce("min", cs, d1, true, 1.0)
+        var red1 = "max"
+        if ord == -1:
+            red1 = "min"
+        return _la_drop_dims(_t_reduce(red1, cs, d1, true, 1.0), d0, d1, keepdim)
     if ord == float("inf") or ord == float("-inf"):
         var rs = _t_reduce("sum", _t_un("abs", x), d1, true, 1.0)
         var red = "max"
         if ord == float("-inf"):
             red = "min"
-        return _m_squeeze(_t_reduce(red, rs, d0, keepdim, 1.0), d1) if not keepdim else _t_reduce(red, rs, d0, true, 1.0)
+        return _la_drop_dims(_t_reduce(red, rs, d0, true, 1.0), d0, d1, keepdim)
     raise RuntimeError("linalg.matrix_norm: Order " + str(ord) + " not supported.")
 
 def _la_norm(x, ord=none, dim=none, keepdim=false):

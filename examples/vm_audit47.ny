@@ -62,7 +62,7 @@ def check_raises(name, fn, needle):
 def grad_check(name, x, fn, tol):
     var y = fn(x)
     y.backward()
-    var analytic = x.grad
+    var analytic = x.grad.data
     var worst = 0.0
     var k = 0
     var h = 0.000001
@@ -100,7 +100,7 @@ check("tolist", m.tolist(), [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
 check("row index", m[1].data, [4.0, 5.0, 6.0])
 check("gather rows", m[[1, 0]].data, [4.0, 5.0, 6.0, 1.0, 2.0, 3.0])
 check("narrow", m.narrow(1, 1, 2).data, [2.0, 3.0, 5.0, 6.0])
-check("slice step", Tensor([0, 1, 2, 3, 4, 5]).slice(0, 1, 6, 2).data, [1.0, 3.0, 5.0])
+check("slice step", Tensor([0, 1, 2, 3, 4, 5]).slice_dim(0, 1, 6, 2).data, [1.0, 3.0, 5.0])
 check("cat dim1", torch.cat([m, m], 1).shape, [2, 6])
 check("stack", torch.stack([Tensor([1, 2]), Tensor([3, 4])], 0).data, [1.0, 2.0, 3.0, 4.0])
 check_raises("reshape to wrong size raises", lambda: m.reshape([4, 2]), "invalid for input of size 6")
@@ -137,8 +137,8 @@ check("legacy ints are numbers (was [0,0,0])", tensor_scale([1, 2, 3], 2), [2.0,
 var bc = Tensor([[1.0, 2.0, 3.0]], true)
 var bd = Tensor([[10.0], [20.0]], true)
 (bc * bd).sum().backward()
-check("broadcast grad reduces over rows", bc.grad, [30.0, 30.0, 30.0])
-check("broadcast grad reduces over cols", bd.grad, [6.0, 6.0])
+check("broadcast grad reduces over rows", bc.grad.data, [30.0, 30.0, 30.0])
+check("broadcast grad reduces over cols", bd.grad.data, [6.0, 6.0])
 
 print("== reductions along an axis ==")
 check("sum dim 0", m.sum(0).data, [5.0, 7.0, 9.0])
@@ -154,7 +154,7 @@ check("sum over two dims", Tensor([[[1, 2], [3, 4]], [[5, 6], [7, 8]]]).sum([0, 
 check_close("logsumexp is stable", Tensor([1000.0, 1000.0]).logsumexp().item(), 1000.6931471805599, 0.000000001)
 var rm = Tensor([[1.0, 5.0], [3.0, 2.0]], true)
 rm.max(1).sum().backward()
-check("max grad goes to the max element", rm.grad, [0.0, 1.0, 1.0, 0.0])
+check("max grad goes to the max element", rm.grad.data, [0.0, 1.0, 1.0, 0.0])
 
 print("== matmul ==")
 check("2x3 @ 3x2", Tensor([[1, 2, 3], [4, 5, 6]]).matmul(Tensor([[7, 8], [9, 10], [11, 12]])).data, [58.0, 64.0, 139.0, 154.0])
@@ -170,8 +170,8 @@ check_raises("matmul inner-dim mismatch raises", lambda: Tensor([[1, 2]]).matmul
 var ma = Tensor([[1.0, 2.0], [3.0, 4.0]], true)
 var mb = Tensor([[5.0, 6.0], [7.0, 8.0]], true)
 ma.matmul(mb).sum().backward()
-check("d(sum A@B)/dA = 1 @ B^T", ma.grad, [11.0, 15.0, 11.0, 15.0])
-check("d(sum A@B)/dB = A^T @ 1", mb.grad, [4.0, 4.0, 6.0, 6.0])
+check("d(sum A@B)/dA = 1 @ B^T", ma.grad.data, [11.0, 15.0, 11.0, 15.0])
+check("d(sum A@B)/dB = A^T @ 1", mb.grad.data, [4.0, 4.0, 6.0, 6.0])
 
 print("== softmax / log_softmax ==")
 check_list("softmax rows", Tensor([[1.0, 2.0, 3.0], [1.0, 1.0, 1.0]]).softmax(1).data, [0.09003057317038046, 0.24472847105479767, 0.6652409557748219, 0.3333333333333333, 0.3333333333333333, 0.3333333333333333], 0.000000000001)
@@ -184,7 +184,7 @@ var logits = Tensor([[2.0, 1.0, 0.0], [0.0, 1.0, 2.0]], true)
 var ce = cross_entropy(logits, [0, 2])
 check_close("F.cross_entropy logits [2,1,0]/[0,1,2] targets [0,2]", ce.item(), 0.4076059644443806, 0.000000000001)
 ce.backward()
-check_list("CE grad = (softmax - onehot) / N", logits.grad, [-0.16737952211258916, 0.12236423552739879, 0.04501528658519022, 0.04501528658519022, 0.12236423552739879, -0.16737952211258916], 0.000000000001)
+check_list("CE grad = (softmax - onehot) / N", logits.grad.data, [-0.16737952211258916, 0.12236423552739879, 0.04501528658519022, 0.04501528658519022, 0.12236423552739879, -0.16737952211258916], 0.000000000001)
 check_close("CrossEntropyLoss unbatched (C,)", CrossEntropyLoss().forward(Tensor([2.0, 1.0, 0.0]), 0).item(), 0.4076059644443806, 0.000000000001)
 check_close("class weights [1,2,3], targets [0,1]", cross_entropy(Tensor([[2.0, 1.0, 0.0], [0.0, 1.0, 2.0]]), [0, 1], Tensor([1.0, 2.0, 3.0])).item(), 1.0742726311110473, 0.000000000001)
 check_close("label_smoothing 0.1", cross_entropy(Tensor([[2.0, 1.0, 0.0]]), [0], none, -100, "mean", 0.1).item(), 0.5076059644443807, 0.000000000001)
@@ -212,7 +212,7 @@ while di < 2000:
     deep = deep + leaf
     di = di + 1
 deep.backward()
-check("2000-node chain (was a hang past ~900)", leaf.grad, 2000.0)
+check("2000-node chain (was a hang past ~900)", leaf.grad.data, 2000.0)
 var nb = Tensor([1.0, 2.0], true)
 with no_grad():
     var nz = nb * 3.0
@@ -253,7 +253,7 @@ var e = emb.forward(Tensor([[2, 0, 2]]))
 check("Embedding output shape", e.shape, [1, 3, 2])
 check("Embedding rows", e.data, [2.0, 2.1, 0.0, 0.1, 2.0, 2.1])
 e.sum().backward()
-check("Embedding grad accumulates repeated index", emb.weight.grad, [1.0, 1.0, 0.0, 0.0, 2.0, 2.0, 0.0, 0.0])
+check("Embedding grad accumulates repeated index", emb.weight.grad.data, [1.0, 1.0, 0.0, 0.0, 2.0, 2.0, 0.0, 0.0])
 var dr = Dropout(0.5)
 dr.eval()
 check("Dropout is identity in eval", dr.forward(Tensor([1.0, 2.0])).data, [1.0, 2.0])
@@ -339,7 +339,7 @@ var path = "/tmp/vm_audit47_state.nyt"
 torch.manual_seed(1)
 var net = Sequential(Linear(2, 3), ReLU(), Linear(3, 1))
 var keys = sorted(net.state_dict().keys())
-check("state_dict keys", keys, ["layers.0.bias", "layers.0.weight", "layers.2.bias", "layers.2.weight"])
+check("state_dict keys", keys, ["0.bias", "0.weight", "2.bias", "2.weight"])
 torch.save(net.state_dict(), path)
 var net2 = Sequential(Linear(2, 3), ReLU(), Linear(3, 1))
 net2.load_state_dict(torch.load(path))

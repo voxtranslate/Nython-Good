@@ -40,9 +40,10 @@ class TrainingHistory:
 
 class Dataset:
     # the older list dataset: X and Y are parallel lists
-    def init(self, X, Y):
-        self.X = X
-        self.Y = Y
+    def init(self, X=none, Y=none):
+        if X != none:
+            self.X = X
+            self.Y = Y
     def __getitem__(self, i):
         return [self.X[i], self.Y[i]]
     def __len__(self):
