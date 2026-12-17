@@ -2362,6 +2362,137 @@ def sc_language(s):
     c(ok, "language: Ctrl+F5 runs a .py file", (s.read("prog.py"), ide.snap().all_text()[-600:]))
 
 
+CB = "def area(width, height=1, *rest):\n    return width * height\n\nvar total = 0\ntotal = total + 1\nprint(total)\n"
+
+
+def sc_codeblocks(s):
+    """Code::Blocks' features the IDE lacked (round 90): call tips (the
+    callee's parameters, the current one marked; Escape hides; builtins
+    have Python's signatures), occurrences of the word under the caret with
+    the bindings told apart, macros recorded and played on every following
+    line, sorting / de-duplicating / trimming lines as one undo step each,
+    Export as HTML, Compare with Saved and with another file, the new
+    File and Edit menu items."""
+    s.write("cb.ny", CB)
+    s.write("lines.ny", "pear\napple\npear\nfig   \n")
+    s.write("macro.ny", "a\nb\nc\n")
+    s.write("other.ny", "def area(width, height=2):\n    return width * height\n")
+    ide = s.start()
+    c = s.res.check
+    s.open_file("cb.ny")
+    # call tips
+    ide.key("ctrl+end")
+    ide.type("area(3, ")
+    st = ide.state()
+    c(st["sig"][0] == "area(width, height=1, *rest)" and st["sig"][1] == 1,
+      "cb/calltip: the callee's parameters, the second one current", st["sig"])
+    c(ide.snap().has("area(width, height=1, *rest)", exact=True), "cb/calltip: drawn above the caret")
+    ide.type("4, 5")
+    st = ide.state()
+    c(st["sig"][1] == 2, "cb/calltip: past the last parameter *rest stays current", st["sig"])
+    ide.key("escape")
+    st = ide.state()
+    c(st["sig"][0] == "", "cb/calltip: Escape hides it", st["sig"])
+    ide.type(")\nprint(")
+    st = ide.state()
+    c(st["sig"][0].startswith("print(*args, sep=") and st["sig"][1] == 0, "cb/calltip: a builtin's Python signature", st["sig"])
+    ide.type("1)")
+    st = ide.state()
+    c(st["sig"][0] == "", "cb/calltip: closed with its call", st["sig"])
+    ide.key("ctrl+z")
+    ide.key("ctrl+z")
+    ide.key("ctrl+z")
+    ide.key("ctrl+z")
+    ide.key("ctrl+z")
+    ide.key("ctrl+z")
+    ide.key("ctrl+s")
+    # occurrences: caret on "total" in "total = total + 1"
+    ide.key("ctrl+home")
+    for _ in range(4):
+        ide.key("down")
+    ide.key("right")
+    st = ide.state()
+    c(st["occ"][0] == "total" and st["occ"][1] == 4 and st["occ"][2] == 2,
+      "cb/occurrences: 4 occurrences of total, 2 of them bindings (var, =)", st["occ"])
+    f = ide.snap()
+    fills = [o for o in f.ops if o.get("op") == "fill" and o.get("y", -1) >= 0]
+    c(st["row"] == 4, "cb/occurrences: caret where expected", st["row"])
+    # sort / dedupe / trim
+    s.open_file("lines.ny")
+    palette(s, "Edit: Remove Duplicate Lines")
+    st = ide.state()
+    c(st["text"] == "pear\napple\nfig   \n", "cb/lines: duplicates removed", st["text"])
+    palette(s, "Edit: Sort Lines Ascending")
+    st = ide.state()
+    c(st["text"] == "apple\nfig   \npear\n", "cb/lines: sorted", st["text"])
+    palette(s, "Edit: Trim Trailing Whitespace")
+    st = ide.state()
+    c(st["text"] == "apple\nfig\npear\n", "cb/lines: trailing whitespace trimmed", st["text"])
+    ide.key("ctrl+z")
+    st = ide.state()
+    c(st["text"] == "apple\nfig   \npear\n", "cb/lines: one undo step each", st["text"])
+    # compare with saved
+    palette(s, "File: Compare Active File with Saved")
+    st = ide.state()
+    c(st["title"] == "lines.ny (saved <-> editor)" and "-pear\n apple\n-pear\n fig   \n+pear" in st["text"],
+      "cb/compare: the editor against the saved file, as a unified diff", (st["title"], st.get("text", "")[:200]))
+    # macros: prefix every line with "- "
+    s.open_file("macro.ny")
+    ide.key("ctrl+home")
+    ide.key("ctrl+alt+r")
+    st = ide.state()
+    c(st["macro"][0], "cb/macro: Ctrl+Alt+R starts recording", st["macro"])
+    ide.type("- ")
+    ide.key("down")
+    ide.key("home")
+    ide.key("ctrl+alt+r")
+    st = ide.state()
+    c(not st["macro"][0] and st["macro"][1] == 6, "cb/macro: recorded the keys, not the stopping chord", (st["macro"], st["macro_keys"]))
+    palette(s, "Edit: Play Macro on Every Following Line")
+    st = ide.state()
+    c(st["text"] == "- a\n- b\n- c\n", "cb/macro: played on every following line", (st["text"], st["macro_keys"]))
+    ide.key("ctrl+z")
+    st = ide.state()
+    c(st["text"] == "- a\nb\nc\n", "cb/macro: the playback is one undo step", st["text"])
+    ide.key("ctrl+alt+p")
+    st = ide.state()
+    c(st["text"] == "- a\n- b\nc\n", "cb/macro: Ctrl+Alt+P plays it once", st["text"])
+    # compare with another file
+    s.open_file("cb.ny")
+    palette(s, "File: Compare Active File With...")
+    st = ide.state()
+    c(st["qi"] and any("other.ny" in x for x in st["qi_items"]), "cb/compare: the workspace's files offered", st["qi_items"][:6])
+    ide.type("other.ny")
+    ide.wait(3)
+    ide.key("enter")
+    st = s.wait_until(lambda st: "<->" in st["title"], timeout=8, step=2)
+    c(st["title"] == "other.ny <-> cb.ny" and "-def area(width, height=2):" in st["text"] and "+def area(width, height=1, *rest):" in st["text"],
+      "cb/compare: two files", (st["title"], st.get("text", "")[:300]))
+    # export as HTML
+    s.open_file("cb.ny")
+    palette(s, "File: Export as HTML...")
+    st = ide.state()
+    c(st["qi"] and st["qi_value"].endswith("cb.ny.html"), "cb/html: the page's path proposed", st["qi_value"])
+    ide.key("enter")
+    p = os.path.join(s.ws, "cb.ny.html")
+    html = ""
+    for _ in range(50):
+        if os.path.exists(p):
+            break
+        time.sleep(0.1)
+    time.sleep(0.2)
+    if os.path.exists(p):
+        with open(p) as fh:
+            html = fh.read()
+    c("<pre>" in html and "<span style=\"color:" in html and "area" in html and "&lt;" not in CB,
+      "cb/html: a coloured page written", html[:200])
+    # the menus have them
+    ide.key("alt+f")
+    f = ide.snap()
+    c(f.has("Export as HTML...", exact=True) and f.has("Compare Active File with Saved", exact=True), "cb/menu: File has the new items")
+    ide.key("escape")
+
+
 SCENARIOS = [
     ("boot", sc_boot), ("edit", sc_edit_undo_save), ("clipboard", sc_clipboard_lines),
     ("multicursor", sc_multicursor), ("palette", sc_palette), ("quickopen", sc_quick_open),
@@ -2374,7 +2505,7 @@ SCENARIOS = [
     ("cbtools", sc_cb_tools), ("cbdebug", sc_cb_debug), ("responsive", sc_responsive),
     ("session", sc_session), ("columns", sc_column_select),
     ("split", sc_split), ("window", sc_window_events), ("hidpi", sc_hidpi_live),
-    ("agent", sc_agent), ("workshop", sc_workshop), ("language", sc_language),
+    ("agent", sc_agent), ("workshop", sc_workshop), ("language", sc_language), ("codeblocks", sc_codeblocks),
 ]
 
 

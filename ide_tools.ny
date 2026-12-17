@@ -2542,6 +2542,10 @@ class IDETools(IDEViews):
         st["ac_items"] = acl
         st["lang"] = d.lang
         st["st_lang"] = self.st_lang
+        st["sig"] = [self.sig_label, self.sig_active, self.sig_doc]
+        st["occ"] = [self.occ_word, self.occ_n, self.occ_writes]
+        st["macro"] = [self.macro_rec, len(self.macro), self.macro_plays]
+        st["macro_keys"] = [m[0] + ":" + m[1] + m[2] for m in self.macro]
 
     def _pct(self, a, b):
         if b == 0:

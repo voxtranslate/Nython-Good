@@ -13,6 +13,7 @@
 
 import "ide_live.ny"
 import "ide_agent.ny"
+import "ide_cb.ny"
 import "ide_workshop.ny"
 import "lib/aiagent.ny"
 import "lib/gui_motion.ny"
@@ -24,7 +25,7 @@ def hit(rx, ry, rw, rh, px, py):
     return px >= rx and px < rx + rw and py >= ry and py < ry + rh
 
 
-class NythonIDE(IDEAgent):
+class NythonIDE(IDECodeBlocks):
     def __init__(self):
         self.th = IDETheme()
         self.session_id = time_ms() % 100000000
@@ -402,6 +403,7 @@ class NythonIDE(IDEAgent):
         self.acts_ext = [["refresh", "@ext.refresh", "", "Refresh"]]
         self.acts_ai = [["refresh", "nython.ai.analyze", "", "Analyse Again"]]
         self._agent_init()         # ide_agent.ny: the programming agent (round 82)
+        self._cb_init()            # ide_cb.ny: call tips, occurrences, macros, ... (round 90)
         self.ac_row = -1
         self.ac_start = -1
         self.ac_doc = none
@@ -504,6 +506,8 @@ class NythonIDE(IDEAgent):
     # ══ input ══════════════════════════════════════════════════════════════════
     def handle_event(self, e):
         var t = e.type
+        if self.macro_rec:
+            self._macro_capture(e)
         if t == "mousemove":
             self._on_move(e)
         elif t == "mousedown":
@@ -2210,6 +2214,8 @@ class NythonIDE(IDEAgent):
                 self._move_extra_carets(k, e.ctrl)
             self._reveal_caret()
             self.ac_open = false
+            return
+        if k == "escape" and self._sig_dismiss():
             return
         if k == "escape":
             if len(self.snip_marks) > 0:

@@ -553,6 +553,8 @@ class IDEPaint(IDEOps):
             self._draw_ac(r)
         if self.hover_info != "" and not self.overlay_up:
             self._draw_hover_info(r)
+        if self.focus == "editor" and self._is_text():
+            self._draw_cb_overlays(r)
         if self.menu_open >= 0:
             self._draw_dropdown(r)
         if self.ctx_open:
@@ -988,6 +990,7 @@ class IDEPaint(IDEOps):
         var marks = self._doc_marks(d)
         var has_marks = len(marks) > 0
         var mls = self._ml_rows(d)
+        self._occ_refresh()
         var i = 0
         while i < rows:
             var vr = top + i
@@ -1014,6 +1017,7 @@ class IDEPaint(IDEOps):
                     self._draw_extra_sel_bands(r, line, ln, text_x, y, lh)
                 if self.find_open and self.find_n > 0:
                     self._draw_find_marks(r, line, ln, text_x, y, lh)
+                self._draw_occ_marks(r, line, ln, text_x, y, lh)
                 var segs = none
                 if mls.has_key(ln):
                     segs = self._line_layout_ml(line, mls[ln])
@@ -1417,6 +1421,16 @@ class IDEPaint(IDEOps):
                     var xb = self._col_x(line, e)
                     r.fill_xywh(text_x + xa, y, xb - xa, lh, self.th.selection)
             i = i + 1
+
+    # Overridden by ide_cb.ny (occurrence marks, call tips).
+    def _occ_refresh(self):
+        return
+
+    def _draw_occ_marks(self, r, line, ln, text_x, y, lh):
+        return
+
+    def _draw_cb_overlays(self, r):
+        return
 
     def _draw_find_marks(self, r, line, ln, text_x, y, lh):
         # find_hits is sorted by row: binary search the first hit on this row.
