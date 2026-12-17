@@ -45,7 +45,7 @@ var v = Variable(tensor([1.0, 2.0, 3.0]), true)
 var picked = v.select(1)
 check("select forward", picked.data, 2.0)
 picked.backward()
-check("select grad", v.grad, [0.0, 1.0, 0.0])
+check("select grad", v.grad.data, [0.0, 1.0, 0.0])
 
 print("== stack_vars() combines scalars, is select()'s exact inverse ==")
 var a = Variable(2.0, true)
@@ -55,9 +55,9 @@ var st = stack_vars([a, b, c])
 check("stack forward", st.data, [2.0, 5.0, 9.0])
 var re_picked = st.select(2)
 re_picked.backward()
-check("stack->select grad routes to only the right source", a.grad, 0.0)
-check("stack->select grad routes to only the right source (b)", b.grad, 0.0)
-check("stack->select grad routes to only the right source (c)", c.grad, 1.0)
+check("stack->select grad routes to only the right source", a.grad.data, 0.0)
+check("stack->select grad routes to only the right source (b)", b.grad.data, 0.0)
+check("stack->select grad routes to only the right source (c)", c.grad.data, 1.0)
 
 print("== softmax_cross_entropy: numerical gradient check ==")
 def ce_value(l0, l1, l2, target):
@@ -71,17 +71,17 @@ var eps = 0.0001
 var num0 = (ce_value(2.0 + eps, 0.5, 0.1, 0) - ce_value(2.0 - eps, 0.5, 0.1, 0)) / (2.0 * eps)
 var num1 = (ce_value(2.0, 0.5 + eps, 0.1, 0) - ce_value(2.0, 0.5 - eps, 0.1, 0)) / (2.0 * eps)
 var num2 = (ce_value(2.0, 0.5, 0.1 + eps, 0) - ce_value(2.0, 0.5, 0.1 - eps, 0)) / (2.0 * eps)
-check_close("d(ce)/dlogit0 numerical match", logits.grad[0], num0, 0.001)
-check_close("d(ce)/dlogit1 numerical match", logits.grad[1], num1, 0.001)
-check_close("d(ce)/dlogit2 numerical match", logits.grad[2], num2, 0.001)
+check_close("d(ce)/dlogit0 numerical match", logits.grad.data[0], num0, 0.001)
+check_close("d(ce)/dlogit1 numerical match", logits.grad.data[1], num1, 0.001)
+check_close("d(ce)/dlogit2 numerical match", logits.grad.data[2], num2, 0.001)
 # The correct class's gradient component must be negative (increasing that
 # logit lowers the loss) and the others positive — the direction a correct
 # softmax+NLL gradient always has, regardless of the exact numbers.
-if logits.grad[0] < 0.0:
+if logits.grad.data[0] < 0.0:
     pass_n = pass_n + 1
 else:
     fail_n = fail_n + 1
-    print("FAIL: correct-class gradient should be negative, got " + str(logits.grad[0]))
+    print("FAIL: correct-class gradient should be negative, got " + str(logits.grad.data[0]))
 
 print("== LinearLayerVar + MLPVar: numerical gradient check on a real multi-layer forward pass ==")
 var model = MLPVar([2, 4, 2], 3)
@@ -109,7 +109,7 @@ while pi < len(params):
             var lm = mlp_loss()
             d[pj] = orig
             var num = (lp - lm) / (2.0 * eps)
-            var diff = num - p.grad[pj]
+            var diff = num - p.grad.data[pj]
             if diff < 0.0:
                 diff = 0.0 - diff
             if diff > max_diff:
@@ -123,7 +123,7 @@ while pi < len(params):
         var lms = mlp_loss()
         p.data = origs
         var nums = (lps - lms) / (2.0 * eps)
-        var diffs = nums - p.grad
+        var diffs = nums - p.grad.data
         if diffs < 0.0:
             diffs = 0.0 - diffs
         if diffs > max_diff:

@@ -19,7 +19,8 @@
 //   lang_list_rules()          → list[dict]
 //   lang_list_operators()      → list[dict]
 //   lang_registry_json()       → string
-//   lang_eval(code)            → value   (apply rewrites, lex, parse, exec)
+//   lang_eval(code[, raise])   → value   (apply rewrites, lex, parse, exec;
+//                                          raise: errors reach the caller instead of giving none)
 //   lang_version()             → int
 //   lang_reset()               → none
 // ──────────────────────────────────────────────────────────────────────────────
@@ -32,6 +33,7 @@
 
 #include "NythonExecutor.hpp"
 #include "DynamicLang.hpp"
+#include "NyPySyntaxErr.hpp"
 #include <utility>
 // ^ explicit: libstdc++ supplies these transitively, MinGW does not.
 
@@ -254,11 +256,12 @@ Value dispatch_lang(NythonExecutor& E, const std::string& name,
     if (name == "lang_eval") {
         if (args.empty()) return nython::kernel::Value();
         std::string code = E.getStringValue(args[0]);
+        bool raise = args.size() > 1 && E.isTruthy(args[1]);
 
         // Apply all REWRITE rules before lexing
         code = reg.apply_rewrites(code);
         try {
-            auto source   = SourceCode(code);
+            auto source   = SourceCode::from_text(code, "stdin");
             auto reporter = std::make_shared<Reporter>(source);
             auto lex      = std::make_shared<Lexer>(source);
             lex->tokenize();
@@ -267,11 +270,20 @@ Value dispatch_lang(NythonExecutor& E, const std::string& name,
             auto ast = parser->parse();
             if (ast) {
                 E.imported_asts.push_back(ast);
+                // round 82: the code is not the caller's own statements -
+                // it must not leave by the caller's pending flags
+                NythonExecutor::SuspendFast _sf;
                 return E.evalNode(ast, ctx);
             }
         } catch (nython::node::ReturnSignal& r) {
             return r.value;
-        } catch (...) {}
+        } catch (nython::exception::SyntaxError& e) {
+            // lang_eval(code, true): the error reaches the caller (the IDE's
+            // Language Workshop shows it); without it none, as before
+            if (raise) throw std::string(ny_syntax_flow(e, code));
+        } catch (...) {
+            if (raise) throw;
+        }
         return nython::kernel::Value();
     }
 
