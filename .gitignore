@@ -7,3 +7,4 @@ __pycache__/
 build-sdl/
 build-*/
 lib/lib2to3/*.pickle
+dist/
