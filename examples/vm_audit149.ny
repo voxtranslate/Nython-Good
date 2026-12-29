@@ -287,6 +287,71 @@ if NYTHON:
     rc, out = nyx("run the tests")
     check("nyx run the tests: a failure is reported with file and line", "FAIL test_calc.py" in out and "line 30, in test_table" in out and "2 != 3" in out, out)
 
+# ---- io.StringIO: reading line by line is linear (it was quadratic: 40,000 lines took 11 s), and unchanged in meaning ----------
+import random, hashlib, csv
+
+
+def _sio_log():
+    random.seed(5)
+    log = []
+    for trial in range(300):
+        nl = random.choice([None, "\n", "", "\r\n", "\r"])
+        init = random.choice(["", "a\nb\nc", "x\r\ny\rz\n", "one\n\ntwo\n", "no newline", "\u00e9\n\u00fc\n"])
+        sio = io.StringIO(init, newline=nl)
+        for step in range(12):
+            op = random.choice(["readline", "readline", "read", "write", "seek", "tell", "next", "readlines", "truncate", "readline_n", "getvalue"])
+            try:
+                if op == "readline":
+                    r = sio.readline()
+                elif op == "readline_n":
+                    r = sio.readline(random.randint(0, 4))
+                elif op == "read":
+                    r = sio.read(random.randint(-1, 5))
+                elif op == "write":
+                    r = sio.write(random.choice(["q\n", "zz", "\n", "a\r\nb", "\u00e9\n"]))
+                elif op == "seek":
+                    r = sio.seek(random.randint(0, 8))
+                elif op == "tell":
+                    r = sio.tell()
+                elif op == "next":
+                    try:
+                        r = next(sio)
+                    except StopIteration:
+                        r = "STOP"
+                elif op == "readlines":
+                    r = sio.readlines()
+                elif op == "truncate":
+                    r = sio.truncate(random.randint(0, 8))
+                else:
+                    r = sio.getvalue()
+            except Exception as e:
+                r = type(e).__name__
+            log.append((trial, op, r))
+    return hashlib.md5(repr(log).encode()).hexdigest(), len(log)
+
+
+check("StringIO: 3,600 random operations (every newline mode) match CPython's md5 of the log", _sio_log() == ("d41a4b65fbc58b0116099e44bb2cd454", 3600), _sio_log())
+
+
+def _iter_time(n):
+    txt = "".join("line %d some text here\n" % i for i in range(n))
+    t0 = time.time()
+    c = 0
+    for _l in io.StringIO(txt):
+        c += 1
+    return time.time() - t0, c
+
+
+a, ca = _iter_time(8000)
+b, cb = _iter_time(32000)
+check("StringIO line iteration returns every line", ca == 8000 and cb == 32000)
+check("StringIO line iteration is linear: 4x the lines takes less than 9x the time (quadratic is 16x)", b < 9 * max(a, 0.02), (a, b))
+rows = "\n".join("%d,x%d,%.3f" % (i, i, i / 3) for i in range(12000))
+t0 = time.time()
+parsed = list(csv.reader(io.StringIO(rows)))
+check("csv.reader over a StringIO: 12,000 rows", len(parsed) == 12000 and parsed[11999][1] == "x11999", len(parsed))
+check("... in a few seconds at most", time.time() - t0 < 20, time.time() - t0)
+
 shutil.rmtree(tmp, ignore_errors=True)
 print("Results: %d passed, %d failed" % (passed, failed))
 if failed:

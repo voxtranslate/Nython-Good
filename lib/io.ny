@@ -293,6 +293,8 @@ class StringIO(TextIOBase):
         self._newline = newline
         self._text = ""          # the joined part
         self._pieces = []        # appended after it, not yet joined
+        self._lc = None          # [line start offsets, lines] of the text, for readline (dropped by every change)
+        self._lk = 0             # the line the last readline took (a hint)
         self._len = 0
         self._pos = 0
         self._closed_flag = False
@@ -382,6 +384,7 @@ class StringIO(TextIOBase):
             self._note_newlines(s)
         t = _translate_in(s, self._newline)
         tn = len(t)
+        self._lc = None
         if self._pos == self._len:
             self._pieces.append(t)
             self._len = self._len + tn
@@ -440,9 +443,11 @@ class StringIO(TextIOBase):
         self._check()
         if size is not None and not isinstance(size, int):
             raise TypeError("argument should be integer or None, not '" + type(size).__name__ + "'")
-        text = self._join()
         if self._pos >= self._len:
             return ""
+        if (size is None or size < 0) and (self._newline is None or self._newline == "\n"):
+            return self._fast_readline()
+        text = self._join()
         limit_end = self._len
         if size is not None and size >= 0:
             limit_end = min(self._pos + size, self._len)
@@ -450,6 +455,55 @@ class StringIO(TextIOBase):
         out = text[self._pos:end]
         self._pos = end
         return out
+
+    def _lines(self):
+        # [starts, lines]: every line (with its "\n") and where it starts. Built once per text: a
+        # string is indexed by character, so find()/slicing from a position of a long text costs
+        # O(length) each time (reading a 40,000-line StringIO line by line took 11 s, quadratically).
+        lc = self._lc
+        if lc is None:
+            parts = self._join().split("\n")
+            starts = []
+            lines = []
+            off = 0
+            last = len(parts) - 1
+            for i in range(len(parts)):
+                p = parts[i]
+                if i < last:
+                    p = p + "\n"
+                elif p == "":
+                    break
+                lines.append(p)
+                starts.append(off)
+                off = off + len(p)
+            lc = [starts, lines]
+            self._lc = lc
+            self._lk = 0
+        return lc
+
+    def _fast_readline(self):
+        pos = self._pos
+        lc = self._lines()
+        starts = lc[0]
+        lines = lc[1]
+        k = self._lk
+        if not (k < len(starts) and starts[k] <= pos and pos < starts[k] + len(lines[k])):
+            lo = 0
+            hi = len(starts) - 1
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                if starts[mid] <= pos:
+                    lo = mid
+                else:
+                    hi = mid - 1
+            k = lo
+        line = lines[k]
+        off = pos - starts[k]
+        if off > 0:
+            line = line[off:]
+        self._lk = k + 1
+        self._pos = pos + len(line)
+        return line
 
     def __next__(self):
         self._check()
@@ -516,6 +570,7 @@ class StringIO(TextIOBase):
             raise TypeError("'" + type(size).__name__ + "' object cannot be interpreted as an integer")
         if size < 0:
             raise ValueError("Negative size value " + str(size))
+        self._lc = None
         if size < self._len:
             self._text = self._join()[0:size]
             self._len = size
