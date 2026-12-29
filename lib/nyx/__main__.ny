@@ -19,8 +19,15 @@ def _help():
   create class Stack with fields items and methods push(x), pop in stack.ny
   create function area(w, h) that returns w times h in geo.ny
   commit with message "..." | show the diff | git status | git log
-  system info | top 10 processes by memory | kill process 1234
-  undo | $ <shell command> | anything else is asked of the project's index
+  system info | top 10 processes by memory | kill process 1234 | pause / resume process 1234
+  limit process 1234 to 30% for 2 minutes [in the background] | limit firefox to 30% | renice process 5 to 10
+  show listening ports | which process is using port 8080 | what is using the cpu | save power
+  alert me when memory is above 80% [in the background] | what changed in the last hour
+  start the autopilot [live | for 10 minutes] | autopilot status | stop the autopilot | list background jobs | stop job ID
+  free some disk space | delete the caches | kill the biggest memory hog (asks first)
+  create a file called x.txt with hello | append "line" to x.txt | delete line 3 of x.ny | create a branch called dev
+  list services | restart service NAME (with nyinit) | which functions are never called | undo | $ <shell command>
+  anything else is asked of the project's index
 Session commands: /undo /log /mode ask|auto|yes|plan /backend offline|claude /plan <directive> /help /exit"""
 
 
