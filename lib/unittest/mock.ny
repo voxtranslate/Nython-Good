@@ -2937,12 +2937,12 @@ def mock_open(mock=None, read_data=''):
 
     global file_spec
     if file_spec is None:
-        import _io
+        import io as _io   # Nython: no _io module (CPython: import _io)
         file_spec = list(set(dir(_io.TextIOWrapper)).union(set(dir(_io.BytesIO))))
 
     global open_spec
     if open_spec is None:
-        import _io
+        import io as _io
         open_spec = list(set(dir(_io.open)))
     if mock is None:
         mock = MagicMock(name='open', spec=open_spec)

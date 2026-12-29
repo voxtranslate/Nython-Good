@@ -563,30 +563,43 @@ class TestGenerator:
                 unknown.append(p.name)
             else:
                 doms[p.name] = d
-        # type probing for the rest: one child process tries each type
+        # A parameter whose default is None is left at None (its type is unknowable from the default).
+        # Type probing for the rest: one child process tries every combination of types for up to three
+        # unknown parameters (4 types each: 64 calls), and the first combination, in PROBE_ORDER order, that
+        # does not fail with TypeError/AttributeError is chosen - so `f(src, n)` gets (str, int), not (int, int)
+        # or the same type twice. More than three unknowns: every unknown gets the same type.
+        for p in params:
+            if p.name in unknown and p.default is not None and _kind_of_literal(p.default) == "None":
+                doms[p.name] = ["None", None, False]
+                unknown.remove(p.name)
         if len(unknown) > 0:
+            combos = [[]]
+            if len(unknown) <= 3:
+                for _u in unknown:
+                    combos = [c + [t] for c in combos for t in PROBE_ORDER]
+            else:
+                combos = [[t] * len(unknown) for t in PROBE_ORDER]
             cases = []
-            for ti in range(len(PROBE_ORDER)):
-                t = PROBE_ORDER[ti]
+            for ci in range(len(combos)):
                 args = []
                 for p in params:
                     if p.name in unknown:
-                        args.append(TYPICAL[t])
+                        args.append(TYPICAL[combos[ci][unknown.index(p.name)]])
                     else:
                         args.append(self._typical(p, doms[p.name]))
-                cases.append({"id": ti, "args": args})
+                cases.append({"id": ci, "args": args})
             got = self._run_cases(work, mod_dir, mod_name, target, cases)
             if len(got) == 0:
                 res.error = "the module could not be run: " + self.last_error
                 return
-            chosen = "int"
-            for ti in range(len(PROBE_ORDER)):
-                o = got.get(ti)
+            chosen = ["int"] * len(unknown)
+            for ci in range(len(combos)):
+                o = got.get(ci)
                 if o is not None and (o.get("hung", False) or o["ok"] or o["exc"] not in ["TypeError", "AttributeError"]):
-                    chosen = PROBE_ORDER[ti]
+                    chosen = combos[ci]
                     break
-            for n in unknown:
-                doms[n] = [chosen, None, False]
+            for ui in range(len(unknown)):
+                doms[unknown[ui]] = [chosen[ui], None, False]
         for p in params:
             res.domains[p.name] = doms[p.name][0] + ("[" + doms[p.name][1] + "]" if doms[p.name][1] is not None else "") + (" | None" if doms[p.name][2] else "")
         # the cases: all typical, then each parameter over its boundary values
@@ -748,6 +761,32 @@ class TestGenerator:
             if any(c["kind"] == "example" for c in res.cases):
                 # the docstring's examples may name anything the module defines
                 L.append("from " + mod_name + " import *")
+        # exceptions the cases expect: the module's own ones (CalcError) are looked up on the module
+        # (Exception when it does not expose them), the builtins stand for themselves
+        wanted = []
+        for c in res.cases:
+            oc = c.get("outcome")
+            if oc is None or c["kind"] == "random" or c["kind"] == "shrink":
+                continue
+            if c["kind"] == "example":
+                want = c["want"]
+                if len(want) > 0 and "\n".join(want).startswith("Traceback"):
+                    wanted.append(want[-1].split(":")[0].strip().split(".")[-1])
+            elif not oc["ok"] and oc["msg"] != "exits":
+                wanted.append(oc["exc"])
+        own = []
+        import builtins as _bi
+        for w in wanted:
+            if w != "" and not hasattr(_bi, w) and w not in own:
+                own.append(w)
+        if len(own) > 0:
+            if self.ext == ".py":
+                holder = mod_name
+            else:
+                L.append("import " + mod_name + " as _mod")
+                holder = "_mod"
+            for w in own:
+                L.append(w + " = getattr(" + holder + ", " + repr(w) + ", Exception)")
         L.append("")
         L.append("")
         L.append("class " + cls + "(unittest.TestCase):")
