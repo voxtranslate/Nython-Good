@@ -1974,5 +1974,11 @@ def test():
         print("%-10s %5s %5s %6.1f %6s %s" % ((i["username"] or "")[:10], i["pid"], i["ppid"], i["memory_percent"] or 0.0, (i["status"] or "")[:6], cmd[:60]))
 
 
+if WINDOWS:
+    # round 92: the Windows backend (lib/_pswindows.ny) replaces the Linux-only functions and Process methods
+    import _pswindows
+    _pswindows.install(sys.modules[__name__])
+
+
 if __name__ == "__main__":
     test()
