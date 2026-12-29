@@ -684,6 +684,78 @@ if sys_platform() != "win32":
     _load_more()
     del _load_more
 
+if sys_platform() == "win32":
+    # round 92: the Winsock constants CPython's Windows socket module has and the native table lacks
+    # (values read from the MinGW-w64 headers by a C program, run under Wine)
+    def _load_winsock():
+        g = globals()
+        for k, v in {
+            "AI_ADDRCONFIG": 1024,
+            "AI_ALL": 256,
+            "AI_NUMERICSERV": 8,
+            "AI_V4MAPPED": 2048,
+            "EAI_AGAIN": 11002,
+            "EAI_BADFLAGS": 10022,
+            "EAI_FAIL": 11003,
+            "EAI_FAMILY": 10047,
+            "EAI_MEMORY": 8,
+            "EAI_NODATA": 11004,
+            "EAI_NONAME": 11001,
+            "EAI_SERVICE": 10109,
+            "EAI_SOCKTYPE": 10044,
+            "INADDR_NONE": 4294967295,
+            "IPPORT_RESERVED": 1024,
+            "IPPROTO_AH": 51,
+            "IPPROTO_DSTOPTS": 60,
+            "IPPROTO_EGP": 8,
+            "IPPROTO_ESP": 50,
+            "IPPROTO_FRAGMENT": 44,
+            "IPPROTO_HOPOPTS": 0,
+            "IPPROTO_ICMP": 1,
+            "IPPROTO_ICMPV6": 58,
+            "IPPROTO_IDP": 22,
+            "IPPROTO_IGMP": 2,
+            "IPPROTO_NONE": 59,
+            "IPPROTO_PIM": 103,
+            "IPPROTO_PUP": 12,
+            "IPPROTO_RAW": 255,
+            "IPPROTO_ROUTING": 43,
+            "IPPROTO_SCTP": 132,
+            "IPV6_CHECKSUM": 26,
+            "IPV6_DONTFRAG": 14,
+            "IPV6_HOPLIMIT": 21,
+            "IPV6_HOPOPTS": 1,
+            "IPV6_MULTICAST_IF": 9,
+            "IPV6_PKTINFO": 19,
+            "IPV6_RECVRTHDR": 38,
+            "IPV6_RECVTCLASS": 40,
+            "IPV6_RTHDR": 32,
+            "IPV6_TCLASS": 39,
+            "IPV6_UNICAST_HOPS": 4,
+            "IP_HDRINCL": 2,
+            "IP_OPTIONS": 1,
+            "IP_RECVTOS": 40,
+            "IP_TOS": 3,
+            "MSG_DONTROUTE": 4,
+            "NI_DGRAM": 16,
+            "NI_MAXHOST": 1025,
+            "NI_MAXSERV": 32,
+            "NI_NOFQDN": 1,
+            "SOCK_RDM": 4,
+            "SO_ACCEPTCONN": 2,
+            "SO_DEBUG": 1,
+            "SO_DONTROUTE": 16,
+            "SO_OOBINLINE": 256,
+            "SO_RCVLOWAT": 4100,
+            "SO_RCVTIMEO": 4102,
+            "SO_SNDLOWAT": 4099,
+            "SO_SNDTIMEO": 4101,
+        }.items():
+            if k not in g:
+                g[k] = v
+    _load_winsock()
+    del _load_winsock
+
 # the enums (CPython's IntEnum._convert_ / IntFlag._convert_ over the
 # constants): the constants stay ints here (socket.AF_INET == 2 ==
 # AddressFamily.AF_INET); made the first time one is asked for

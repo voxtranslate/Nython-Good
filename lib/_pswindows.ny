@@ -309,9 +309,16 @@ def _snapshot():
     return out
 
 
+def _exited(info):
+    """An ended process another one still holds a handle to stays in the
+    snapshot with no threads (Windows' zombie); the System entries have
+    none either."""
+    return info.num_threads == 0 and info.pid > 4
+
+
 def _info(pid):
     info = _snapshot().get(pid)
-    if info is None:
+    if info is None or _exited(info):
         raise ProcessLookupError(errno.ESRCH, "no such process (pid %d)" % pid)
     return info
 
@@ -322,7 +329,7 @@ def _unix_time(filetime):
 
 # ── pids ────────────────────────────────────────────────────────────────────
 def pids():
-    return sorted(_snapshot())
+    return sorted(pid for pid, info in _snapshot().items() if not _exited(info))
 
 
 def pid_exists(pid):

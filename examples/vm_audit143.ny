@@ -55,13 +55,29 @@ SLEEP_CMD = ["cmd", "/c", "ping -n 120 127.0.0.1 >nul"]
 kids = []
 
 
+orphans = []
+
+
 def spawn(cmd=SLEEP_CMD, **kw):
     p = subprocess.Popen(cmd, **kw)
     kids.append(p)
+    time.sleep(0.4)
+    # what cmd.exe started (ping, conhost) outlives it when only cmd is killed: remember it for the clean-up
+    try:
+        orphans.extend(x.pid for x in psutil.Process().children(recursive=True) if x.pid != p.pid)
+    except psutil.Error:
+        pass
     return p
 
 
 def reap():
+    for pid in orphans:
+        try:
+            q = psutil.Process(pid)
+            if q.create_time() >= T0 - 2:
+                q.kill()
+        except psutil.Error:
+            pass
     for k in kids:
         try:
             if k.poll() is None:
@@ -378,6 +394,7 @@ try:
     busy = spawn([sys.executable, "-c", "while True: pass"])
     idle = spawn()
     time.sleep(1.5)
+    check("the busy child started and runs", busy.poll() is None, busy.returncode)
     bp = psutil.Process(busy.pid)
     ip_ = psutil.Process(idle.pid)
     bp.cpu_percent(None)
