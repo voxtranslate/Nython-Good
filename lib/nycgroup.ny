@@ -106,7 +106,7 @@ def parse_io_max(text):
         parts = line.split()
         if not parts:
             continue
-        d = {}
+        d = {"rbps": None, "wbps": None, "riops": None, "wiops": None}
         for kv in parts[1:]:
             k, _, v = kv.partition("=")
             d[k] = None if v == "max" else int(v)
@@ -173,7 +173,7 @@ def _write(path, text):
     except OSError as e:
         raise CgroupError(e.errno, "cannot open %s: %s" % (path, os.strerror(e.errno)), path)
     try:
-        data = text.encode()
+        data = (text.rstrip("\n") + "\n").encode()
         try:
             os.write(fd, data)
         except OSError as e:
@@ -399,6 +399,8 @@ class Group:
             except CgroupError:
                 pass
         for pid in self.procs():
+            if not _pid_live(pid):
+                continue
             try:
                 os.kill(pid, signal.SIGKILL)
             except OSError:
@@ -446,10 +448,20 @@ def _write_fake(path, text):
         f.write(text + "\n")
 
 
+def _pid_live(pid):
+    """A process that exists and is not a zombie (a kernel drops dead processes from cgroup.procs)."""
+    try:
+        with open("/proc/%d/stat" % pid, "r") as f:
+            s = f.read()
+    except OSError:
+        return False
+    return s[s.rfind(")") + 2:s.rfind(")") + 3] != "Z"
+
+
 def _remove_fake(path):
-    # a tree of files: an "empty" group is one whose cgroup.procs has no pid and which has no group inside
+    # a tree of files: an "empty" group is one whose cgroup.procs has no live pid and which has no group inside
     procs = os.path.join(path, "cgroup.procs")
-    if os.path.exists(procs) and _read(procs).split():
+    if os.path.exists(procs) and [p for p in _read(procs).split() if p.isdigit() and _pid_live(int(p))]:
         raise OSError(errno.EBUSY, "Device or resource busy")
     for n in os.listdir(path):
         p = os.path.join(path, n)
