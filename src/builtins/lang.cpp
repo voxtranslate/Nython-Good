@@ -250,6 +250,22 @@ Value dispatch_lang(NythonExecutor& E, const std::string& name,
         return nython::kernel::Value();
     }
 
+    // ── lang_dyn_apply / lang_dyn_macro (round 92) ────────────────────────
+    // What the VM compiles a dynamic operator or macro to: the registered
+    // handler called with the operands (NythonExecutor::dynApply).
+    //   lang_dyn_apply(symbol, arity, left, right)   arity: 0 prefix, 1 infix, 2 postfix
+    //   lang_dyn_macro(name, word, word, ...)
+    if (name == "lang_dyn_apply") {
+        if (args.size() < 4) return nython::kernel::Value();
+        return E.dynApply(str(0), num(1, 1), args[2], args[3], ctx);
+    }
+    if (name == "lang_dyn_macro") {
+        if (args.empty()) return nython::kernel::Value();
+        std::string mname = str(0);
+        std::vector<Value> rest(args.begin() + 1, args.end());
+        return E.dynMacro(mname, rest, ctx);
+    }
+
     // ── lang_eval ─────────────────────────────────────────────────────────
     // Re-lex and re-execute a source string with all REWRITE rules applied.
     // This is how you test your language extensions interactively.

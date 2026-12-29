@@ -478,7 +478,9 @@ inline std::string percent_format(const std::string& fmt, int64_t nargs, bool is
             }
             case 'd': case 'i': case 'u': case 'o': case 'x': case 'X': {
                 FmtVal v = fetch(0);
-                if (!v.is_numeric()) raise("TypeError", std::string("%") + t + " format: a real number is required, not " + v.type_name);
+                if (!v.is_numeric()) raise("TypeError", std::string("%") + t + " format: " + ((t == 'o' || t == 'x' || t == 'X') ? "an integer" : "a real number") + " is required, not " + v.type_name);   // (CPython's words)
+                if (v.kind == FmtVal::FLOAT && (t == 'o' || t == 'x' || t == 'X'))
+                    raise("TypeError", std::string("%") + t + " format: an integer is required, not float");   // round 92: %x of a float
                 FmtVal iv = v.kind == FmtVal::FLOAT ? FmtVal::of_big(BigInt::from_double(v.d)) : v.kind == FmtVal::BOOL ? FmtVal::of_int(v.b) : v;
                 Spec s2 = s; s2.type = (t == 'i' || t == 'u') ? 'd' : t;
                 if (s2.prec >= 0) {

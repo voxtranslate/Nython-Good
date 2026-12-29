@@ -1393,7 +1393,13 @@ def _ny_ctor_check(cls, is_new):
         if k is object:
             break
         if getattr(k, "__module__", None) == "builtins":
-            return None
+            # round 92: these value types take arguments in __new__ and have no __init__
+            # of their own (object's): class C(str): def __init__(self, v): super().__init__(v)
+            # is CPython's "object.__init__() takes exactly one argument"
+            if is_new or k.__name__ not in ("int", "float", "str", "bytes", "tuple", "frozenset", "complex", "bool"):
+                return None
+            own_new = True
+            break
         var d = k.__dict__
         if "__init__" in d or "init" in d:
             own_init = True
@@ -1628,9 +1634,7 @@ class complex:
     def __add__(self, o):
         var c = _ny_as_complex(o)
         if c is none:
-            if not isinstance(o, "str") and hasattr(o, "__radd__"):
-                return o.__radd__(self)
-            raise TypeError("unsupported operand type(s) for +: 'complex' and '" + type(o) + "'")
+            return NotImplemented   # round 92: the engines raise CPython's TypeError (a hasattr(o, "__radd__") loop made bytes recurse)
         return complex(self.real + c.real, self.imag + c.imag)
 
     def __radd__(self, o):
@@ -1639,23 +1643,19 @@ class complex:
     def __sub__(self, o):
         var c = _ny_as_complex(o)
         if c is none:
-            if not isinstance(o, "str") and hasattr(o, "__rsub__"):
-                return o.__rsub__(self)
-            raise TypeError("unsupported operand type(s) for -: 'complex' and '" + type(o) + "'")
+            return NotImplemented   # round 92: the engines raise CPython's TypeError (a hasattr(o, "__radd__") loop made bytes recurse)
         return complex(self.real - c.real, self.imag - c.imag)
 
     def __rsub__(self, o):
         var c = _ny_as_complex(o)
         if c is none:
-            raise TypeError("unsupported operand type(s) for -: '" + type(o) + "' and 'complex'")
+            return NotImplemented
         return complex(c.real - self.real, c.imag - self.imag)
 
     def __mul__(self, o):
         var c = _ny_as_complex(o)
         if c is none:
-            if not isinstance(o, "str") and hasattr(o, "__rmul__"):
-                return o.__rmul__(self)
-            raise TypeError("unsupported operand type(s) for *: 'complex' and '" + type(o) + "'")
+            return NotImplemented   # round 92: the engines raise CPython's TypeError (a hasattr(o, "__radd__") loop made bytes recurse)
         return complex(self.real * c.real - self.imag * c.imag, self.real * c.imag + self.imag * c.real)
 
     def __rmul__(self, o):
@@ -1664,9 +1664,7 @@ class complex:
     def __truediv__(self, o):
         var c = _ny_as_complex(o)
         if c is none:
-            if not isinstance(o, "str") and hasattr(o, "__rtruediv__"):
-                return o.__rtruediv__(self)
-            raise TypeError("unsupported operand type(s) for /: 'complex' and '" + type(o) + "'")
+            return NotImplemented   # round 92: the engines raise CPython's TypeError (a hasattr(o, "__radd__") loop made bytes recurse)
         var d = c.real * c.real + c.imag * c.imag
         if d == 0:
             raise ZeroDivisionError("complex division by zero")
@@ -1675,15 +1673,13 @@ class complex:
     def __rtruediv__(self, o):
         var c = _ny_as_complex(o)
         if c is none:
-            raise TypeError("unsupported operand type(s) for /: '" + type(o) + "' and 'complex'")
+            return NotImplemented
         return c.__truediv__(self)
 
     def __pow__(self, o):
         var c = _ny_as_complex(o)
         if c is none:
-            if not isinstance(o, "str") and hasattr(o, "__rpow__"):
-                return o.__rpow__(self)
-            raise TypeError("unsupported operand type(s) for ** or pow(): 'complex' and '" + type(o) + "'")
+            return NotImplemented   # round 92: the engines raise CPython's TypeError (a hasattr(o, "__radd__") loop made bytes recurse)
         if c.imag == 0 and c.real == int(c.real) and abs(c.real) <= 1000:
             # an integer power: exact repeated squaring
             var n = int(c.real)
@@ -1710,7 +1706,7 @@ class complex:
     def __rpow__(self, o):
         var c = _ny_as_complex(o)
         if c is none:
-            raise TypeError("unsupported operand type(s) for ** or pow(): '" + type(o) + "' and 'complex'")
+            return NotImplemented
         return c.__pow__(self)
 
     def __neg__(self):
@@ -1744,12 +1740,122 @@ class complex:
         if self.real == 0 and repr(self.real) == "0.0":
             return _ny_complex_part(self.imag) + "j"
         var im = _ny_complex_part(self.imag)
-        if not (im.startswith("-") or im == "nan"):
+        if not im.startswith("-"):   # (round 92: (1+nanj), (inf+nanj) - nan took no sign)
             im = "+" + im
         return "(" + _ny_complex_part(self.real) + im + "j)"
 
     def __str__(self):
         return self.__repr__()
+
+    # round 92: complex.__format__ as CPython's (complexobject.c): the spec's
+    # sign/#/precision/grouping/type apply to each part, width/fill/align to the whole;
+    # an omitted type is str()'s form ("(1+2j)", "2j"); `.3` is 'g' at that precision
+    def __format__(self, format_spec):
+        if not isinstance(format_spec, "str"):
+            raise TypeError("__format__() argument must be str, not " + type(format_spec).__name__)
+        if format_spec == "":
+            return str(self)
+        var spec = format_spec
+        var n = len(spec)
+        var i = 0
+        var j = 0
+        var fill = ""
+        var align = ""
+        var sign = ""
+        var alt = ""
+        var zero = False
+        var width = -1
+        var group = ""
+        var prec = -1
+        if n >= 2 and spec[1] in "<>=^":
+            fill = spec[0]
+            align = spec[1]
+            i = 2
+        elif n >= 1 and spec[0] in "<>=^":
+            align = spec[0]
+            i = 1
+        if i < n and spec[i] in "+- ":
+            sign = spec[i]
+            i += 1
+        if i < n and spec[i] == "z":
+            i += 1
+        if i < n and spec[i] == "#":
+            alt = "#"
+            i += 1
+        if i < n and spec[i] == "0":
+            zero = True
+            i += 1
+        j = i
+        while j < n and spec[j].isdigit():
+            j += 1
+        if j > i:
+            width = int(spec[i:j])
+        i = j
+        if i < n and spec[i] in ",_":
+            group = spec[i]
+            i += 1
+        if i < n and spec[i] == ".":
+            j = i + 1
+            while j < n and spec[j].isdigit():
+                j += 1
+            if j == i + 1:
+                raise ValueError("Format specifier missing precision")
+            prec = int(spec[i + 1:j])
+            i = j
+        if i < n and spec[i] in ",_" and group == "":
+            group = spec[i]
+            i += 1
+        var typ = spec[i:]
+        if len(typ) > 1:
+            raise ValueError("Invalid format specifier '" + spec + "' for object of type 'complex'")
+        if zero and fill == "":
+            raise ValueError("Zero padding is not allowed in complex format specifier")
+        if align == "=":
+            raise ValueError("'=' alignment flag is not allowed in complex format specifier")
+        if typ != "" and typ not in "eEfFgGn":
+            raise ValueError("Unknown format code '" + typ + "' for object of type 'complex'")
+        var parens = False
+        var skip_re = False
+        if typ == "":
+            typ = "r"
+            if self.real == 0.0 and str(self.real)[0] != "-":
+                skip_re = True
+            else:
+                parens = True
+        var ptyp = typ
+        if typ == "r" and prec >= 0:
+            ptyp = "g"
+        def part(v, sg):
+            if ptyp == "r":
+                var t = repr(v)
+                if t.endswith(".0"):
+                    t = t[0:len(t) - 2]
+                if sg == "+" and not t.startswith("-"):
+                    t = "+" + t
+                elif sg == " " and not t.startswith("-"):
+                    t = " " + t
+                return t
+            var pspec = sg + alt + group + ("." + str(prec) if prec >= 0 else "") + ptyp
+            return format(v, pspec)
+        var rs = ""
+        if not skip_re:
+            rs = part(self.real, sign if (sign == "+" or sign == " ") else "")
+        var ims = part(self.imag, "+" if not skip_re else (sign if (sign == "+" or sign == " ") else ""))
+        var out = rs + ims + "j"
+        if parens:
+            out = "(" + out + ")"
+        if width > len(out):
+            var f = fill if fill != "" else " "
+            var al = align if align != "" else ">"
+            var pad = width - len(out)
+            if al == "<":
+                out = out + f * pad
+            elif al == ">":
+                out = f * pad + out
+            else:
+                var l = pad // 2
+                out = f * l + out + f * (pad - l)
+        return out
 
 def _ny_doc_lines(doc, indent):
     if doc is none:
@@ -6009,6 +6115,19 @@ def _ny_osp_splitdrive(p):
         return _ny_osp_nt().splitdrive(p)
     return (p[:0], p)
 
+def _ny_osp_splitroot(p):
+    # round 92: os.path.splitroot (3.12) - (drive, root, tail)
+    p = _ny_os_fspath(p)
+    if _ny_os_nt:
+        return _ny_osp_nt().splitroot(p)
+    var sep = b"/" if isinstance(p, bytes) else "/"
+    var empty = p[:0]
+    if p[:1] != sep:
+        return (empty, empty, p)
+    if p[1:2] != sep or p[2:3] == sep:
+        return (empty, sep, p[1:])
+    return (empty, p[:2], p[2:])
+
 def _ny_osp_normpath(p):
     p = _ny_os_fspath(p)
     if _ny_os_nt:
@@ -6129,7 +6248,7 @@ def _ny_os_member_list():
              ("supports_bytes_environ", not _ny_os_nt), ("environ", _ny_os_environ()), ("putenv", _ny_os_putenv), ("_exit", _ny_os__exit),
              ("path.split", _ny_osp_split), ("path.basename", _ny_osp_basename),
              ("path.dirname", _ny_osp_dirname), ("path.splitext", _ny_osp_splitext),
-             ("path.splitdrive", _ny_osp_splitdrive), ("path.normpath", _ny_osp_normpath),
+             ("path.splitdrive", _ny_osp_splitdrive), ("path.splitroot", _ny_osp_splitroot), ("path.normpath", _ny_osp_normpath),
              ("path.normcase", _ny_osp_normcase), ("path.lexists", _ny_osp_lexists),
              ("path.islink", _ny_osp_islink), ("path.samestat", _ny_osp_samestat),
              ("path.samefile", _ny_osp_samefile), ("path.sameopenfile", _ny_osp_sameopenfile),

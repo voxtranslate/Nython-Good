@@ -48,6 +48,7 @@
 #include <unordered_set>
 #include <cerrno>
 #include "NyTensor.hpp"
+#include "DynamicLang.hpp"      // lang_eval: the rewrite rules (round 92)
 #include "NyJson.hpp"
 #include "NyFuzzy.hpp"
 #include "NyExcTypes.hpp"
@@ -1821,6 +1822,38 @@ private:
             // so their walrus already lands there)
             else if(C().name=="<genexpr>") emit(Op::DEFINE_OUTER,C().add_name(wn->name),l);
             else emit_dn(wn->name,l);
+            break;
+        }
+        // round 92: dynamic language extensions (lang_define_*): an operator
+        // or a macro is a call of the builtin lang_dyn_apply / lang_dyn_macro,
+        // which finds the handler registered at run time (the registry is one
+        // table for both engines; src/builtins/lang.cpp)
+        case NT::DYN_BINOP: {
+            auto d=std::static_pointer_cast<nython::node::DynBinopNode>(nd);
+            Token t=nd->token(); t.value="lang_dyn_apply";
+            auto call=std::make_shared<nython::node::CallNode>(t,std::make_shared<nython::node::VariableNode>(t));
+            Token st=nd->token(); st.value=d->op_symbol;
+            call->add(std::make_shared<nython::node::StringNode>(st));
+            Token at=nd->token(); at.value=!d->lhs?"0":!d->rhs?"2":"1";
+            call->add(std::make_shared<nython::node::IntegerNode>(at));
+            Token nt=nd->token(); nt.value="none";
+            call->add(d->lhs?d->lhs:std::make_shared<nython::node::NoneNode>(nt));
+            call->add(d->rhs?d->rhs:std::make_shared<nython::node::NoneNode>(nt));
+            visit(call);
+            break;
+        }
+        case NT::MACRO_CALL: {
+            auto m=std::static_pointer_cast<nython::node::MacroCallNode>(nd);
+            Token t=nd->token(); t.value="lang_dyn_macro";
+            auto call=std::make_shared<nython::node::CallNode>(t,std::make_shared<nython::node::VariableNode>(t));
+            Token st=nd->token(); st.value=m->macro_name;
+            call->add(std::make_shared<nython::node::StringNode>(st));
+            for(auto& w:m->argv){
+                Token wt=nd->token();
+                wt.value=nython::is_dyntok_value(w)?nython::decode_dyntok_name(w):w;
+                call->add(std::make_shared<nython::node::StringNode>(wt));
+            }
+            visit(call);
             break;
         }
         // Pass / global / nonlocal
@@ -6378,7 +6411,9 @@ private:
         bool r_first=right_overrides(l,r,rname);
         if(r_first){ out=call_dunder_f(r,rname,{l},f); if(f&&!is_ni(out)) return true; declined|=f; }
         if(l.type==VMType::INSTANCE){ out=call_dunder_f(l,name,{r},f); if(f&&!is_ni(out)) return true; declined|=f; }
-        if(!r_first&&r.type==VMType::INSTANCE && rname){ out=call_dunder_f(r,rname,{l},f); if(f&&!is_ni(out)) return true; declined|=f; }
+        // round 92: not for two operands of one class (CPython's binary_op1), arithmetic only
+        const bool same_type=l.type==VMType::INSTANCE&&r.type==VMType::INSTANCE&&l.class_name==r.class_name&&rname&&rname[2]=='r';
+        if(!r_first&&!same_type&&r.type==VMType::INSTANCE && rname){ out=call_dunder_f(r,rname,{l},f); if(f&&!is_ni(out)) return true; declined|=f; }
         // every method declined (NotImplemented): TypeError, as Python
         if(declined){
             std::string sym=op_symbol_of(name);
@@ -6726,17 +6761,22 @@ private:
     }
     // T.attr on a builtin type T: the mirror's member (int.__new__ ...).
     bool mirror_member(const VMVal& t, const std::string& attr, VMVal& out) {
-        if(t.type!=VMType::NATIVE||!nyrt::mirror_dunder(attr)) return false;
+        if(t.type!=VMType::NATIVE) return false;
         std::string b=t.builtin_type_name();
-        const char* mn=nyrt::builtin_mirror(b);
-        if(!mn) return false;
-        load_mirror(b);
-        auto cv=class_vars_.find(mn);
-        if(cv==class_vars_.end()) return false;
-        auto f=cv->second.find(attr);
-        if(f==cv->second.end()) return false;
-        out=f->second;
-        return true;
+        if(nyrt::mirror_dunder(attr)){
+            if(const char* mn=nyrt::builtin_mirror(b)){
+                load_mirror(b);
+                auto cv=class_vars_.find(mn);
+                if(cv!=class_vars_.end()){
+                    auto f=cv->second.find(attr);
+                    if(f!=cv->second.end()){ out=f->second; return true; }
+                }
+            }
+        }
+        // round 92: object's members of a builtin type - tuple.__getattribute__(self, n),
+        // list.__setattr__, int.__sizeof__ (they were AttributeError)
+        if(!b.empty()&&attr.size()>4&&attr[0]=='_'&&attr[1]=='_'&&object_member(attr,out)) return true;
+        return false;
     }
     // (5).__add__, "ab".__len__, [1].__getitem__, {}.__contains__ ... (round
     // 78, as NythonExecutor::builtinValueDunder): a plain builtin value's
@@ -7102,6 +7142,8 @@ private:
         if(val) audit_event("object.__setattr__",{obj,VMVal::make_str(attr),*val});
         else audit_event("object.__delattr__",{obj,VMVal::make_str(attr)});
     }
+    std::unordered_map<std::string,VMVal> dyn_handlers_;   // round 92: lang_define_* handlers ("rule:name", "op:symbol")
+    int dyn_handler_mark_=0;                                // (the registry's placeholder for a handler)
     VMVal vm_eval_exec(bool is_exec, std::vector<VMVal>& a) {
         const char* who=is_exec?"exec":"eval";
         if(a.empty()) raise_native_exception("TypeError",std::string(who)+"() missing required argument 'source' (pos 1)");
@@ -7117,6 +7159,7 @@ private:
         if(!is_exec){
             size_t b=src.find_first_not_of(" \t");
             src=b==std::string::npos?std::string():src.substr(b);
+            src=nython::node::eval_source_fix(src);   // round 92: eval("{}")
         }
         bool has_g=a.size()>1&&a[1].type!=VMType::NONE, has_l=a.size()>2&&a[2].type!=VMType::NONE;
         // round 85: Python's binding rule for code a Python-language file runs
@@ -7331,6 +7374,7 @@ private:
         std::string m2=mode, f2=fname;
         int crule=-1;
         std::string src=snippet_source(a[0],m2,f2,"compile",&crule);
+        if(mode=="eval") src=nython::node::eval_source_fix(src);   // round 92
         // round 85: the code's binding rule - its caller's (or the code
         // object's it was given), kept for the exec / eval that runs it
         const bool py=crule>=0?crule==1:nython::scope::code_rule(fname,src,vm_caller_python());
@@ -9609,6 +9653,8 @@ private:
                 VMVal idx=pop(),obj=pop();
                 // a slice object as the index of a builtin sequence (round 77)
                 if(obj.type!=VMType::INSTANCE&&idx.type==VMType::INSTANCE&&nyrt::shown_class_name(idx.class_name)=="slice"){
+                    // round 92: a dict is keyed by the (unhashable) slice: KeyError(slice(...)), as CPython
+                    if(obj.type==VMType::MAP&&obj.map&&obj.class_name.empty()) raise_native_exception("KeyError",vm_repr(idx));
                     std::vector<VMVal> parts=slice_parts(idx);
                     push(vm_call_method(obj,"slice",parts)); break;
                 }
@@ -12087,8 +12133,17 @@ private:
             if(so&&l.is_set()&&r.is_set()) return set_op(so,l,r);
             static const char* names[]={"?","+","-","*","/","//","%","** or pow()","&","|","^","<<",">>"};   // (round 87: CPython's "** or pow()")
             std::string sym=(op>=1&&op<=12)?names[op]:"?";
-            if(l.type!=VMType::INSTANCE&&r.type!=VMType::INSTANCE)
+            // round 92: "fmt" % {1, 2} is a format (a set is a single value);
+            // a sequence times a set says what CPython's sequence_repeat says
+            const bool fmt=op==nypy::A_MOD&&(l.type==VMType::STRING||l.type==VMType::BYTES);
+            if(!fmt&&l.type!=VMType::INSTANCE&&r.type!=VMType::INSTANCE){
+                if(op==nypy::A_MUL){
+                    auto seq=[](const VMVal& v){ return v.type==VMType::STRING||v.type==VMType::BYTES||(v.type==VMType::LIST&&!v.is_set()); };
+                    if(seq(l)) raise_native_exception("TypeError","can't multiply sequence by non-int of type '"+vm_type_name(r)+"'");
+                    if(seq(r)) raise_native_exception("TypeError","can't multiply sequence by non-int of type '"+vm_type_name(l)+"'");
+                }
                 raise_native_exception("TypeError","unsupported operand type(s) for "+sym+": '"+vm_type_name(l)+"' and '"+vm_type_name(r)+"'");
+            }
         }
         if(op==nypy::A_OR&&l.type==VMType::MAP&&r.type==VMType::MAP&&l.map&&r.map&&l.class_name.empty()&&r.class_name.empty()){
             // dict | dict: a merged copy, the right one winning (Python 3.9)
@@ -13619,6 +13674,8 @@ private:
         try { ok=lookup_attr(obj,name,out); }
         catch(...){ raw_getattr_once_=false; raw_getattr_obj_=saved; throw; }
         raw_getattr_once_=false; raw_getattr_obj_=saved;
+        // round 92: a builtin subclass's instance holds the base's methods in its payload
+        if(!ok&&any_payload_){ VMVal p; if(payload_of(obj,p)) ok=lookup_attr(p,name,out); }
         if(!ok) return missing_attr(obj,name);
         return out;
     }
@@ -16201,6 +16258,87 @@ private:
         globals_["eval"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{ return vm_eval_exec(false,a); });
         globals_["exec"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{ return vm_eval_exec(true,a); });
         globals_["compile"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{ return vm_compile(a); });
+        // round 92: lang_eval(code[, raise]) runs on the VM itself, in the
+        // program's own globals: the registered REWRITE rules applied, then
+        // eval (an expression: its value) or exec (statements: none). The
+        // interpreter's runs the code in its own scope and the VM never saw a
+        // name of the program there. Errors: raised with `raise`, else none.
+        // round 92: the handlers of dynamic operators/macros live on the VM (a bridged
+        // lang_define_* kept a proxy of the VM function that died with the bridge call);
+        // the registry (shared with the lexer and parser) records the rule, a
+        // placeholder standing for the handler there
+        globals_["lang_define_infix"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{
+            if(a.size()<3) return VMVal::make_none();
+            nython::DynamicRule r; r.name=a[0].to_string(); r.trigger_token=a[1].to_string();
+            r.kind=nython::DynamicRule::Kind::INFIX_OP; r.handler_value=&dyn_handler_mark_;
+            r.precedence=a.size()>3&&a[3].type==VMType::INT?(int)a[3].i:50;
+            dyn_handlers_["rule:"+r.name]=a[2];
+            return VMVal::make_int(nython::DynamicLangRegistry::instance().add_rule(std::move(r))); });
+        globals_["lang_define_prefix"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{
+            if(a.size()<3) return VMVal::make_none();
+            nython::DynamicRule r; r.name=a[0].to_string(); r.trigger_token=a[1].to_string();
+            r.kind=nython::DynamicRule::Kind::PREFIX_OP; r.handler_value=&dyn_handler_mark_;
+            dyn_handlers_["rule:"+r.name]=a[2];
+            return VMVal::make_int(nython::DynamicLangRegistry::instance().add_rule(std::move(r))); });
+        globals_["lang_define_macro"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{
+            if(a.size()<3) return VMVal::make_none();
+            nython::DynamicRule r; r.name=a[0].to_string(); r.trigger_token=a[1].to_string();
+            r.kind=nython::DynamicRule::Kind::MACRO; r.handler_value=&dyn_handler_mark_;
+            dyn_handlers_["rule:"+r.name]=a[2];
+            return VMVal::make_int(nython::DynamicLangRegistry::instance().add_rule(std::move(r))); });
+        globals_["lang_define_operator"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{
+            if(a.size()<4) return VMVal::make_none();
+            nython::DynamicOperator op; op.symbol=a[0].to_string();
+            std::string ar=a[1].to_string();
+            op.precedence=a[2].type==VMType::INT?(int)a[2].i:50;
+            op.handler_value=&dyn_handler_mark_;
+            op.description=a.size()>4?a[4].to_string():std::string();
+            op.arity=ar=="prefix"?nython::DynamicOperator::Arity::PREFIX:ar=="postfix"?nython::DynamicOperator::Arity::POSTFIX:nython::DynamicOperator::Arity::INFIX;
+            dyn_handlers_["op:"+op.symbol]=a[3];
+            return VMVal::make_int(nython::DynamicLangRegistry::instance().add_operator(std::move(op))); });
+        // lang_dyn_apply(symbol, arity, left, right): what a dynamic operator compiles to
+        // (arity 0 prefix, 1 infix, 2 postfix); lang_dyn_macro(name, word, ...)
+        globals_["lang_dyn_apply"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{
+            if(a.size()<4) return VMVal::make_none();
+            auto& reg=nython::DynamicLangRegistry::instance();
+            std::string sym=a[0].to_string(); int arity=a[1].type==VMType::INT?(int)a[1].i:1;
+            const VMVal* h=nullptr; std::vector<VMVal> args;
+            auto by_op=[&](nython::DynamicOperator::Arity ar)->const VMVal*{
+                nython::DynamicOperator* op=reg.find_operator(sym);
+                if(!op||op->arity!=ar) return nullptr;
+                auto it=dyn_handlers_.find("op:"+sym); return it==dyn_handlers_.end()?nullptr:&it->second; };
+            auto by_rule=[&](const nython::DynamicRule* r)->const VMVal*{
+                if(!r) return nullptr;
+                auto it=dyn_handlers_.find("rule:"+r->name); return it==dyn_handlers_.end()?nullptr:&it->second; };
+            if(arity==0){ h=by_rule(reg.prefix_rule_for(sym)); if(!h) h=by_op(nython::DynamicOperator::Arity::PREFIX); args={a[3]}; }
+            else if(arity==2){ h=by_op(nython::DynamicOperator::Arity::POSTFIX); args={a[2]}; }
+            else { h=by_rule(reg.infix_rule_for(sym)); if(!h) h=by_op(nython::DynamicOperator::Arity::INFIX); args={a[2],a[3]}; }
+            if(!h) raise_native_exception("RuntimeError",std::string(arity==0?"prefix ":arity==2?"postfix ":"")+"operator '"+sym+"' is no longer defined");
+            VMVal fn=*h;
+            return vm_call(fn,args,std::nullopt,nullptr); });
+        globals_["lang_dyn_macro"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{
+            if(a.empty()) return VMVal::make_none();
+            auto* r=nython::DynamicLangRegistry::instance().macro_rule_for(a[0].to_string());
+            if(!r) return VMVal::make_none();
+            auto it=dyn_handlers_.find("rule:"+r->name);
+            if(it==dyn_handlers_.end()) return VMVal::make_none();
+            std::vector<VMVal> args(a.begin()+1,a.end());
+            VMVal fn=it->second;
+            return vm_call(fn,args,std::nullopt,nullptr); });
+        globals_["lang_eval"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{
+            if(a.empty()) return VMVal::make_none();
+            std::string code=nython::DynamicLangRegistry::instance().apply_rewrites(a[0].to_string());
+            const bool raise=a.size()>1&&truthy(a[1]);
+            try{
+                bool expr=false;
+                try{ auto ast=parse_snippet(code,"<string>"); expr=ast&&nython::node::is_expression_program(ast); }
+                catch(std::runtime_error&){ expr=false; }   // the run below reports it
+                std::vector<VMVal> ea{VMVal::make_str(code)};
+                return vm_eval_exec(!expr,ea);
+            }catch(VMReturn& r){ return r.value; }
+            catch(std::runtime_error&){ if(raise) throw; }
+            return VMVal::make_none();
+        });
         globals_["_ny_vm_code"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{ return vm_code_info(a); });   // round 83: lib/dis.ny
         globals_["_ny_code_lt"]=VMVal::make_native([this](std::vector<VMVal>& a)->VMVal{ return vm_code_lt(a); });   // round 88: co_linetable
         // round 81: globals() is the module's live namespace (a view), and
@@ -17422,7 +17560,7 @@ private:
                 else items=a;
                 if(items.empty()){
                     if(defv) return *defv;
-                    vm->raise_native_exception("ValueError",name+"() arg is an empty sequence");
+                    vm->raise_native_exception("ValueError",name+"() iterable argument is empty");
                 }
                 size_t best=0;
                 VMVal bk=keyv?call1(*keyv,items[0]):items[0];

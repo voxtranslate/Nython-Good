@@ -1100,6 +1100,18 @@ struct PyAstNode : Node {
     Value eval(Context*) override { return NONE_VALUE; }
 };
 
+// round 92: eval("{}") - a `{}` that starts a statement is a block, so an empty dict
+// display (the only display with no content to tell it from one) is read as `({})`
+inline std::string eval_source_fix(const std::string& src) {
+    size_t b = src.find_first_not_of(" \t\r\n");
+    if (b == std::string::npos || src[b] != '{') return src;
+    size_t e = src.find_last_not_of(" \t\r\n");
+    if (src[e] != '}') return src;
+    for (size_t i = b + 1; i < e; i++)
+        if (src[i] != ' ' && src[i] != '\t' && src[i] != '\r' && src[i] != '\n') return src;
+    return e > b ? "({})" : src;
+}
+
 inline bool is_expression_program(const node_ptr& ast) {
     node_ptr n = ast;
     for (int depth = 0; n && depth < 4; depth++) {

@@ -130,7 +130,7 @@ static void report_uncaught_where(const std::string& msg) {
 
 // An uncaught Nython exception (a tagged std::string): reported; the exit
 // status. `hooked`: a program's sys.excepthook reported it (round 80).
-static int report_uncaught_string(const std::string& s, bool hooked = false) {
+static int report_uncaught_string(const std::string& s, bool hooked = false, NythonExecutor* hinter = nullptr) {
     std::string msg = s;
     if (msg.rfind("__exc__:", 0) == 0) {
         msg = msg.substr(8);
@@ -156,6 +156,17 @@ static int report_uncaught_string(const std::string& s, bool hooked = false) {
     bool syntax = mark != std::string::npos && nython::ny_syntax_decode(msg.substr(mark), sp);
     if (syntax) msg = nython::ny_syntax_display(msg);
     if (hooked) { NythonExecutor::traceException(msg); return 1; }
+    // round 92: CPython adds "Did you mean" to the printed traceback only,
+    // never to str(NameError): so the display adds it here
+    if (hinter) {
+        static const std::string pre = "NameError: name '", post = "' is not defined";
+        if (msg.size() > pre.size() + post.size() && msg.compare(0, pre.size(), pre) == 0
+            && msg.compare(msg.size() - post.size(), post.size(), post) == 0) {
+            std::string nm = msg.substr(pre.size(), msg.size() - pre.size() - post.size());
+            std::string h = hinter->suggestName(nm);
+            if (!h.empty()) msg += "  (did you mean '" + h + "'?)";
+        }
+    }
     std::cerr << "[Nython] Uncaught exception — " << msg << "\n";
     if (syntax && sp.has_lineno && sp.has_filename && !sp.filename.empty() && sp.filename[0] != '<') {
         NythonExecutor::traceException(msg);
@@ -324,7 +335,7 @@ int run_program(const Program& prog, bool show_ast = false) {
             // then the located line the IDE and the tools read.
             if (s.rfind("__exc__:SystemExit", 0) != 0 && s.rfind("__exc__:KeyboardInterrupt", 0) != 0)
                 std::cerr << exec.uncaughtTracebackText(s);
-            int rc = report_uncaught_string(s, exec.uncaught_hooked_);
+            int rc = report_uncaught_string(s, exec.uncaught_hooked_, &exec);
             if (g_inspect) { interactive_interp(exec, (Runnable*)vm_ptr.get(), false); exec.runAtexit(); return g_repl_exit >= 0 ? g_repl_exit : rc; }
             exec.runThreadingAtexit();   // round 80: threading._register_atexit's, before the threads
             nyconc::join_nondaemon_at_exit();

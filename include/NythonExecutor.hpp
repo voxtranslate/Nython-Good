@@ -689,6 +689,7 @@ public:   // NythonExecutor is a struct: members default to public
             "lang_remove_token","lang_remove_rule","lang_remove_operator",
             "lang_list_tokens","lang_list_rules","lang_list_operators",
             "lang_registry_json","lang_eval","lang_version","lang_reset",
+            "lang_dyn_apply","lang_dyn_macro",
             // ── Native text services for editors (src/builtins/text.cpp) ─────
             "text_words","ny_symbols","ny_check_syntax","text_diff","fs_list_files","fs_search",
             "text_fold_ranges","text_line_stats","text_todos","fs_todos","text_format_nython",
@@ -1458,9 +1459,9 @@ public:   // NythonExecutor is a struct: members default to public
             if (vn->free_read)   // round 91
                 throw std::string("__exc__:NameError:cannot access free variable '" + vn->name
                                   + "' where it is not associated with a value in enclosing scope");
-            std::string hint = suggestName(vn->name);
-            if (!hint.empty()) hint = "  (did you mean '" + hint + "'?)";
-            throw std::string("__exc__:NameError:name '" + vn->name + "' is not defined" + hint);
+            // round 92: str(NameError) is CPython's text; the "did you mean"
+            // suggestion is added by the uncaught-error display (main.cpp)
+            throw std::string("__exc__:NameError:name '" + vn->name + "' is not defined");
         }
         return found;
     }
@@ -3244,6 +3245,9 @@ public:   // NythonExecutor is a struct: members default to public
         catch (...) { raw_getattr_once_ = false; raw_getattr_obj_ = saved; throw; }
         raw_getattr_once_ = false;
         raw_getattr_obj_ = saved;
+        // round 92: a builtin subclass's instance holds the base's methods in its payload
+        // (object.__getattribute__(list_subclass_obj, "__len__"))
+        if (!ok && any_payload_) { Value p; if (payloadOf(obj, p)) ok = getAttrValue(p, name, ctx ? ctx : global_ctx, out); }
         if (!ok) throw std::string("__exc__:AttributeError:" + attributeErrorText(obj, name));
         return out;
     }
@@ -4291,6 +4295,10 @@ public:   // NythonExecutor is a struct: members default to public
         {
             std::vector<Value> parts;
             if (!isInstanceValue(obj) && sliceObjectParts(idx, parts)) {
+                if (setOf(obj)) pyRaise("TypeError", "'" + std::string(isFrozenCont(setOf(obj)) ? "frozenset" : "set") + "' object is not subscriptable");   // round 92 (a set's slice gave a list)
+                if (contOf(obj) && seqLen(contOf(obj)) < 0 && !setOf(obj)
+                    && shownClassName(instanceClassName(idx)) == "slice")
+                    pyRaise("KeyError", reprOf(idx, ctx));   // round 92: a dict is keyed by the slice object (unhashable)
                 Value o = obj;
                 return callMethod(o, "slice", parts, ctx);
             }
@@ -5310,7 +5318,11 @@ public:   // NythonExecutor is a struct: members default to public
         if (r_first && call(rv, rd, lv)) return true;
         if (li && instanceHasMethod(lv, d) && call(lv, d, rv)) return true;
         if (op == "/" && li && instanceHasMethod(lv, "__div__") && call(lv, "__div__", rv)) return true;
-        if (!r_first && ri && instanceHasMethod(rv, rd) && call(rv, rd, lv)) return true;
+        // round 92: CPython tries the reflected method only when the operands'
+        // types differ (binary_op1: `slotw = NULL` for the same type)
+        const bool same_type_arith = li && ri && op != "==" && op != "!=" && op != "<" && op != ">" && op != "<=" && op != ">="
+            && classNodeOfInstance(lv) == classNodeOfInstance(rv);
+        if (!r_first && !same_type_arith && ri && instanceHasMethod(rv, rd) && call(rv, rd, lv)) return true;
         if (op == "!=") {
             Value eq;
             if (binaryDunder("==", lv, rv, ctx, eq)) { out = Value(!isTruthy(eq)); return true; }
@@ -6753,6 +6765,8 @@ public:   // NythonExecutor is a struct: members default to public
                     }
                     return NONE_VALUE;
                 }
+                if (method_name == "slice" && setOf(obj))   // round 92: a set has no slices (it gave a list)
+                    pyRaise("TypeError", "'" + std::string(isFrozenCont(setOf(obj)) ? "frozenset" : "set") + "' object is not subscriptable");
                 if (method_name == "slice" && seqLen(cont) >= 0) {
                     // L[a:b:c] (the parser emits L.slice(a, b, c), none for an
                     // omitted bound), Python's slice semantics; a tuple slice
@@ -9403,9 +9417,7 @@ public:
     // by it (from an argument, the receiver or the callee's body).
     Value evalCall(const node_ptr& node, Context* ctx, bool pend = false) {
         if (call_depth_ >= maxCallDepth())
-            throw std::string("__exc__:RecursionError:maximum call depth exceeded ("
-                              + std::to_string(maxCallDepth()) + ") — check for unintended "
-                              "self-recursion, e.g. a method with the same name as a builtin");
+            throw std::string("__exc__:RecursionError:maximum recursion depth exceeded");   // round 92: str(e) is CPython's
         // Inside a generator the body runs on the generator's own stack;
         // near its end, the call continues on an extension stack (nygen).
         // round 81: so does a call near the end of the thread's own stack
@@ -10091,10 +10103,8 @@ public:
             }
             std::string where = " at line " + std::to_string(t.line())
                               + ", column " + std::to_string(t.column());
-            std::string hint = suggestName(called);
-            if (!hint.empty()) hint = "  (did you mean '" + hint + "'?)";
             throw std::string("__exc__:NameError:'" + called
-                              + "' is not defined" + where + hint);
+                              + "' is not defined" + where);
         }
 
         return NONE_VALUE;
@@ -10781,6 +10791,13 @@ public:
                         Value mv;
                         if (findClassMember(mn, attr, mv)) { out = mv; return true; }
                     }
+                }
+                // round 92: object's members of a builtin type - tuple.__getattribute__(self, n),
+                // list.__setattr__, int.__sizeof__, str.__reduce_ex__ (they were AttributeError)
+                if (attr.size() > 4 && attr[0] == '_' && attr[1] == '_') {
+                    std::string py, legacy;
+                    Value mv;
+                    if (typeObjectNames(obj, py, legacy) && objectMember(attr, mv)) { out = mv; return true; }
                 }
                 return false;
             }
@@ -15949,43 +15966,69 @@ public:
     // Evaluates lhs and rhs, then calls the registered handler(lhs, rhs).
     Value evalDynBinop(const node_ptr& node, Context* ctx) {
         auto* dn = static_cast<DynBinopNode*>(node.get());
-        auto& reg = nython::DynamicLangRegistry::instance();
-
-        // A prefix operator (no left operand): handler(operand)
+        // A prefix operator (no left operand): handler(operand); a postfix one
+        // (round 92: no right operand): handler(operand)
         if (!dn->lhs) {
             Value operand = evalNode(dn->rhs, ctx);
-            const nython::DynamicRule* prule = reg.prefix_rule_for(dn->op_symbol);
-            void* h = prule ? prule->handler_value : nullptr;
-            if (!h) {
-                nython::DynamicOperator* pop = reg.find_operator(dn->op_symbol);
-                if (pop && pop->arity == nython::DynamicOperator::Arity::PREFIX) h = pop->handler_value;
-            }
-            if (!h) throw std::string("__exc__:RuntimeError:prefix operator '" + dn->op_symbol + "' is no longer defined");
-            std::vector<Value> pargs = {operand};
-            return callFunctionValue(*static_cast<Value*>(h), pargs, ctx);
+            return dynApply(dn->op_symbol, 0, NONE_VALUE, operand, ctx);
         }
-
+        if (!dn->rhs) {
+            Value operand = evalNode(dn->lhs, ctx);
+            return dynApply(dn->op_symbol, 2, operand, NONE_VALUE, ctx);
+        }
         Value lhs = evalNode(dn->lhs, ctx);
         Value rhs = evalNode(dn->rhs, ctx);
+        return dynApply(dn->op_symbol, 1, lhs, rhs, ctx);
+    }
 
+    // The registered handler of a dynamic operator applied to values:
+    // arity 0 prefix (handler(r)), 1 infix (handler(l, r)), 2 postfix
+    // (handler(l)). Both engines end here (the VM compiles an operator to a
+    // call of the builtin lang_dyn_apply, src/builtins/lang.cpp).
+    Value dynApply(const std::string& sym, int arity, const Value& l, const Value& r, Context* ctx) {
+        auto& reg = nython::DynamicLangRegistry::instance();
+        if (arity == 0) {
+            const nython::DynamicRule* prule = reg.prefix_rule_for(sym);
+            void* h = prule ? prule->handler_value : nullptr;
+            if (!h) {
+                nython::DynamicOperator* pop = reg.find_operator(sym);
+                if (pop && pop->arity == nython::DynamicOperator::Arity::PREFIX) h = pop->handler_value;
+            }
+            if (!h) throw std::string("__exc__:RuntimeError:prefix operator '" + sym + "' is no longer defined");
+            std::vector<Value> pargs = {r};
+            return callFunctionValue(*static_cast<Value*>(h), pargs, ctx);
+        }
+        if (arity == 2) {
+            nython::DynamicOperator* pop = reg.find_operator(sym);
+            if (!pop || pop->arity != nython::DynamicOperator::Arity::POSTFIX || !pop->handler_value)
+                throw std::string("__exc__:RuntimeError:postfix operator '" + sym + "' is no longer defined");
+            std::vector<Value> pargs = {l};
+            return callFunctionValue(*static_cast<Value*>(pop->handler_value), pargs, ctx);
+        }
         // Look up INFIX_OP rule (for dynamic keyword operators)
-        const nython::DynamicRule* rule = reg.infix_rule_for(dn->op_symbol);
+        const nython::DynamicRule* rule = reg.infix_rule_for(sym);
         if (rule && rule->handler_value) {
             Value* hv = static_cast<Value*>(rule->handler_value);
-            std::vector<Value> binop_args1 = {lhs, rhs};
+            std::vector<Value> binop_args1 = {l, r};
             return callFunctionValue(*hv, binop_args1, ctx);
         }
-
         // Look up dynamic symbol operator
-        nython::DynamicOperator* dop = reg.find_operator(dn->op_symbol);
+        nython::DynamicOperator* dop = reg.find_operator(sym);
         if (dop && dop->handler_value) {
             Value* hv = static_cast<Value*>(dop->handler_value);
-            std::vector<Value> binop_args2 = {lhs, rhs};
+            std::vector<Value> binop_args2 = {l, r};
             return callFunctionValue(*hv, binop_args2, ctx);
         }
-
         // removed (lang_remove_*) after the code was parsed: an error, not none
-        throw std::string("__exc__:RuntimeError:operator '" + dn->op_symbol + "' is no longer defined");
+        throw std::string("__exc__:RuntimeError:operator '" + sym + "' is no longer defined");
+    }
+
+    // A macro's handler called with its argument words (both engines).
+    Value dynMacro(const std::string& name, std::vector<Value>& call_args, Context* ctx) {
+        auto& reg = nython::DynamicLangRegistry::instance();
+        const nython::DynamicRule* rule = reg.macro_rule_for(name);
+        if (!rule || !rule->handler_value) return NONE_VALUE;
+        return callFunctionValue(*static_cast<Value*>(rule->handler_value), call_args, ctx);
     }
 
     // ── Classes: method resolution order ────────────────────────────────
@@ -16680,6 +16723,7 @@ public:
         if (!is_exec) {
             size_t b = src.find_first_not_of(" \t");
             src = b == std::string::npos ? std::string() : src.substr(b);
+            src = nython::node::eval_source_fix(src);   // round 92: eval("{}")
         }
         bool has_g = args.size() > 1 && !args[1].isNone(), has_l = args.size() > 2 && !args[2].isNone();
         // round 85: Python's binding rule for code a Python-language file
@@ -16846,6 +16890,7 @@ public:
         std::string m2 = mode, f2 = fname;
         int crule = -1;
         std::string src = snippetSource(args[0], m2, f2, "compile", &crule);
+        if (mode == "eval") src = nython::node::eval_source_fix(src);   // round 92
         // round 85: the code's binding rule - its caller's (or the code
         // object's it was given), kept for the exec / eval that runs it
         const bool py = crule >= 0 ? crule == 1 : nython::scope::code_rule(fname, src, callerPython());

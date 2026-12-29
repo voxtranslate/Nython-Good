@@ -2274,6 +2274,15 @@ bool Parser::postfixOther(node_ptr& expr){
             next(); // consume the operator token
             node_ptr rhs = unary(); // parse RHS at unary precedence
             expr = make_node<DynBinopNode>(op_tok, infix_name, expr, rhs);
+        } else if (nython::is_dynop_value(tok_val)) {
+            // round 92: a postfix operator (lang_define_operator(sym, "postfix",
+            // ...)): `x ++?` calls handler(x); a chain `x ++? ++?` nests
+            std::string dsym = nython::decode_dynop_sym(tok_val);
+            auto* dop = dynreg2.find_operator(dsym);
+            if (!dop || dop->arity != nython::DynamicOperator::Arity::POSTFIX) return false;
+            Token op_tok = token();
+            next();
+            expr = make_node<DynBinopNode>(op_tok, dsym, expr, nullptr);
         } else {
             return false;
         }
@@ -3690,14 +3699,23 @@ std::vector<Parser::TParam> Parser::typeParams(){
         if(have(TokenType::Colon)){
             if(p.kind != 0) throw SyntaxError(p.tok.location(), "cannot use bound with " + std::string(p.kind == 1 ? "TypeVarTuple" : "ParamSpec"));
             p.constraints = see(TokenType::ParenOpen);
-            p.bound = expression();
+            p.bound = ternary();   // round 92: not expression() - `: int = str` is a bound and a default (PEP 696)
             if(p.constraints && p.bound && p.bound->type() != NodeType::TUPLE) p.constraints = false;
         }
-        if(have(TokenType::Assign)) p.deflt = expression();
+        if(have(TokenType::Assign)){
+            Token st = token();
+            bool star = p.kind == 1 && have(TokenType::Mul);   // `*Ts = *tuple[int, str]`
+            p.deflt = ternary();
+            if(star){
+                if(ast_mode_){ st.value = "*"; p.deflt = make_node<UnaryNode>(st, p.deflt); }
+                else p.deflt = typing_call(st, "_ny_unpack", {p.deflt});
+            }
+        }
         if(ast_mode_){   // ast.parse: TypeVar(name, bound) / TypeVarTuple(name) / ParamSpec(name)
             auto pn = std::make_shared<PyAstNode>(p.tok, p.kind == 0 ? "TypeVar" : p.kind == 1 ? "TypeVarTuple" : "ParamSpec");
             pn->str("name", p.name);
             if(p.bound) pn->kid("bound", p.bound);
+            if(p.deflt) pn->kid("default_value", p.deflt);   // PEP 696 (3.13's field)
             spanSet(pn.get(), tp0);
             p.ast = pn;
         }
@@ -3807,6 +3825,14 @@ node_ptr Parser::functionDecl(bool is_method){
     self_scope_.push_back(!params.empty() && (params[0]->value() == "self" || params[0]->value() == "this"));
     node_ptr body;
     try { body = blockOrStmt(); } catch(...) { self_scope_.pop_back(); throw; }
+    // round 92: `def f(self): stmt` on one line - the body is a suite of its own, so the
+    // interpreter notes its statement (a traceback named the caller's line, e.g. a library's)
+    if(!ast_mode_ && body && body->type() != NodeType::BLOCK && body->type() != NodeType::STATEMENTS
+       && body->type() != NodeType::SCRIPT && body->type() != NodeType::STATEMENT){
+        auto wrapped = make_node<BlockNode>(body->token());
+        wrapped->add(body);
+        body = wrapped;
+    }
     self_scope_.pop_back();
     qual_stack_.pop_back();
     ann_scope_.pop_back();

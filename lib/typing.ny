@@ -556,7 +556,10 @@ class _BoundVarianceMixin:
             d = self.__dict__
             th = d.get("_lazy_bound", None)
             if th is None:
-                raise AttributeError(name)
+                # round 92: no bound and no constraints (`def f[T]`): None and ()
+                d["__bound__"] = None
+                d["__constraints__"] = ()
+                return d[name]
             v = th()
             if d.get("_lazy_constraints", False):
                 d["__constraints__"] = tuple(v)
