@@ -1,0 +1,52 @@
+toml jobs: [{'id': 1, 'cron': '0 * * * *'}, {'id': 2, 'cron': '*/5 * * * *'}]
+ini server: {'base': 'eu1', 'host': 'eu1.example.com', 'port': 8443} | paths.data: /srv/app/data | base visible in all sections: eu1
+final config:
+{
+  "db": {
+    "pool": 99,
+    "url": "postgres://db.internal/app"
+  },
+  "extra": {
+    "nested": {
+      "deep": [
+        1,
+        2,
+        3
+      ]
+    }
+  },
+  "features": "none",
+  "jobs": [
+    {
+      "cron": "0 * * * *",
+      "id": 1
+    },
+    {
+      "cron": "*/5 * * * *",
+      "id": 2
+    }
+  ],
+  "name": "env-name",
+  "server": {
+    "base": "eu1",
+    "host": "override.local",
+    "port": 7777,
+    "tls": false
+  }
+}
+json round trip equal: True
+[server]
+host = override.local
+port = 7777
+tls = False
+base = eu1
+[db]
+url = postgres://db.internal/app
+pool = 99
+ini typed reads: 7777 False postgres://db.internal/app -1
+log files: ['app.log', 'app.log.1', 'app.log.2', 'app.log.3']
+each file near the 600-byte limit: True
+current log tail: INFO:pipeline:tick 039 xxxxxxxxxxxxxxxxxxxx
+oldest kept is a log line: True
+warnings captured: ['[WARNING] verbose level 2 requested', "[ERROR] bad port: invalid literal for int() with base 10: 'not-a-port'"]
+OK

@@ -1,0 +1,12 @@
+== MLP on blobs ==
+loss curve (every 8th): [0.55137, 0.00018, 0.00014, 0.00012, 0.0001]
+first -> last: 0.55137 -> 9e-05
+train acc: 1.0 test acc: 1.0
+reloaded model predicts identically: true params: 371
+== CNN on stripes ==
+cnn loss (every 6th): [0.69539, 0.57041, 0.18713, 0.00695, 0.00012]
+cnn test acc: 1.0 params: 222
+cnn reload identical: true
+== autograd sanity ==
+grad of w.w + [3,4].w at [2,-1]: [7.0, 2.0]
+OK

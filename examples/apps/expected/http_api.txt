@@ -1,0 +1,7 @@
+errors: []
+final count: 32
+first keys: ['w0_1', 'w0_2', 'w0_3', 'w0_4']
+log entries: 105
+by method: [('DELETE', 8), ('GET', 57), ('PUT', 40)]
+by status: [(200, 49), (201, 40), (404, 16)]
+OK

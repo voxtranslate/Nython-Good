@@ -1,0 +1,37 @@
+> look       Hall: exits ['e', 'n', 's']; items ['lamp']
+> take lamp  taken lamp
+> go n       you are in the Library
+> look       Library: exits ['s']; items ['book', 'scroll']
+> take book  taken book
+> take scroll taken scroll
+> take scroll no scroll
+> go s       you are in the Hall
+> go s       locked
+> go s       locked
+> go s       locked
+> go s       locked
+> go s       locked
+> go e       you are in the Garden
+> take rose  too heavy
+> go w       you are in the Hall
+> drop rose  what?
+> inv        book, lamp, scroll
+> dance      what?
+>            
+> go s       locked
+state: State.EXPLORING hp: 10 load: 6 room: hall
+log: []
+cellar flags: Flag.LOCKED|DANGEROUS bool(LOCKED in flags): True
+dropped book | dropped scroll | load 3
+you are in the Cellar | hp 6 | state FIGHTING
+taken gold | no gold
+you run | EXPLORING
+treasure home! | WON
+saved: {"bag": [{"name": "lamp", "tags": ["light"], "weight": 2}, {"name": "key", "tags": [], "weight": 1}, {"name": "gold", "tags": ["treasure"], "weight": 3}], "hp": 6, "room": "hall"}
+bag restored: ['lamp', 'key', 'gold']
+frozen: FrozenInstanceError
+replace: Item(name='x', weight=9, tags=()) True True
+shout: HALL: EXITS ['E', 'N', 'S']; ITEMS ['LAMP']
+dispatch: int list of 2 thing
+flags: Flag.LIT|DANGEROUS [<Flag.LIT: 1>, <Flag.LOCKED: 2>, <Flag.DANGEROUS: 4>] Dir.NORTH Dir.WEST
+OK
