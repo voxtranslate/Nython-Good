@@ -58,7 +58,7 @@ tp = os.path.join(tmp, "timed.log")
 th_ = logging.handlers.TimedRotatingFileHandler(tp, when="S", interval=1, backupCount=2)
 l4 = logging.getLogger("va149.timed"); l4.propagate = False; l4.addHandler(th_); l4.setLevel(10)
 l4.info("first"); time.sleep(1.2); l4.info("second"); th_.close()
-check("TimedRotatingFileHandler rotated on the clock", len([f for f in os.listdir(tmp) if f.startswith("timed.log")]) == 2)
+check("TimedRotatingFileHandler rotated on the clock (2 files; 3 when the first record fell just after a second boundary)", len([f for f in os.listdir(tmp) if f.startswith("timed.log")]) in (2, 3))
 check("the live file holds the later record", open(tp).read().strip() == "second")
 
 srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(1); port = srv.getsockname()[1]
@@ -351,6 +351,11 @@ t0 = time.time()
 parsed = list(csv.reader(io.StringIO(rows)))
 check("csv.reader over a StringIO: 12,000 rows", len(parsed) == 12000 and parsed[11999][1] == "x11999", len(parsed))
 check("... in a few seconds at most", time.time() - t0 < 20, time.time() - t0)
+
+# ---- `import builtins` as a program's very first import (it gave a module with 4 names) --------------------------------------------
+r = subprocess.run(ENGINE + ["-c", "import builtins\nprint(builtins.len is len, hasattr(builtins, 'print'), hasattr(builtins, 'ValueError'), builtins.ValueError is ValueError)"],
+                   capture_output=True, text=True, timeout=120)
+check("import builtins first: it has len, print and the exceptions", r.stdout.strip().lower() == "true true true true", (r.stdout, r.stderr))
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("Results: %d passed, %d failed" % (passed, failed))
