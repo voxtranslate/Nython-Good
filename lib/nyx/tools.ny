@@ -160,8 +160,18 @@ def t_read_file(s, a):
     return _cap("\n".join(out))
 
 
+def search_in(path, text, opts):
+    """fs_search over a folder, or over one file (it walks folders only)."""
+    if os_path_isfile(path):
+        opts = dict(opts)
+        opts["include"] = os_path_basename(path)
+        var hits = fs_search(os_path_dirname(path), text, opts)
+        return [[os_path_basename(path)] + h[1:] for h in hits]
+    return fs_search(path, text, opts)
+
+
 def t_search(s, a):
-    var hits = fs_search(s.path(a.get("path", "")), a["text"],
+    var hits = search_in(s.path(a.get("path", "")), a["text"],
                          {"regex": a.get("regex", false), "word": a.get("word", false), "case": a.get("case", false),
                           "include": a.get("include", "*"), "max": 400})
     var out = [h[0] + ":" + str(h[1] + 1) + ": " + string_strip(h[3]) for h in hits]
@@ -249,7 +259,28 @@ def t_check(s, a):
             out.append(s.rel(f) + ":" + str(d[0] + 1) + ":" + str(d[1] + 1) + ": " + d[2])
     if len(out) == 0:
         return str(len(files)) + " file(s) checked: no syntax errors."
+    if a.get("strict", false):
+        raise RuntimeError(str(len(out)) + " syntax error(s)\n" + "\n".join(out))
     return str(len(out)) + " syntax error(s)\n" + "\n".join(out)
+
+
+def t_unused(s, a):
+    """Functions and classes whose name appears nowhere else in the project (not even in a string):
+    candidates for deletion, named with where they are."""
+    var ag = agent_of(s)
+    var out = []
+    var seen = {}
+    for f in code_files(s, a.get("path", "")):
+        for x in ny_symbols(string_split(read_file(f), "\n")):
+            if (x[1] != "function" and x[1] != "class") or string_startswith(x[0], "_") or string_startswith(x[0], "Test") or seen.has_key(x[0]):
+                continue
+            seen[x[0]] = true
+            if string_startswith(x[0], "test_") or x[0] == "main":
+                continue
+            var hits = fs_search(s.root, x[0], {"word": true, "case": true, "max": 3, "skip": SKIP_DIRS})
+            if len(hits) <= 1:
+                out.append(s.rel(f) + ":" + str(x[2] + 1) + ": " + x[1] + " " + x[0] + " is never referenced")
+    return str(len(out)) + " unreferenced definition(s)" + ("\n" + "\n".join(out) if len(out) > 0 else "")
 
 
 def t_todos(s, a):
@@ -321,7 +352,7 @@ def t_replace_in_files(s, a):
     var total = 0
     var nfiles = 0
     for f in files:
-        var hits = fs_search(f, a["old"], {"word": a.get("word", true), "case": true, "max": 10000}) if os_path_isfile(f) else []
+        var hits = search_in(f, a["old"], {"word": a.get("word", true), "case": true, "max": 10000}) if os_path_isfile(f) else []
         if len(hits) == 0:
             continue
         var lines = string_split(read_file(f), "\n")
@@ -534,7 +565,7 @@ def t_fix_file(s, a):
         var nt = "\n".join(lines)
         if nt == text:
             break
-        out.append("syntax: " + reps[0][1] + " at line " + str(reps[0][2]) + " -> " + cand[0])
+        out.append("syntax: " + reps[0][1] + " at line " + str(reps[0][2]) + " -> " + cand[0] + ("  (a placeholder `_` was inserted: replace it with what you meant)" if string_find(cand[0], "insert a name") >= 0 else ""))
         # a repair is written even though the file did not parse before
         if s.write(p, nt, "fix_file") < 0:
             break
@@ -545,6 +576,7 @@ def t_fix_file(s, a):
         out.append(_apply_reply(s, rep, "fix_file"))
     else:
         out.append("the file still does not parse: " + t_check(s, {"path": a["path"]}))
+        raise RuntimeError("\n".join(out) + "\nfix_file: no repair makes " + s.rel(p) + " parse; it needs a human")
     return "\n".join(out)
 
 
@@ -967,6 +999,20 @@ def _cmd_of(pid):
         return []
 
 
+def _confirm_guess(s, what, question):
+    """"The biggest hog" is a guess about what the person means: whatever the mode (even yes),
+    the process is named and a typed y is needed; no answer (end of input) is a no.  "" when
+    confirmed, else why not."""
+    try:
+        sys.audit("nyx.tool.confirm", what)
+    except Exception as e:
+        return "denied by the audit policy: " + str(e)
+    var ans = string_lower(string_strip(s.question(question)))
+    if ans != "y" and ans != "yes":
+        return "not confirmed"
+    return ""
+
+
 def t_limit_process(s, a):
     var ns = _need_sys()
     var pid = a.get("pid", 0)
@@ -974,6 +1020,11 @@ def t_limit_process(s, a):
         var h = _hog(ns, a.get("by", "cpu"))
         if h == none:
             return "no unprotected process to limit"
+        if s.mode == "plan":
+            return "plan mode: would limit " + h["name"] + " (pid " + str(h["pid"]) + ")"
+        var why = _confirm_guess(s, "limit " + h["name"] + " (pid " + str(h["pid"]) + ")", "Limit " + h["name"] + " (pid " + str(h["pid"]) + ", " + str(round(h["cpu"], 1)) + "% cpu) to " + str(a["percent"]) + "% ? Type y to confirm > ")
+        if why != "":
+            return "not limited: " + why
         pid = h["pid"]
     pid = int(pid)
     var secs = float(a.get("seconds", 30))
@@ -1243,8 +1294,9 @@ def t_kill_hog(s, a):
     if s.mode == "plan":
         return "plan mode: would terminate " + what
     s.say("The biggest " + by + " hog is " + what + ".")
-    if not s.permit("kill_hog.confirm", "system", "terminate " + what):
-        return "not terminated: not permitted"
+    var why = _confirm_guess(s, "terminate " + what, "Terminate " + what + " ? Type y to confirm (this ends the process) > ")
+    if why != "":
+        return "not terminated: " + why
     ns.kill_process(h["pid"], "term")
     ns.record_event("kill", pid=h["pid"], name=h["name"], signal="term", why="biggest " + by + " hog")
     return "sent SIGTERM to " + what
@@ -1312,7 +1364,8 @@ def build_registry():
     r.add("ask", "read", "Retrieve the code that answers a question (BM25F over the project)", {"question": [S, "question"]}, ["question"], t_ask)
     r.add("review", "read", "Review a file (or the project) for bugs and smells", {"path": [S, "file (default: the project)"]}, [], t_review)
     r.add("calls", "read", "The call hierarchy of a function", {"name": [S, "function"]}, ["name"], t_calls)
-    r.add("check", "read", "Syntax-check a file or the project", {"path": [S, "file or folder"]}, [], t_check)
+    r.add("check", "read", "Syntax-check a file or the project", {"path": [S, "file or folder"], "strict": [B, "fail when there are errors"]}, [], t_check)
+    r.add("unused", "read", "Functions and classes nothing in the project refers to", {"path": [S, "folder"]}, [], t_unused)
     r.add("todos", "read", "TODO/FIXME/BUG tags", {"path": [S, "folder"]}, [], t_todos)
     r.add("project_info", "read", "Files and line counts of the project", {}, [], t_project_info)
     r.add("write_file", "write", "Create or overwrite a file", {"path": [S, "file"], "content": [S, "the whole new text"]}, ["path", "content"], t_write_file)

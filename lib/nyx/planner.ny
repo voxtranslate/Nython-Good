@@ -183,11 +183,54 @@ class Planner:
             var f3 = self._file(tgt3) if tgt3 != "" else (self.s.current_file if self.s.current_file != "" else "")
             if f3 != "":
                 p.add("fix_file", {"path": f3}, "repair and fix " + f3)
-                p.add("check", {"path": f3}, "check " + f3 + " parses")
+                p.add("check", {"path": f3, "strict": true}, "check " + f3 + " parses")
             else:
                 var d3 = self._folder(tgt3)
                 p.add("check", {"path": d3 if d3 != none else ""}, "find the syntax errors")
                 p.add("fix_all", {"path": d3 if d3 != none else ""}, "repair every file that does not parse, then the mechanical fixes")
+            return
+        # round 92: phrasings real use turned up (they used to fall through to "ask the index")
+        if re.match(r"(?:(?:show|display|print)(?: me)?\s+(?:the\s+)?|what(?:'s| is)\s+the\s+)?(?:git\s+)?(?:diff|uncommitted changes|changes so far|pending changes)\??$", low):
+            p.add("git_diff", {}, "the uncommitted changes")
+            return
+        if re.match(r"(?:show|display|print)(?: me)?\s+(?:the\s+)?git\s+(?:status|state)$|what(?:'s| is)\s+the\s+git\s+status\??$|git state$", low):
+            p.add("git_status", {}, "git status")
+            return
+        if re.match(r"what(?:'s| has| have)?\s+changed\??$|what did (?:you|nyx) (?:change|do)\??$", low):
+            p.add("git_status", {}, "which files differ from the last commit")
+            p.add("what_changed", {"minutes": 60}, "what happened on the machine in the last hour")
+            return
+        if re.match(r"(?:show|give me|print)(?: me)?\s+(?:the\s+)?(?:project\s+)?(?:overview|summary|structure)(?:\s+of\s+the\s+project)?$|(?:describe|summari[sz]e|overview of)\s+(?:the\s+|this\s+|my\s+)?(?:project|workspace|codebase|repo(?:sitory)?)$|how many (?:lines|files)(?: of code)?(?: are there| do we have| in the project)?\??$|what are the biggest files\??$|how big is (?:the|this) (?:project|codebase)\??$", low):
+            p.add("project_info", {}, "the project's files and line counts")
+            return
+        m = re.match(r"(?:who|what|which\s+(?:functions?|files?|code))\s+(?:uses?|references?|mentions?|depends on)\s+(.+?)\??$|where\s+do\s+we\s+use\s+(.+?)\??$|find\s+(?:the\s+)?usages?\s+of\s+(.+)$", c, re.I)
+        if m:
+            var nm = _clean(m.group(1) or m.group(2) or m.group(3))
+            p.add("find_references", {"name": nm}, "every use of " + nm)
+            return
+        m = re.match(r"(?:show|print|display|read)(?: me)?\s+lines?\s+(\d+)\s*(?:-|to|through)\s*(\d+)\s+(?:of|in|from)\s+(\S+)$", c, re.I)
+        if m and self._file(m.group(3)) != "":
+            p.add("read_file", {"path": self._file(m.group(3)), "start": int(m.group(1)), "end": int(m.group(2))}, "show lines " + m.group(1) + "-" + m.group(2) + " of " + m.group(3))
+            return
+        m = re.match(r"(?:is there|are there|find|look for|any)\s+(?:a\s+|any\s+)?(?:bugs?|problems?|issues?|errors?|mistakes?)\s*(?:in|with|of)?\s*(.*?)\??$|what(?:'s| is)\s+wrong\s+(?:with|in)\s+(.+?)\??$|why does\s+(\S+)\s+(?:fail|crash|not work|break)\??$", c, re.I)
+        if m:
+            var tg = _clean(m.group(1) or m.group(2) or m.group(3) or "")
+            var f13 = self._file(tg) if tg != "" else ""
+            p.add("check", {"path": f13}, "does " + (f13 if f13 != "" else "the project") + " parse?")
+            p.add("review", {"path": f13}, "what the rules find in " + (f13 if f13 != "" else "the project"))
+            return
+        m = re.match(r"(?:list|show|count|how many)\s+(?:the\s+|all\s+)?(?:(?:public|top-level)\s+)?(?:functions|methods|classes|definitions)\s*(?:in|of|are in|does)?\s+(\S+?)\??$", c, re.I)
+        if m and self._file(m.group(1)) != "":
+            p.add("symbols", {"path": self._file(m.group(1))}, "the functions and classes of " + m.group(1))
+            return
+        if re.match(r"(?:which|what|list|show|find)\s+(?:the\s+)?(?:functions?|methods?|classes|code|definitions)?\s*(?:are\s+|is\s+)?(?:never called|never used|unused|not used|not called|dead|uncalled)\??$|(?:find|show|list)\s+(?:the\s+)?(?:dead|unused) (?:code|functions?)\??$|unused (?:functions|code)$", low):
+            p.add("unused", {}, "functions nothing refers to")
+            return
+        m = re.match(r"(?:what does|what do)\s+(.+?)\s+(?:return|returns|take|takes)\??$|how (?:do i|to|can i) use\s+(.+?)\??$", c, re.I)
+        if m:
+            var sy = self.symbol(m.group(1) or m.group(2), p)
+            p.add("explain", {"symbol": sy}, "explain " + sy)
+            self.subject = sy
             return
         # review / lint
         m = re.match(r"(?:review|lint|audit|inspect|analy[sz]e)\s*(.*)$", c, re.I)
@@ -449,7 +492,7 @@ class Planner:
         if re.match(r"(?:describe|summari[sz]e|show|give me an overview of)\s+(?:the\s+)?(?:project|workspace|codebase)$", low) or low == "overview":
             p.add("project_info", {}, "the project's files and line counts")
             return
-        m = re.match(r"(?:list|show)\s+(?:the\s+)?(?:files|(\*?\.\w+|\w+) files)(?:\s+in\s+(\S+))?$", c, re.I)
+        m = re.match(r"(?:list|show)\s+(?:all\s+)?(?:the\s+)?(?:files|(\*?\.\w+|\w+) files)(?:\s+in\s+(\S+))?$", c, re.I)
         if m:
             var pat = "*"
             if m.group(1) != none:
