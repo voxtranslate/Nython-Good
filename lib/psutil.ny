@@ -80,10 +80,14 @@ class NicDuplex(enum.IntEnum):
 
 globals().update(NicDuplex.__members__)
 
-IOPRIO_CLASS_NONE = 0
-IOPRIO_CLASS_RT = 1
-IOPRIO_CLASS_BE = 2
-IOPRIO_CLASS_IDLE = 3
+class IOPriority(enum.IntEnum):
+    IOPRIO_CLASS_NONE = 0
+    IOPRIO_CLASS_RT = 1
+    IOPRIO_CLASS_BE = 2
+    IOPRIO_CLASS_IDLE = 3
+
+
+globals().update(IOPriority.__members__)
 
 RLIM_INFINITY = -1
 RLIMIT_AS = 9
@@ -1417,8 +1421,24 @@ class Process:
             raise AccessDenied(self._pid, self._name)
         os.setpriority(os.PRIO_PROCESS, self._pid, value)
 
+    @_wrap_exceptions
     def ionice(self, ioclass=None, value=None):
-        raise NotImplementedError("psutil: ionice needs the ioprio syscalls, which this runtime does not expose")
+        """Get or set the I/O priority (Linux: ioprio_get / ioprio_set through
+        the syscall, as psutil's C extension does).  `ionice()` returns
+        `pionice(ioclass, value)`; `ionice(ioclass, value)` sets it."""
+        _need_linux("Process.ionice")
+        if ioclass is None:
+            if value is not None:
+                raise ValueError("'ioclass' argument must be specified")
+            cls, val = _ioprio_get(self._pid, self._name)
+            return pionice(IOPriority(cls), val)
+        if value is None:
+            value = 0
+        if value and ioclass in (IOPriority.IOPRIO_CLASS_IDLE, IOPriority.IOPRIO_CLASS_NONE):
+            raise ValueError("%r ioclass accepts no value" % (IOPriority(ioclass),))
+        if value < 0 or value > 7:
+            raise ValueError("value not in 0-7 range")
+        _ioprio_set(self._pid, self._name, int(ioclass), int(value))
 
     @_wrap_exceptions
     def cpu_times(self):
@@ -1860,6 +1880,58 @@ def debug(msg):
     """If PSUTIL_DEBUG is set, print a debug message to stderr."""
     if PSUTIL_DEBUG:
         sys.stderr.write("psutil-debug> %s\n" % (msg,))
+
+
+
+# ── ioprio (Linux): the syscalls through ctypes ─────────────────────────────
+_IOPRIO_WHO_PROCESS = 1
+_IOPRIO_CLASS_SHIFT = 13
+_IOPRIO_SYSCALLS = {          # machine -> (ioprio_set, ioprio_get)
+    "x86_64": (251, 252), "amd64": (251, 252),
+    "i386": (289, 290), "i686": (289, 290), "x86": (289, 290),
+    "aarch64": (30, 31), "arm64": (30, 31), "riscv64": (30, 31),
+    "armv7l": (314, 315), "armv8l": (314, 315),
+}
+_ioprio_state = []
+
+
+def _ioprio_calls():
+    if not _ioprio_state:
+        import ctypes
+        import platform
+        nums = _IOPRIO_SYSCALLS.get(platform.machine().lower())
+        if nums is None:
+            raise NotImplementedError("psutil: ionice: no ioprio syscall numbers for %s" % platform.machine())
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.syscall.restype = ctypes.c_long
+        _ioprio_state.append((ctypes, libc, nums))
+    return _ioprio_state[0]
+
+
+def _ioprio_error(pid, name, err):
+    if err == errno.ESRCH:
+        raise NoSuchProcess(pid, name)
+    if err in (errno.EPERM, errno.EACCES):
+        raise AccessDenied(pid, name)
+    raise OSError(err, os.strerror(err))
+
+
+def _ioprio_get(pid, name):
+    ctypes, libc, nums = _ioprio_calls()
+    ctypes.set_errno(0)
+    r = libc.syscall(ctypes.c_long(nums[1]), ctypes.c_long(_IOPRIO_WHO_PROCESS), ctypes.c_long(pid))
+    if r < 0:
+        _ioprio_error(pid, name, ctypes.get_errno())
+    return int(r) >> _IOPRIO_CLASS_SHIFT, int(r) & ((1 << _IOPRIO_CLASS_SHIFT) - 1)
+
+
+def _ioprio_set(pid, name, ioclass, value):
+    ctypes, libc, nums = _ioprio_calls()
+    ctypes.set_errno(0)
+    r = libc.syscall(ctypes.c_long(nums[0]), ctypes.c_long(_IOPRIO_WHO_PROCESS), ctypes.c_long(pid),
+                     ctypes.c_long((ioclass << _IOPRIO_CLASS_SHIFT) | value))
+    if r < 0:
+        _ioprio_error(pid, name, ctypes.get_errno())
 
 
 def _libc():
