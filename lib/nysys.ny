@@ -39,6 +39,7 @@ import time
 import json
 import signal
 import atexit
+import threading
 import collections
 import fnmatch
 
@@ -229,7 +230,7 @@ def snapshot(top=5, interval=0.2):
     sw = ps.swap_memory()
     snap = {
         "time": time.time(),
-        "cpu": {"percent": ps.cpu_percent(interval), "count": ps.cpu_count(), "load": list(ps.getloadavg())},
+        "cpu": {"percent": ps.cpu_percent(interval if interval > 0 else None), "count": ps.cpu_count(), "load": list(ps.getloadavg())},
         "memory": {"total": vm.total, "available": vm.available, "percent": vm.percent},
         "swap": {"total": sw.total, "used": sw.used, "percent": sw.percent},
         "pressure": pressure(),
@@ -417,6 +418,7 @@ class Governor:
         self._thread = None
         self._running = False
         self._closed = False
+        self._lock = threading.RLock()      # a slice and a release never interleave: a process is never left stopped
         atexit.register(self.close)
 
     # -- rules --
@@ -426,7 +428,8 @@ class Governor:
         if not 0 < percent:
             raise ValueError("percent must be positive")
         psutil.Process(pid)    # NoSuchProcess now, not later
-        self.limits[pid] = _Limit(pid, float(percent), tree)
+        with self._lock:
+            self.limits[pid] = _Limit(pid, float(percent), tree)
         self._log("limit", pid, "cpu %.0f%%" % percent)
 
     def cap_memory(self, pid, rss_bytes, action="term", grace=3, tree=True):
@@ -439,13 +442,14 @@ class Governor:
         self._log("cap", pid, "rss %d bytes -> %s" % (rss_bytes, action))
 
     def release(self, pid):
-        lim = self.limits.pop(pid, None)
-        self.caps.pop(pid, None)
-        if lim is not None:
-            self._cont(lim)
-            self._log("release", pid, "")
-            return True
-        return False
+        with self._lock:
+            lim = self.limits.pop(pid, None)
+            self.caps.pop(pid, None)
+            if lim is not None:
+                self._cont(lim)
+                self._log("release", pid, "")
+                return True
+            return False
 
     def close(self):
         if self._closed:
@@ -551,9 +555,11 @@ class Governor:
         if not self.limits:
             self.sleep(self.period)
         for pid in list(self.limits):
-            if not self._slice(self.limits[pid]):
-                self.limits.pop(pid, None)
-                self._log("gone", pid, "")
+            with self._lock:
+                lim = self.limits.get(pid)
+                if lim is not None and not self._slice(lim):
+                    self.limits.pop(pid, None)
+                    self._log("gone", pid, "")
         return sorted(set(self.limits) | set(self.caps))
 
     def run(self, seconds):
@@ -1417,3 +1423,656 @@ class Autopilot:
 def _psi(snap, res):
     d = snap.get("pressure", {}).get(res, {}).get("some")
     return None if not d else d.get("avg10", 0.0)
+
+
+# ── things an agent asks about the machine ───────────────────────────────────
+
+def listening_ports(include_udp=True):
+    """Listening sockets with the process behind each: [{"proto", "addr", "port", "pid", "name",
+    "cmdline"}] by port.  pid/name are None where the system hides them from this user."""
+    ps = _need_psutil()
+    rows = []
+    names = {}
+    for c in ps.net_connections("inet"):
+        is_tcp = c.type == 1 or "STREAM" in str(c.type)
+        if is_tcp and c.status != "LISTEN":
+            continue
+        if not is_tcp and (c.raddr or not include_udp):
+            continue
+        if not c.laddr:
+            continue
+        pid = c.pid
+        if pid is not None and pid not in names:
+            try:
+                p = ps.Process(pid)
+                names[pid] = (p.name(), " ".join(p.cmdline())[:120])
+            except Exception:
+                names[pid] = ("?", "")
+        nm = names.get(pid, (None, ""))
+        rows.append({"proto": "tcp" if is_tcp else "udp", "addr": c.laddr[0], "port": c.laddr[1], "pid": pid,
+                     "name": nm[0], "cmdline": nm[1]})
+    rows.sort(key=lambda r: (r["port"], r["proto"], r["addr"]))
+    return rows
+
+
+def power_report(snap=None, top=6):
+    """Where the power goes: the busiest unprotected processes, the battery, the GPUs, and a
+    concrete suggestion for each ("limit process N to 30%").  CPU time is what a CPU-bound
+    process costs in energy (a spinning core is the largest consumer of a laptop that has no
+    GPU load); the report is honest that it measures CPU, not watts."""
+    snap = snap or snapshot(top=top + 3, interval=0.3)
+    prot = _protected_pids()
+    pol = Policy()
+    rows = []
+    for r in snap.get("top_cpu", []):
+        if r["pid"] in prot or pol.protected_reason(r["pid"], r.get("name", "")):
+            continue
+        sug = None
+        if r["cpu"] >= 60:
+            sug = "limit process %d to 30%%" % r["pid"]
+        elif r["cpu"] >= 25:
+            sug = "renice process %d to 10" % r["pid"]
+        rows.append({"pid": r["pid"], "name": r["name"], "cpu": r["cpu"], "suggestion": sug})
+    lines = []
+    b = snap.get("battery")
+    if b:
+        lines.append("battery: %d%%, %s" % (b["percent"], "charging" if b["plugged"] else "on battery"))
+    else:
+        lines.append("battery: none reported (a desktop, a server or a container)")
+    lines.append("cpu: %.0f%% busy across %d cores" % (snap["cpu"]["percent"], snap["cpu"]["count"]))
+    for g in snap.get("gpus", []):
+        lines.append("gpu %s: %.0f%% utilisation, %.0f MB" % (g["name"], g["utilization"], g["memory_used_mb"]))
+    for r in rows[:top]:
+        lines.append("%-6d %-20s %5.1f%% cpu%s" % (r["pid"], r["name"][:20], r["cpu"], ("   -> " + r["suggestion"]) if r["suggestion"] else ""))
+    if not rows:
+        lines.append("no process stands out")
+    return {"battery": b, "processes": rows[:top], "lines": lines}
+
+
+# ── free_disk: what can be reclaimed, and the one guarded way to delete it ───
+
+_BUILD_DIRS = ("build", "dist", "node_modules", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".gradle", ".nython")
+_CACHE_NAMES = ("__pycache__",)
+
+
+def _classify(path, is_dir, root_hint=None):
+    """(kind, safety, why) when `path` is something nysys offers for deletion, else None.  The
+    same function judges a path when it is scanned and again when it is deleted, so a stale or
+    invented candidate cannot get past it."""
+    name = os.path.basename(path.rstrip("/\\"))
+    parent = os.path.dirname(path.rstrip("/\\"))
+    pname = os.path.basename(parent)
+    home = os.path.expanduser("~")
+    if is_dir and name in _CACHE_NAMES:
+        return ("pycache", "regenerable", "Python/Nython bytecode and front-end caches: rebuilt on the next run")
+    if is_dir and (name in _BUILD_DIRS or (name.startswith("build-") and len(name) > 6)):
+        return ("build", "review", "a build output folder; regenerated by building again (check it holds no hand-made files)")
+    if is_dir and name in (".nyx",):
+        return None
+    if (name == "index" and pname == ".nyx" and is_dir):
+        return ("nyx-index", "regenerable", "nyx's retrieval index: rebuilt on first use")
+    if name == "journal.json" and pname == ".nyx":
+        return ("nyx-journal", "review", "nyx's undo journal: deleting it makes the past change sets impossible to undo")
+    if not is_dir and name.endswith(".pyc") and pname != "__pycache__":
+        return ("pycache", "regenerable", "stray bytecode file")
+    if not is_dir and (name.endswith(".log") or name.endswith(".log.1") or name.endswith(".log.gz")):
+        return ("log", "review", "a log file: read it before deleting if you need the history")
+    if not is_dir and (name.endswith(".tmp") or name.endswith("~") or name == ".DS_Store" or (name.startswith("core.") and name[5:].isdigit())):
+        return ("temp", "review", "a temporary or backup file")
+    cache = os.path.join(home, ".cache")
+    if parent == cache:
+        return ("cache", "regenerable", "an application cache under ~/.cache: applications rebuild it")
+    trash = os.path.join(home, ".local", "share", "Trash", "files")
+    if parent == trash:
+        return ("trash", "review", "already in the trash")
+    try:
+        import tempfile
+        tmp = tempfile.gettempdir()
+    except Exception:
+        tmp = "/tmp"
+    if parent == tmp and name not in ("", ".", ".."):
+        return ("tmp", "review", "something in the temporary directory that was not touched for days")
+    return None
+
+
+def _tree_size(path, budget):
+    """(bytes, files) of a path without following links; stops early at the budget."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return (0, 0)
+    import stat as _stat
+    if not _stat.S_ISDIR(st.st_mode):
+        return (getattr(st, "st_blocks", 0) * 512 or st.st_size, 1)
+    total = 0
+    files = 0
+    for d, dirs, fs in os.walk(path):
+        for f in fs:
+            if budget[0] <= 0:
+                return (total, files)
+            budget[0] -= 1
+            try:
+                s = os.lstat(os.path.join(d, f))
+            except OSError:
+                continue
+            total += getattr(s, "st_blocks", 0) * 512 or s.st_size
+            files += 1
+    return (total, files)
+
+
+def disk_candidates(roots=None, home=True, tmp=True, min_size=100 * 1024, min_age_days=0.0, max_items=60,
+                    max_entries=200000, tmp_age_days=3.0, log_age_days=7.0):
+    """What could be deleted to free disk space, biggest first: [{"id", "path", "kind", "safety",
+    "why", "size", "files", "age_days"}].
+
+    `roots` are walked (never through symbolic links, never across a mount); `home` adds the
+    entries of ~/.cache and the trash; `tmp` adds files of the temporary directory this user
+    owns and nobody touched for `tmp_age_days`.  Nothing is deleted here."""
+    import stat as _stat
+    now = time.time()
+    found = {}
+    budget = [max_entries]
+
+    def add(path, is_dir):
+        c = _classify(path, is_dir)
+        if c is None or path in found:
+            return
+        try:
+            st = os.lstat(path)
+        except OSError:
+            return
+        age = (now - st.st_mtime) / 86400.0
+        if c[0] == "tmp" and (age < tmp_age_days or getattr(st, "st_uid", os.getuid()) != os.getuid()):
+            return
+        if c[0] == "log" and age < log_age_days and st.st_size < (50 << 20):
+            return
+        if age < min_age_days:
+            return
+        size, files = _tree_size(path, budget)
+        if size < min_size:
+            return
+        found[path] = {"path": path, "kind": c[0], "safety": c[1], "why": c[2], "size": size, "files": files, "age_days": round(age, 1)}
+
+    for root in (roots or []):
+        root = os.path.abspath(root)
+        try:
+            dev = os.lstat(root).st_dev
+        except OSError:
+            continue
+        for d, dirs, fs in os.walk(root):
+            keep = []
+            for x in dirs:
+                p = os.path.join(d, x)
+                if x == ".git":
+                    continue
+                try:
+                    st = os.lstat(p)
+                except OSError:
+                    continue
+                if _stat.S_ISLNK(st.st_mode) or st.st_dev != dev:
+                    continue
+                if _classify(p, True) is not None:
+                    add(p, True)           # a candidate: not walked into (its size is counted whole)
+                else:
+                    keep.append(x)
+            dirs[:] = keep
+            for f in fs:
+                p = os.path.join(d, f)
+                if _classify(p, False) is not None:
+                    add(p, False)
+            budget[0] -= 1
+            if budget[0] <= 0:
+                break
+    if home:
+        h = os.path.expanduser("~")
+        for base in (os.path.join(h, ".cache"), os.path.join(h, ".local", "share", "Trash", "files")):
+            try:
+                for x in os.listdir(base):
+                    p = os.path.join(base, x)
+                    if not os.path.islink(p):
+                        add(p, os.path.isdir(p))
+            except OSError:
+                pass
+    if tmp:
+        import tempfile
+        t = tempfile.gettempdir()
+        try:
+            for x in os.listdir(t):
+                p = os.path.join(t, x)
+                if not os.path.islink(p):
+                    add(p, os.path.isdir(p))
+        except OSError:
+            pass
+    out = sorted(found.values(), key=lambda c: -c["size"])
+    # a candidate inside another candidate is part of it
+    kept = []
+    for c in out:
+        if not any(c["path"].startswith(k["path"] + os.sep) for k in kept):
+            kept.append(c)
+    kept = kept[:max_items]
+    for i, c in enumerate(kept):
+        c["id"] = i + 1
+    return kept
+
+
+def format_size(n):
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024 or unit == "TB":
+            return ("%d %s" % (n, unit)) if unit == "B" else ("%.1f %s" % (n, unit))
+        n /= 1024.0
+
+
+def free_disk_phrase(cands):
+    """The sentence a person types to confirm deleting `cands`."""
+    return "DELETE %d ITEMS" % len(cands)
+
+
+def free_disk(cands, confirm=None, dry_run=True):
+    """Deletes the candidates, after `confirm` equals free_disk_phrase(cands) exactly and
+    unless dry_run (the default).  Each path is judged again by `_classify` and refused when
+    it is a link, is not what it was, or is a place no cache lives in.  Returns
+    {"freed", "deleted": [...], "refused": [(path, why)]}.  Deleted files are gone: only
+    text files nyx itself journaled can be restored."""
+    import shutil
+    out = {"freed": 0, "deleted": [], "refused": [], "dry_run": bool(dry_run)}
+    if not dry_run and confirm != free_disk_phrase(cands):
+        raise Refused("confirmation phrase missing or wrong: type %r" % free_disk_phrase(cands))
+    forbidden = set([os.path.abspath(os.sep), os.path.expanduser("~"), os.path.abspath(os.getcwd())])
+    for c in cands:
+        path = c["path"]
+        if os.path.islink(path):
+            out["refused"].append((path, "is a symbolic link"))
+            continue
+        if not os.path.lexists(path):
+            out["refused"].append((path, "no longer exists"))
+            continue
+        if os.path.abspath(path) in forbidden or os.path.realpath(path) != os.path.abspath(path) and os.path.realpath(os.path.dirname(path)) != os.path.dirname(os.path.abspath(path)):
+            out["refused"].append((path, "is not a place nysys deletes from"))
+            continue
+        k = _classify(path, os.path.isdir(path))
+        if k is None or k[0] != c["kind"]:
+            out["refused"].append((path, "is not a %s any more" % c["kind"]))
+            continue
+        if dry_run:
+            out["deleted"].append(path)
+            out["freed"] += c["size"]
+            continue
+        try:
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+            else:
+                os.remove(path)
+            out["deleted"].append(path)
+            out["freed"] += c["size"]
+        except OSError as e:
+            out["refused"].append((path, str(e)))
+    if not dry_run:
+        record_event("free_disk", deleted=len(out["deleted"]), freed=out["freed"], refused=len(out["refused"]))
+    return out
+
+
+# ── background jobs: helpers that outlive the process that started them ──────
+
+def jobs_dir():
+    d = os.path.join(home_dir(), "jobs")
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        pass
+    return d
+
+
+def _job_file(jid):
+    return os.path.join(jobs_dir(), jid + ".json")
+
+
+def _save_job(job):
+    path = _job_file(job["id"])
+    tmp = path + ".tmp%d" % os.getpid()
+    with open(tmp, "w") as f:
+        json.dump(job, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def _load_job(jid):
+    try:
+        with open(_job_file(jid)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _alive(pid, create_time=None):
+    """Is that pid a live process (not a zombie, and the same process as when it was recorded)?"""
+    ps = _need_psutil()
+    try:
+        os.waitpid(pid, os.WNOHANG)       # our own child that ended: reap it
+    except (ChildProcessError, OSError, AttributeError):
+        pass
+    try:
+        p = ps.Process(pid)
+        if p.status() == ps.STATUS_ZOMBIE:
+            return False
+        if create_time is not None and abs(round(p.create_time(), 2) - create_time) > 0.05:
+            return False
+        return True
+    except (ps.NoSuchProcess, ps.AccessDenied, ps.ZombieProcess):
+        return False
+
+
+def spawn_job(kind, spec, seconds=None):
+    """Starts a detached helper (its own session: it survives this process, and a closed
+    terminal) running `kind` - "limit" (hold spec["pid"] to spec["percent"]% CPU), "watch"
+    (wait for spec["metric"] to cross spec["threshold"]), "autopilot" (spec["policy"] is a
+    Policy dict) - for `seconds` or until stopped.  Returns the job dict (id, pid, ...).
+
+    A helper that is killed outright (SIGKILL) cannot continue a process it had stopped;
+    `list_jobs()` notices a dead helper and continues its target (see _reap_orphans)."""
+    if kind not in ("limit", "watch", "autopilot"):
+        raise ValueError("unknown job kind %r" % kind)
+    if kind == "limit":
+        _check_target(int(spec["pid"]))
+        _need_psutil().Process(int(spec["pid"]))
+    jid = "%s-%d%02d" % (kind, int(time.time()) % 1000000, len(os.listdir(jobs_dir())) % 100)
+    n = 0
+    while os.path.exists(_job_file(jid)):
+        n += 1
+        jid = "%s-%d%02d%d" % (kind, int(time.time()) % 1000000, len(os.listdir(jobs_dir())) % 100, n)
+    log = os.path.join(jobs_dir(), jid + ".log")
+    job = {"id": jid, "kind": kind, "spec": spec, "created": round(time.time(), 3), "seconds": seconds,
+           "status": "starting", "log": log, "pid": None, "target": spec.get("pid") if kind == "limit" else None}
+    _save_job(job)
+    argv = [sys.executable, "-m", "nysys", "job", _job_file(jid)]
+    env = dict(os.environ)
+    env["NYSYS_HOME"] = home_dir()
+    if sys.platform == "win32":
+        import subprocess
+        out = open(log, "ab")
+        p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, env=env, creationflags=0x00000008 | 0x00000200, close_fds=True)
+        pid = p.pid
+    else:
+        dn = os.open(os.devnull, os.O_RDWR)
+        lf = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+        pid = os.fork()
+        if pid == 0:
+            try:
+                os.setsid()
+                os.dup2(dn, 0)
+                os.dup2(lf, 1)
+                os.dup2(lf, 2)
+                os.execve(sys.executable, argv, env)
+            finally:
+                os._exit(127)
+        os.close(dn)
+        os.close(lf)
+    job["pid"] = pid
+    end = time.time() + 15
+    while time.time() < end:
+        cur = _load_job(jid)
+        if cur is not None and cur.get("status") not in ("starting",):
+            job = cur
+            break
+        if not _alive(pid):
+            cur = _load_job(jid) or job
+            if cur.get("status") == "starting":
+                cur["status"] = "failed"
+                _save_job(cur)
+            job = cur
+            break
+        time.sleep(0.05)
+    record_event("job_started", job=jid, job_kind=kind, helper=pid, spec=spec)
+    return job
+
+
+def _reap_orphans(job):
+    """A job whose helper is dead but that never said it ended: continue its target (a
+    helper killed with SIGKILL may have left it stopped) and mark the job orphaned."""
+    if job.get("status") in ("running", "starting") and job.get("pid") and not _alive(job["pid"], job.get("helper_ct")):
+        tgt = job.get("target")
+        if tgt:
+            try:
+                p = _need_psutil().Process(int(tgt))
+                if job.get("target_ct") is None or abs(round(p.create_time(), 2) - job["target_ct"]) <= 0.05:
+                    _send(p, _SIGCONT)
+            except Exception:
+                pass
+        job["status"] = "orphaned"
+        try:
+            _save_job(job)
+        except OSError:
+            pass
+        record_event("job_orphaned", job=job["id"], target=tgt)
+
+
+def list_jobs(live_only=True):
+    """The background jobs: [job dict + "alive"].  Finished ones too unless live_only."""
+    out = []
+    try:
+        names = sorted(os.listdir(jobs_dir()))
+    except OSError:
+        return out
+    for n in names:
+        if not n.endswith(".json"):
+            continue
+        job = _load_job(n[:-5])
+        if job is None:
+            continue
+        _reap_orphans(job)
+        job["alive"] = bool(job.get("pid")) and _alive(job["pid"], job.get("helper_ct")) and job.get("status") in ("running", "starting")
+        if live_only and not job["alive"]:
+            continue
+        out.append(job)
+    return out
+
+
+def stop_job(jid, wait=5.0):
+    """Asks a helper to end (SIGTERM: it releases and continues its target first); kills it
+    after `wait` s if it does not; returns the job's final status."""
+    job = _load_job(jid)
+    if job is None:
+        raise KeyError("no job %s" % jid)
+    pid = job.get("pid")
+    if pid and _alive(pid, job.get("helper_ct")):
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+        end = time.time() + wait
+        while time.time() < end and _alive(pid, job.get("helper_ct")):
+            time.sleep(0.05)
+        if _alive(pid, job.get("helper_ct")):
+            try:
+                os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+            except OSError:
+                pass
+            time.sleep(0.1)
+    job = _load_job(jid) or job
+    _reap_orphans(job)
+    job = _load_job(jid) or job
+    if job.get("status") in ("running", "starting"):
+        job["status"] = "stopped"
+        _save_job(job)
+    record_event("job_stopped", job=jid, status=job.get("status"))
+    return job.get("status")
+
+
+def job_log(jid, n=20):
+    job = _load_job(jid)
+    if job is None:
+        raise KeyError("no job %s" % jid)
+    try:
+        with open(job["log"]) as f:
+            return f.read().splitlines()[-n:]
+    except OSError:
+        return []
+
+
+def metric_value(metric, path="."):
+    """One number for "cpu", "memory", "swap", "load", "disk" (of `path`), "psi.cpu",
+    "psi.memory", "psi.io" (percent, except load: the 1-minute average)."""
+    ps = _need_psutil()
+    if metric == "cpu":
+        return ps.cpu_percent(0.3)
+    if metric in ("memory", "ram"):
+        return ps.virtual_memory().percent
+    if metric == "swap":
+        return ps.swap_memory().percent
+    if metric == "load":
+        return ps.getloadavg()[0]
+    if metric == "disk":
+        return ps.disk_usage(path).percent
+    if metric.startswith("psi."):
+        d = pressure().get(metric[4:], {}).get("some")
+        if d is None:
+            raise ValueError("this system has no pressure stall information for %s" % metric[4:])
+        return d.get("avg10", 0.0)
+    raise ValueError("unknown metric %r (cpu, memory, swap, load, disk, psi.cpu, psi.memory, psi.io)" % metric)
+
+
+def watch_threshold(metric, threshold, seconds=60.0, every=1.0, below=False, path=".", samples=1, sleep=time.sleep, reader=None):
+    """Waits until `metric` is above (or, with below=True, under) `threshold` for `samples`
+    samples in a row, at most `seconds`.  Returns {"triggered", "value", "waited", "history"}."""
+    reader = reader or (lambda: metric_value(metric, path))
+    t0 = time.time()
+    run = 0
+    hist = []
+    v = None
+    while True:
+        v = reader()
+        hist.append(round(v, 2))
+        hit = v <= threshold if below else v >= threshold
+        run = run + 1 if hit else 0
+        if run >= samples:
+            return {"triggered": True, "value": v, "waited": time.time() - t0, "history": hist}
+        if time.time() - t0 + every > seconds:
+            return {"triggered": False, "value": v, "waited": time.time() - t0, "history": hist}
+        sleep(every)
+
+
+def _job_main(path):
+    """The helper: runs the job whose file is `path`; always leaves its target continued."""
+    with open(path) as f:
+        job = json.load(f)
+    ps = _need_psutil()
+
+    def on_term(sig, frame):
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, on_term)
+    if hasattr(signal, "SIGHUP"):
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    me = ps.Process()
+    job["pid"] = os.getpid()
+    job["helper_ct"] = round(me.create_time(), 2)
+    spec = job["spec"]
+    if job["kind"] == "limit":
+        try:
+            job["target_ct"] = round(ps.Process(int(spec["pid"])).create_time(), 2)
+        except Exception:
+            pass
+    job["status"] = "running"
+    _save_job(job)
+    gov = None
+    ap = None
+    final = "done"
+    detail = ""
+    try:
+        if job["kind"] == "limit":
+            gov = Governor()
+            gov.limit_cpu(int(spec["pid"]), float(spec["percent"]), tree=spec.get("tree", True))
+            gov.run(float(job["seconds"] or 60))
+            r = gov.rate(int(spec["pid"]))
+            detail = "held pid %s to %s%% cpu for %s s (last measured %s)" % (spec["pid"], spec["percent"], job["seconds"], "gone" if r is None else "%.1f%%" % r)
+            print(detail)
+        elif job["kind"] == "watch":
+            r = watch_threshold(spec["metric"], float(spec["threshold"]), float(job["seconds"] or 60), every=float(spec.get("every", 1.0)),
+                                below=bool(spec.get("below")), path=spec.get("path", "."), samples=int(spec.get("samples", 1)))
+            if r["triggered"]:
+                detail = "ALERT: %s is %.1f (%s %s)" % (spec["metric"], r["value"], "under" if spec.get("below") else "above", spec["threshold"])
+                record_event("alert", metric=spec["metric"], value=r["value"], threshold=spec["threshold"], job=job["id"])
+                final = "triggered"
+            else:
+                detail = "no alert: %s stayed %s %s for %d s (last %.1f)" % (spec["metric"], "over" if spec.get("below") else "under", spec["threshold"], job["seconds"] or 60, r["value"])
+            print(detail)
+        elif job["kind"] == "autopilot":
+            ap = Autopilot(policy=Policy.from_dict(spec["policy"]), log_path=spec.get("log") or decision_log_path())
+            end = time.time() + float(job["seconds"]) if job["seconds"] else None
+            while end is None or time.time() < end:
+                ap.step()
+                time.sleep(ap.policy.interval)
+            detail = "autopilot ended after %s s" % job["seconds"]
+    except SystemExit:
+        final = "stopped"
+        detail = "stopped on request"
+    except Exception as e:
+        final = "failed"
+        detail = "%s: %s" % (type(e).__name__, e)
+        print(detail)
+    finally:
+        try:
+            if gov is not None:
+                gov.close()
+            if ap is not None:
+                ap.close()
+        finally:
+            job["status"] = final
+            job["detail"] = detail
+            job["ended"] = round(time.time(), 3)
+            try:
+                _save_job(job)
+            except OSError:
+                pass
+            record_event("job_ended", job=job["id"], status=final, detail=detail)
+
+
+def _main(argv):
+    cmd = argv[0] if argv else "help"
+    if cmd == "job":
+        _job_main(argv[1])
+        return 0
+    if cmd == "jobs":
+        for j in list_jobs(live_only="--all" not in argv):
+            print("%-22s %-9s %-9s helper=%s target=%s" % (j["id"], j["kind"], j["status"], j.get("pid"), j.get("target")))
+        return 0
+    if cmd == "stop" and len(argv) > 1:
+        print(stop_job(argv[1]))
+        return 0
+    if cmd == "log" and len(argv) > 1:
+        print("\n".join(job_log(argv[1], 50)))
+        return 0
+    if cmd == "snapshot":
+        print("\n".join(describe(snapshot())))
+        return 0
+    if cmd == "advise":
+        for s in advise(snapshot()):
+            print("%s %s: %s" % (s.action, s.args, s.reason))
+        return 0
+    if cmd == "changed":
+        w = what_changed(float(argv[1]) if len(argv) > 1 else 60)
+        for t, k, text in w["events"]:
+            print("%s  %s" % (time.strftime("%H:%M:%S", time.localtime(t)), text))
+        return 0
+    if cmd == "disk":
+        for c in disk_candidates([argv[1]] if len(argv) > 1 else [os.getcwd()]):
+            print("%3d %9s  %-10s %-11s %s" % (c["id"], format_size(c["size"]), c["kind"], c["safety"], c["path"]))
+        return 0
+    if cmd == "autopilot":
+        pol = Policy.load(argv[argv.index("--policy") + 1]) if "--policy" in argv else Policy()
+        if "--live" in argv:
+            pol.dry_run = False
+        ap = Autopilot(policy=pol, log_path=decision_log_path())
+        secs = float(argv[argv.index("--seconds") + 1]) if "--seconds" in argv else 30.0
+        end = time.time() + secs
+        try:
+            while time.time() < end:
+                for d in ap.step():
+                    print(json.dumps(d, sort_keys=True))
+                time.sleep(pol.interval)
+        finally:
+            ap.close()
+        return 0
+    print("usage: nython -m nysys job FILE | jobs [--all] | stop ID | log ID | snapshot | advise | changed [MIN] | disk [DIR] | autopilot [--live] [--policy F] [--seconds N]")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_main(sys.argv[1:]))

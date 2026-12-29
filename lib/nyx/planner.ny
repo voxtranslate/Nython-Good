@@ -204,9 +204,116 @@ class Planner:
         if m:
             p.add("process_info", {"pid": int(m.group(1))}, "everything about process " + m.group(1))
             return
-        m = re.match(r"(?:limit|throttle|cap)\s+(?:process\s+)?(\d+)\s+(?:to|at)\s+(\d+)\s*%(?:\s+cpu)?(?:\s+for\s+(\d+)\s*(?:s|sec|seconds)?)?$", lowc)
+        # round 92: "limit process 123 to 30% for 2 minutes [in the background]", "limit the biggest cpu hog to 25%"
+        m = re.match(r"(?:limit|throttle|cap|restrict)\s+(?:process\s+|pid\s+)?(\d+|the\s+(?:biggest|busiest|top)\s+(?:cpu\s+|memory\s+)?(?:hog|process))\s+(?:to|at)\s+(\d+)\s*%(?:\s+cpu)?(?:\s+for\s+(\d+)\s*(s|sec|secs|seconds?|m|min|mins|minutes?|h|hours?)?)?(\s+(?:in the background|in background|detached|in a helper))?$", lowc)
         if m:
-            p.add("limit_process", {"pid": int(m.group(1)), "percent": int(m.group(2)), "seconds": int(m.group(3)) if m.group(3) else 30}, "hold process " + m.group(1) + " to " + m.group(2) + "% cpu")
+            var secs = _secs(m.group(3), m.group(4)) if m.group(3) else 30.0
+            var args = {"percent": int(m.group(2)), "seconds": int(secs)}
+            if re.fullmatch(r"\d+", m.group(1)):
+                args["pid"] = int(m.group(1))
+            else:
+                args["by"] = "memory" if "memory" in m.group(1) else "cpu"
+            if m.group(5):
+                args["background"] = true
+            p.add("limit_process", args, "hold " + (m.group(1) if re.fullmatch(r"\d+", m.group(1)) else "the " + args["by"] + " hog") + " to " + m.group(2) + "% cpu" + (" in the background" if m.group(5) else ""))
+            return
+        # the autopilot
+        m = re.match(r"(?:start|run|launch|enable|turn on)\s+(?:the\s+)?auto-?pilot(?:\s+(live|for real|in dry[- ]run(?: mode)?|dry[- ]run)|\s+(?:for\s+(\d+)\s*(s|sec|seconds?|m|min|minutes?|h|hours?)))?(?:\s+(live|for real))?$", lowc)
+        if m:
+            var live = (m.group(1) != none and (m.group(1) == "live" or m.group(1) == "for real")) or m.group(4) != none
+            var aa = {"dry_run": not live}
+            if m.group(2):
+                aa["seconds"] = int(_secs(m.group(2), m.group(3)))
+            p.add("autopilot_start", aa, "start the autopilot (" + ("live" if live else "dry run") + ")")
+            return
+        if re.match(r"(?:stop|end|disable|turn off|kill)\s+(?:the\s+)?auto-?pilot$", lowc):
+            p.add("autopilot_stop", {}, "stop the autopilot and undo what it changed")
+            return
+        if re.match(r"(?:(?:show|what is|what's)\s+)?(?:the\s+)?auto-?pilot(?:'s)?\s+(?:status|state)$|what did the auto-?pilot do\??$|is the auto-?pilot running\??$|auto-?pilot status$", lowc):
+            p.add("autopilot_status", {}, "the autopilot's status and latest decisions")
+            return
+        if re.match(r"(?:show|print|what is)\s+(?:the\s+)?auto-?pilot(?:'s)?\s+(?:policy|rules|settings|limits)$", lowc):
+            p.add("autopilot_policy", {}, "the autopilot's policy")
+            return
+        # background jobs
+        if re.match(r"(?:list|show)\s+(?:the\s+)?(?:background\s+)?(?:jobs|helpers)$|(?:what(?:'s| is))\s+running in the background\??$|^jobs$", lowc):
+            p.add("jobs", {"all": "all" in lowc}, "the background jobs")
+            return
+        m = re.match(r"(?:stop|end|cancel|kill)\s+(?:the\s+)?(?:background\s+)?job\s+(\S+)$|(?:stop|end|cancel)\s+(?:all\s+)?(?:the\s+)?(?:background\s+)?jobs$", lowc)
+        if m:
+            p.add("stop_job", {"id": m.group(1) if m.group(1) else "all"}, "stop " + (("job " + m.group(1)) if m.group(1) else "every background job"))
+            return
+        # watching: "alert me when memory is above 80%"
+        m = re.match(r"(?:alert|warn|notify|tell|let) me(?: when| if|)\s+(?:the\s+)?(cpu|memory|ram|swap|load|disk(?:\s+usage)?(?:\s+of\s+\S+)?|psi\.\w+)\s*(?:usage\s+|use\s+)?(?:is|goes|gets|rises|climbs|reaches)?\s*(above|over|more than|exceeds?|greater than|below|under|less than)\s+(\d+(?:\.\d+)?)\s*%?(?:\s+for\s+(\d+)\s*(s|sec|seconds?|m|min|minutes?|h|hours?)?)?(\s+in the background)?$", lowc)
+        if m:
+            var met = m.group(1)
+            var pth = "."
+            if string_startswith(met, "disk"):
+                var mm = re.search(r"of\s+(\S+)$", met)
+                if mm:
+                    pth = mm.group(1)
+                met = "disk"
+            if met == "ram":
+                met = "memory"
+            var wa = {"metric": met, "threshold": float(m.group(3)), "below": m.group(2) in ["below", "under", "less than"], "path": pth,
+                      "seconds": int(_secs(m.group(4), m.group(5))) if m.group(4) else 60}
+            if m.group(6):
+                wa["background"] = true
+            p.add("watch_alert", wa, "alert when " + met + " is " + ("below " if wa["below"] else "above ") + m.group(3))
+            return
+        m = re.match(r"what(?:'s| has| have)?\s+(?:changed|happened|did you do|was done)(?:\s+(?:on the machine|here))?\s*(?:in|during|over|within)?\s*(?:the\s+)?(?:last|past)\s+(\d+|an?|one)?\s*(minutes?|mins?|hours?|days?)\??$", lowc)
+        if m:
+            var n = 1 if m.group(1) in [none, "a", "an", "one"] else int(m.group(1))
+            p.add("what_changed", {"minutes": int(_secs(n, m.group(2)) / 60.0)}, "what changed in the last " + str(n) + " " + m.group(2))
+            return
+        # disk space
+        if re.match(r"(?:(?:how (?:can|do) i |please |can you |let's |)(?:free|clear|make|reclaim|get)\s+(?:up\s+)?(?:some\s+)?(?:more\s+)?(?:disk\s+)?(?:space|room)(?:\s+on\s+(?:the\s+)?disk)?|what can i delete\??|find (?:the\s+)?(?:big|large|biggest|largest)\s+(?:caches|files|folders)|(?:the\s+)?disk (?:is )?(?:full|almost full)|(?:show|list)\s+(?:the\s+)?(?:reclaimable|deletable)\s+(?:files|space))\??$", lowc):
+            p.add("disk_candidates", {}, "what could be deleted to free disk space (nothing is deleted)")
+            return
+        m = re.match(r"(?:delete|remove|clear|clean(?: up)?|purge)\s+(?:all\s+)?(?:the\s+)?(regenerable|safe|caches?|cache files|__pycache__(?: folders| directories)?|pycache|build(?: folders| dirs| directories| outputs?)?|logs?(?: files)?|temp(?:orary)?(?: files)?|tmp(?: files)?|trash|nyx index)(?:\s+(?:files\s+)?(?:to free(?: up)? (?:some )?(?:disk )?space))?$", lowc) or re.match(r"free (?:up )?(?:some )?(?:disk )?space by (?:deleting|removing|clearing)\s+(?:the\s+)?(.+)$", lowc)
+        if m:
+            var word = m.group(1)
+            var kmap = {"regenerable": "", "safe": "", "cache": "cache", "caches": "cache", "cache files": "cache", "pycache": "pycache", "build": "build", "log": "log", "logs": "log", "log files": "log", "temp": "temp,tmp", "temporary": "temp,tmp", "temp files": "temp,tmp", "temporary files": "temp,tmp", "tmp": "tmp", "tmp files": "tmp", "trash": "trash", "nyx index": "nyx-index"}
+            var kinds = kmap.get(word, "")
+            if kinds == "" and word not in ["regenerable", "safe"]:
+                if string_startswith(word, "__pycache__"):
+                    kinds = "pycache"
+                elif string_startswith(word, "build"):
+                    kinds = "build"
+                else:
+                    kinds = ",".join([k for k in ["cache", "pycache", "build", "log", "tmp", "temp", "trash"] if k in re.sub(r"[^a-z_ ,]", "", word) or (k + "s") in word])
+            p.add("free_disk", {"kinds": kinds}, "delete " + (word) + " (asks for a typed confirmation)")
+            return
+        if re.match(r"(?:save|reduce|cut|lower)\s+(?:the\s+)?(?:power|energy|battery)(?:\s+(?:use|usage|consumption|drain))?$|what(?:'s| is)\s+(?:draining|using)\s+(?:my\s+|the\s+)?(?:battery|power)\??$|why is (?:my )?battery\s+(?:draining|dying)(?:\s+so\s+fast)?\??$|what drains\s+(?:my\s+)?battery\??$", lowc):
+            p.add("save_power", {}, "where the power goes, and what to do about it")
+            return
+        m = re.match(r"(?:kill|stop|terminate|end)\s+(?:the\s+)?(?:(?:biggest|largest|top|worst)\s+(memory|ram|cpu)\s+(?:hog|user|consumer|process)|process\s+(?:using|with)\s+the most\s+(memory|ram|cpu))$", lowc)
+        if m:
+            var by = m.group(1) if m.group(1) else m.group(2)
+            p.add("kill_hog", {"by": "cpu" if by == "cpu" else "memory"}, "terminate the biggest " + by + " hog (asks first)")
+            return
+        m = re.match(r"(?:which|what)\s+process\s+(?:is\s+)?(?:using|listening on|has|owns|holds)\s+(?:tcp |udp )?port\s+(\d+)\??$|who\s+(?:is\s+)?(?:using|listening on|has|owns)\s+port\s+(\d+)\??$", lowc)
+        if m:
+            p.add("listening_ports", {"port": int(m.group(1) or m.group(2)), "verbose": true}, "who listens on port " + (m.group(1) or m.group(2)))
+            return
+        m = re.match(r"(?:(?:show|list|what are)\s+(?:the\s+)?)?(?:listening|open)\s+(?:tcp\s+|udp\s+)?ports(?:\s+(?:with|and|plus)\s+(?:their\s+)?(?:processes|programs|owners))?\??$", lowc)
+        if m:
+            p.add("listening_ports", {}, "the listening ports with their processes")
+            return
+        m = re.match(r"(?:(restart|start|stop|status of|list)\s+(?:the\s+)?services?(?:\s+(\S+))?|(restart|start|stop)\s+service\s+(\S+)|service\s+(\S+)\s+(restart|start|stop|status)|(?:what )?services (?:are )?(?:running|up)|list (?:the\s+)?services)$", lowc)
+        if m:
+            var act = "list"
+            var nm = ""
+            if m.group(1):
+                act = {"restart": "restart", "start": "start", "stop": "stop", "status of": "status", "list": "list"}[m.group(1)]
+                nm = m.group(2) or ""
+            elif m.group(3):
+                act = m.group(3)
+                nm = m.group(4)
+            elif m.group(5):
+                act = m.group(6)
+                nm = m.group(5)
+            p.add("service", {"action": act, "name": nm}, act + " service " + nm)
             return
         m = re.match(r"(?:limit|cap)\s+(?:the\s+)?memory\s+of\s+(?:process\s+)?(\d+)\s+(?:to|at)\s+(\d+)\s*(?:mb|m)$", lowc)
         if m:
@@ -367,6 +474,18 @@ class Planner:
             return
         # anything else is a question to the project's index
         p.add("ask", {"question": c}, "ask the index")
+
+
+def _secs(n, unit):
+    var u = string_lower(unit) if unit != none else "s"
+    var v = float(n)
+    if string_startswith(u, "h"):
+        return v * 3600.0
+    if string_startswith(u, "m"):
+        return v * 60.0
+    if string_startswith(u, "d"):
+        return v * 86400.0
+    return v
 
 
 def _expr_of(phrase):
