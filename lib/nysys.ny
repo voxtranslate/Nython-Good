@@ -372,7 +372,12 @@ def set_priority(pid, nice):
     _check_target(pid)
     p = ps.Process(pid)
     old = p.nice()
-    p.nice(int(nice))
+    if getattr(ps, "WINDOWS", False):
+        # Windows has priority classes, not niceness: map -20..19 onto them (lib/_nywinproc.ny)
+        import _nywinproc
+        p.nice(_nywinproc.nice_to_class(int(nice)))
+    else:
+        p.nice(int(nice))
     return old
 
 
