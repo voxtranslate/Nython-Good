@@ -90,7 +90,7 @@ Not run by me: the full `tools/sweep.py` (only the checks above + `pyfront_libch
   `daemon` cannot detach there (use `run`); `limit` refuses.
 * A service must stay in the foreground; a grandchild that `setsid`s escapes the group kill (it is only reaped by the subreaper).
 * os_spawn's process table in the runtime is never trimmed (a few bytes per spawn) - a service restarting forever grows it.
-* Idle daemon costs ~3% of a core (20 Hz tick + psutil scan twice a second with the subreaper; `[supervisor] tick = 0.1` halves it).
+* Idle daemon costs ~3% of a core (20 Hz tick, measured 2.6-3.7% with 3 services; `[supervisor] tick` is configurable, a longer one was not measured).
 * Another agent adds a Windows backend to psutil.ny: my edits there are the IOPriority block, the ionice method and the `_ioprio_*`
   helpers just before `_libc()`; no other part touched.
 
