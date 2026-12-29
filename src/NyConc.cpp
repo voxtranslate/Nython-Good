@@ -1767,7 +1767,10 @@ static void run_loop_until(std::unique_lock<std::mutex>& lk, Loop* L, const std:
             // await sleep(0)` waiting for a socket) must not starve the
             // reactor - poll it without waiting every 32 steps, as asyncio
             // polls its selector once per loop iteration.
-            if (!L->io.empty() && ++L->since_poll >= 32) { L->since_poll = 0; loop_poll_io(lk, L, true); continue; }
+            // round 92: once per pass over the ready tasks (asyncio's one select() per loop iteration),
+            // at most every 32 steps: a server handler waiting on a client's bytes ran after ~25
+            // `await sleep(0)` of a busy task (CPython: 3)
+            if (!L->io.empty() && ++L->since_poll > std::min<size_t>(31, std::max<size_t>(1, L->ready.size()))) { L->since_poll = 0; loop_poll_io(lk, L, true); continue; }
             Task* t = L->ready.front();
             L->ready.pop_front();
             if (t->done) { t->in_ready = false; continue; }

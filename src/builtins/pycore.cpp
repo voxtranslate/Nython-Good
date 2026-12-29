@@ -440,7 +440,7 @@ Value dispatch_pycore(NythonExecutor& E, const std::string& name, std::vector<Va
         }
         if (items.empty()) {
             if (defv) return *defv;
-            E.pyRaise("ValueError", name + "() arg is an empty sequence");
+            E.pyRaise("ValueError", name + "() iterable argument is empty");
         }
         size_t best = 0;
         Value bestk = keyv ? call1(*keyv, items[0]) : items[0];

@@ -1203,9 +1203,14 @@ def namedtuple(typename, field_names, defaults=None, rename=False, module=None):
     for i in range(len(names)):
         setattr(_NT, names[i], _nt_field(i))
 
-    def _make(iterable):
-        return tuple.__new__(_NT, iterable)
-    _NT._make = staticmethod(_make)
+    # round 92: a classmethod, as CPython's - a subclass's _replace/_make make
+    # a subclass instance (urllib.parse's ParseResult._replace(...).geturl())
+    def _make(cls, iterable):
+        result = tuple.__new__(cls, iterable)
+        if len(result) != len(cls._fields):
+            raise TypeError("Expected " + str(len(cls._fields)) + " arguments, got " + str(len(result)))
+        return result
+    _NT._make = classmethod(_make)
     return _NT
 
 

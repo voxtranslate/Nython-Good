@@ -2684,6 +2684,7 @@ struct AstExporter {
                 if (b) { AstPos bp; set(m, "bound", expr(b, "Load", bp)); }
                 else set(m, "bound", NONE_VALUE);
             }
+            if (node_ptr dv = a->kidOf("default_value")) { AstPos dp; set(m, "default_value", expr(dv, "Load", dp)); }   // PEP 696 (3.13)
             setp(m, own(tp.get(), tokPos(tp->tok())));
             l.add(m.v);
         }

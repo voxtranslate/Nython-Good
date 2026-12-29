@@ -222,12 +222,13 @@ class accumulate:
 
 class batched:
     "Batch data into tuples of length n. The last batch may be shorter."
-    def __init__(self, iterable, n):
+    def __init__(self, iterable, n, *, strict=False):
         size = _as_index(n, "n")
         if size < 1:
             raise ValueError("n must be at least one")
         self._it = _iter(iterable)
         self._n = size
+        self._strict = bool(strict)   # 3.13: an incomplete last batch is a ValueError
 
     def __iter__(self):
         return self
@@ -245,6 +246,9 @@ class batched:
         if len(out) == 0:
             self._it = None
             raise StopIteration
+        if self._strict and len(out) != self._n:
+            self._it = None
+            raise ValueError("batched(): incomplete batch")
         return tuple(out)
 
 

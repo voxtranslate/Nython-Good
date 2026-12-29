@@ -14,7 +14,7 @@
 # (the registry itself, not sys.modules: sys's own setup imports this module
 # for sys.modules["builtins"] before it has the attribute - round 84)
 _ny_me = _ny_modules()[__name__]
-_ny_g = globals()
+_ny_g = _ny_ns = globals()
 for _ny_k, _ny_v in _ny_builtins_dict().items():
     if _ny_k not in ("__name__", "__file__", "__doc__", "__package__", "__path__"):
         setattr(_ny_me, _ny_k, _ny_v)
@@ -25,4 +25,69 @@ setattr(_ny_me, "__import__", __import__)
 setattr(_ny_me, "__debug__", __debug__)
 _ny_g["__import__"] = __import__
 _ny_g["__debug__"] = __debug__
-del _ny_me, _ny_k, _ny_v, _ny_g
+del _ny_k, _ny_v
+
+# round 92: patching a builtin for the program and every loaded module (mock.patch("builtins.open"),
+# ("builtins.input"), ("builtins.print")). Nython's names are not looked up through this module, so
+# assigning builtins.open changes nothing; setting an attribute of _ny_patch_target binds the value
+# in the namespace of every module in sys.modules (a module global is found before the builtin
+# table), and setting the runtime's own value back unbinds it. Modules imported while a patch is
+# active do not see it (the patch is bound in what was loaded).
+import sys as _ny_sys
+
+_ny_original = {}
+_ny_patched = {}
+
+
+def _ny_namespaces():
+    out = []
+    for m in list(_ny_sys.modules.values()):
+        if m is None or m is _ny_me or m is _ny_ns:
+            continue
+        try:
+            d = m.__dict__
+        except Exception:
+            continue
+        if isinstance(d, dict):
+            out.append(d)
+    return out
+
+
+class _NyBuiltinsPatchTarget:
+    def __setattr__(self, name, value):
+        known = _ny_builtins_dict()
+        setattr(_ny_me, name, value)
+        _ny_ns[name] = value
+        if name not in known and name not in _ny_original:
+            return
+        if name not in _ny_original:
+            _ny_original[name] = known[name]
+        orig = _ny_original[name]
+        prev = _ny_patched.get(name, orig)
+        for d in _ny_namespaces():
+            cur = d.get(name, d)
+            if value is orig:
+                if cur is prev and name in d:
+                    del d[name]
+            elif cur is d or cur is prev:
+                d[name] = value
+        if value is orig:
+            _ny_patched.pop(name, None)
+        else:
+            _ny_patched[name] = value
+
+    def __delattr__(self, name):
+        if name in _ny_patched:
+            self.__setattr__(name, _ny_original[name])
+        else:
+            delattr(_ny_me, name)
+
+    def __getattr__(self, name):
+        return getattr(_ny_me, name)
+
+    @property
+    def __dict__(self):
+        return _ny_me.__dict__
+
+
+_ny_patch_target = _NyBuiltinsPatchTarget()

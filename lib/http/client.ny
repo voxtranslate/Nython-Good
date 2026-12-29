@@ -34,7 +34,18 @@ responses = http.responses
 _MAXLINE = 65536
 _MAXHEADERS = 100
 
+# round 92: CPython's `globals().update(http.HTTPStatus.__members__)`: client.OK, client.NOT_FOUND ... (ints here)
+for _name in dir(http.HTTPStatus):
+    if _name.isupper() and isinstance(getattr(http.HTTPStatus, _name), int):
+        globals()[_name] = getattr(http.HTTPStatus, _name)
+del _name
+
 class HTTPException(Exception):
+    pass
+
+error = HTTPException   # (kept for the older spelling, as CPython)
+
+class UnimplementedFileMode(HTTPException):
     pass
 
 class NotConnected(HTTPException):
