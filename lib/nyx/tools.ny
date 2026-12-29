@@ -283,6 +283,29 @@ def t_unused(s, a):
     return str(len(out)) + " unreferenced definition(s)" + ("\n" + "\n".join(out) if len(out) > 0 else "")
 
 
+def t_largest_files(s, a):
+    var base = s.path(a.get("path", ""))
+    var rows = []
+    for rel in fs_list_files(base, {"max": 50000, "skip": SKIP_DIRS}):
+        var p = os_path_join(base, rel)
+        try:
+            rows.append([os_path_getsize(p), rel])
+        except Exception as e:
+            pass
+    rows = sorted(rows, reverse=true)[0:int(a.get("limit", 15))]
+    return "\n".join([string_ljust(_size_text(r[0]), 10) + r[1] for r in rows]) if len(rows) > 0 else "no files"
+
+
+def _size_text(n):
+    if n >= 1073741824:
+        return str(round(n / 1073741824.0, 2)) + " GB"
+    if n >= 1048576:
+        return str(round(n / 1048576.0, 1)) + " MB"
+    if n >= 1024:
+        return str(round(n / 1024.0, 1)) + " KB"
+    return str(n) + " B"
+
+
 def t_todos(s, a):
     var hits = fs_todos(s.path(a.get("path", "")), ["TODO", "FIXME", "BUG", "HACK", "XXX"], 500)
     return str(len(hits)) + " tag(s)\n" + "\n".join([h[0] + ":" + str(h[1] + 1) + ": " + h[2] + " " + h[4] for h in hits])
@@ -349,6 +372,25 @@ def string_count(text, sub):
         base = base + i + len(sub)
         i = string_find(string_slice(text, base, len(text)), sub)
     return n
+
+
+def t_append_file(s, a):
+    var text = s.read(a["path"]) if os_path_isfile(s.path(a["path"])) else ""
+    if text != "" and not string_endswith(text, "\n"):
+        text = text + "\n"
+    var n = s.write(a["path"], text + a["text"] + "\n", "append_file")
+    return "not written" if n < 0 else "appended to " + a["path"] + " (" + str(n) + " line(s) changed)"
+
+
+def t_delete_lines(s, a):
+    var lines = string_split(s.read(a["path"]), "\n")
+    var first = int(a["start"])
+    var last = int(a.get("end", first))
+    if first < 1 or last < first or last > len(lines) - (1 if len(lines) > 0 and lines[len(lines) - 1] == "" else 0):
+        raise ValueError("lines " + str(first) + "-" + str(last) + " are not in " + a["path"] + " (" + str(len(lines)) + " lines)")
+    var gone = lines[first - 1:last]
+    var n = s.write(a["path"], "\n".join(lines[0:first - 1] + lines[last:]), "delete_lines")
+    return "not written" if n < 0 else "deleted " + str(len(gone)) + " line(s) of " + a["path"] + ": " + " / ".join([string_strip(g) for g in gone])[0:100]
 
 
 def t_replace_in_files(s, a):
@@ -752,6 +794,22 @@ def t_git_log(s, a):
     return _git(s, ["log", "--oneline", "-n", str(int(a.get("count", 15)))])
 
 
+def t_git_branch(s, a):
+    var name = a["name"]
+    if not _is_ident(string_replace(string_replace(name, "-", "_"), "/", "_")) and not re_branch_ok(name):
+        raise ValueError("not a branch name: " + name)
+    if a.get("create", true):
+        return _git(s, ["checkout", "-b", name])
+    return _git(s, ["checkout", name])
+
+
+def re_branch_ok(name):
+    for ch in name:
+        if not (ch.isalnum() or ch in "-_/."):
+            return false
+    return len(name) > 0 and not string_startswith(name, "-")
+
+
 def t_git_commit(s, a):
     _git(s, ["add", "-A"] if a.get("all", true) else ["add", "-u"])
     return _git(s, ["commit", "-m", a["message"]])
@@ -1017,9 +1075,46 @@ def _confirm_guess(s, what, question):
     return ""
 
 
+def _by_name(ns, name):
+    """The busiest unprotected process whose name contains `name`: [row, how many matched] or none."""
+    var ps = _psutil()
+    var pol = ns.Policy()
+    var prot = ns._protected_pids()
+    var found = []
+    for p in ps.process_iter(["pid", "name", "cmdline"]):
+        try:
+            if string_find(string_lower(p.info.get("name") or ""), string_lower(name)) >= 0 and p.pid not in prot and pol.protected_reason(p.pid, p.info.get("name") or "", p.info.get("cmdline") or []) == "":
+                p.cpu_percent(none)
+                found.append(p)
+        except Exception as e:
+            pass
+    if len(found) == 0:
+        return none
+    time_sleep(0.3)
+    var best = none
+    for p in found:
+        try:
+            var c = p.cpu_percent(none)
+            if best == none or c > best["cpu"]:
+                best = {"pid": p.pid, "name": p.name(), "cpu": c, "memory": 0.0, "rss": 0}
+        except Exception as e:
+            pass
+    return [best, len(found)] if best != none else none
+
+
 def t_limit_process(s, a):
     var ns = _need_sys()
     var pid = a.get("pid", 0)
+    if not pid and a.get("name", "") != "":
+        var bn = _by_name(ns, a["name"])
+        if bn == none:
+            return "no unprotected process named " + a["name"]
+        if s.mode == "plan":
+            return "plan mode: would limit " + bn[0]["name"] + " (pid " + str(bn[0]["pid"]) + ")"
+        var whyn = _confirm_guess(s, "limit " + bn[0]["name"] + " (pid " + str(bn[0]["pid"]) + ")", "Limit " + bn[0]["name"] + " (pid " + str(bn[0]["pid"]) + ", the busiest of " + str(bn[1]) + " processes with that name) to " + str(a["percent"]) + "% ? Type y to confirm > ")
+        if whyn != "":
+            return "not limited: " + whyn
+        pid = bn[0]["pid"]
     if not pid:
         var h = _hog(ns, a.get("by", "cpu"))
         if h == none:
@@ -1374,6 +1469,8 @@ def build_registry():
     r.add("project_info", "read", "Files and line counts of the project", {}, [], t_project_info)
     r.add("write_file", "write", "Create or overwrite a file", {"path": [S, "file"], "content": [S, "the whole new text"]}, ["path", "content"], t_write_file)
     r.add("edit_file", "write", "Replace an exact text in a file", {"path": [S, "file"], "old": [S, "exact text to replace"], "new": [S, "replacement"], "count": [I, "1 (must be unique) or 0 for every occurrence"]}, ["path", "old"], t_edit_file)
+    r.add("append_file", "write", "Append a line of text to a file (created when missing)", {"path": [S, "file"], "text": [S, "the line"]}, ["path", "text"], t_append_file)
+    r.add("delete_lines", "write", "Delete lines first..last of a file", {"path": [S, "file"], "start": [I, "first line (1-based)"], "end": [I, "last line"]}, ["path", "start"], t_delete_lines)
     r.add("replace_in_files", "write", "Replace whole-word text in the project's code files", {"old": [S, "text"], "new": [S, "replacement"], "word": [B, "whole word (true)"], "path": [S, "folder or file"], "include": [S, "file glob"]}, ["old", "new"], t_replace_in_files)
     r.add("rename_symbol", "write", "Rename a function, class or variable everywhere it is referenced (scope-aware)", {"old": [S, "current name"], "new": [S, "new name"]}, ["old", "new"], t_rename_symbol)
     r.add("fix_file", "write", "Repair syntax errors (least-cost repair) and apply the mechanical fixes of a review", {"path": [S, "file"]}, ["path"], t_fix_file)
@@ -1389,6 +1486,8 @@ def build_registry():
     r.add("git_status", "read", "git status", {}, [], t_git_status)
     r.add("git_diff", "read", "git diff", {"path": [S, "file"]}, [], t_git_diff)
     r.add("git_log", "read", "recent commits", {"count": [I, "how many"]}, [], t_git_log)
+    r.add("git_branch", "exec", "Create and switch to a branch (or switch to an existing one with create=false)", {"name": [S, "branch name"], "create": [B, "create it (true)"]}, ["name"], t_git_branch)
+    r.add("largest_files", "read", "The biggest files under a folder, by size on disk", {"path": [S, "folder"], "limit": [I, "how many"]}, [], t_largest_files)
     r.add("git_commit", "exec", "Commit every change", {"message": [S, "commit message"], "all": [B, "stage new files too"]}, ["message"], t_git_commit)
     r.add("system_info", "read", "The machine: CPU, memory, disks, battery, GPUs", {}, [], t_system_info)
     r.add("processes", "read", "The busiest processes", {"sort": [S, "cpu or memory"], "limit": [I, "how many"]}, [], t_processes)
@@ -1412,7 +1511,7 @@ def build_registry():
     r.add("kill_hog", "read", "Terminate the biggest unprotected memory or cpu hog after naming it and asking", {"by": [S, "memory (default) or cpu"]}, [], t_kill_hog)
     r.add("service", "system", "Control a service through nyinit (list, status, start, stop, restart)", {"action": [S, "list, status, start, stop, restart"], "name": [S, "service name"]}, ["action"], t_service)
     r.add("resource_watch", "read", "Watch the machine for unusual changes (EWMA anomaly + limits)", {"seconds": [I, "how long"]}, [], t_resource_watch)
-    r.add("limit_process", "system", "Hold a process (and its children) to a CPU percentage, closed loop, for some seconds; background=true hands it to a detached helper that outlives nyx (listed by `jobs`, ended by `stop_job`). Give pid, or by=cpu to take the biggest unprotected cpu hog", {"pid": [I, "process id"], "percent": [I, "percent of one core"], "seconds": [I, "how long (30)"], "background": [B, "run in a detached helper and return at once"], "by": [S, "cpu (default) or memory: the hog to limit when no pid is given"]}, ["percent"], t_limit_process)
+    r.add("limit_process", "system", "Hold a process (and its children) to a CPU percentage, closed loop, for some seconds; background=true hands it to a detached helper that outlives nyx (listed by `jobs`, ended by `stop_job`). Give pid, or by=cpu to take the biggest unprotected cpu hog", {"pid": [I, "process id"], "name": [S, "a process name instead of a pid (the busiest match; asks first)"], "percent": [I, "percent of one core"], "seconds": [I, "how long (30)"], "background": [B, "run in a detached helper and return at once"], "by": [S, "cpu (default) or memory: the hog to limit when no pid is given"]}, ["percent"], t_limit_process)
     r.add("cap_memory", "system", "End or freeze a process that stays over a memory ceiling", {"pid": [I, "process id"], "megabytes": [I, "resident memory ceiling"], "action": [S, "term (default), kill, stop"], "seconds": [I, "how long to watch (30)"]}, ["pid", "megabytes"], t_cap_memory)
     r.add("set_priority", "system", "Change a process's niceness", {"pid": [I, "process id"], "nice": [I, "-20..19"]}, ["pid", "nice"], t_set_priority)
     return r

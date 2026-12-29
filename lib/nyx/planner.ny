@@ -189,6 +189,65 @@ class Planner:
                 p.add("check", {"path": d3 if d3 != none else ""}, "find the syntax errors")
                 p.add("fix_all", {"path": d3 if d3 != none else ""}, "repair every file that does not parse, then the mechanical fixes")
             return
+        # round 92, machine phrasings: "how much memory is free", "check disk space", "is port 8080 open", "pause process 5"
+        if re.match(r"(?:check|show|how much|what(?:'s| is)|display)\s+(?:the\s+)?(?:free\s+|available\s+|used\s+|my\s+)?(?:disk|memory|ram|cpu|swap|battery|uptime|load|gpu|storage)(?:\s+(?:space|usage|use|left|free|status|load|level))?(?:\s+(?:is\s+)?(?:free|left|available|used|in use))?\??$|(?:show|display|print)\s+(?:the\s+)?uptime$|how long (?:has|have) (?:the\s+)?(?:machine|computer|system) (?:been )?(?:up|running)\??$", low):
+            p.add("system_info", {}, "the machine's resources")
+            return
+        m = re.match(r"(?:which|what)\s+process(?:es)?\s+(?:is\s+|are\s+)?(?:using|uses|eats|eating|takes|taking|hogs|hogging)\s+(?:the\s+)?most\s+(cpu|memory|ram)\??$", low)
+        if m:
+            p.add("processes", {"sort": "cpu" if m.group(1) == "cpu" else "memory", "limit": 5}, "the busiest processes by " + m.group(1))
+            return
+        m = re.match(r"is\s+(?:tcp\s+|udp\s+)?port\s+(\d+)\s+(?:open|in use|used|taken|listening|busy)\??$", low)
+        if m:
+            p.add("listening_ports", {"port": int(m.group(1)), "verbose": true}, "who listens on port " + m.group(1))
+            return
+        m = re.match(r"(pause|suspend|freeze|resume|continue|unpause|thaw|unfreeze)\s+(?:the\s+)?(?:process\s+|pid\s+)?(\d+)$", low)
+        if m:
+            var stopping = m.group(1) in ["pause", "suspend", "freeze"]
+            p.add("kill_process", {"pid": int(m.group(2)), "signal": "stop" if stopping else "cont"}, ("pause" if stopping else "resume") + " process " + m.group(2))
+            return
+        m = re.match(r"(lower|raise|increase|reduce)\s+(?:the\s+)?priority\s+of\s+(?:process\s+|pid\s+)?(\d+)$", low)
+        if m:
+            p.add("set_priority", {"pid": int(m.group(2)), "nice": 10 if m.group(1) in ["lower", "reduce"] else -5}, ("lower" if m.group(1) in ["lower", "reduce"] else "raise") + " the priority of " + m.group(2))
+            return
+        m = re.match(r"(?:limit|throttle|cap|restrict)\s+(?:the\s+)?([A-Za-z][\w.+-]*)(?:\s+process(?:es)?)?\s+(?:to|at)\s+(\d+)\s*%(?:\s+cpu)?(?:\s+for\s+(\d+)\s*(s|sec|secs|seconds?|m|min|mins|minutes?|h|hours?)?)?(\s+in the background)?$|set\s+(?:a\s+)?cpu limit\s+(?:for|on|of)\s+([A-Za-z][\w.+-]*)\s+(?:to|at)\s+(\d+)\s*%$", low)
+        if m and (m.group(1) or m.group(6)) not in ["process", "the", "memory"]:
+            var nm2 = m.group(1) or m.group(6)
+            var pc = int(m.group(2) or m.group(7))
+            var la = {"name": nm2, "percent": pc, "seconds": int(_secs(m.group(3), m.group(4))) if m.group(3) else 30}
+            if m.group(5):
+                la["background"] = true
+            p.add("limit_process", la, "hold " + nm2 + " to " + str(pc) + "% cpu (asks first)")
+            return
+        if re.match(r"(?:what(?:'s| is)\s+(?:eating|using|taking(?: up)?|filling)\s+(?:my\s+|the\s+)?(?:disk|storage|space)|why is (?:my |the )?disk (?:full|so full|almost full))\??$", low):
+            p.add("disk_candidates", {}, "what could be deleted to free disk space")
+            return
+        m = re.match(r"(?:list|show|find)\s+(?:the\s+)?(?:\d+\s+)?(?:large|big|biggest|largest)\s+files(?:\s+(?:in|under|of)\s+(\S+))?$", low)
+        if m:
+            p.add("largest_files", {"path": m.group(1) or ""}, "the biggest files")
+            return
+        m = re.match(r"(?:show|print|list|display)(?: me)?\s+(?:the\s+)?(?:last|latest|recent)?\s*(\d+)?\s*(?:git\s+)?(?:commits|history|log)$|git log$", low)
+        if m:
+            p.add("git_log", {"count": int(m.group(1)) if m.group(1) else 15}, "recent commits")
+            return
+        m = re.match(r"(?:create|make|start|switch to|checkout|check out)\s+(?:a\s+|the\s+)?(?:new\s+)?branch\s+(?:called\s+|named\s+)?([\w./-]+)$", low)
+        if m:
+            p.add("git_branch", {"name": m.group(1), "create": not (string_startswith(low, "switch") or string_startswith(low, "checkout") or string_startswith(low, "check out"))}, "branch " + m.group(1))
+            return
+        m = re.match(r"(?:create|make|write)\s+(?:a\s+|an\s+)?(?:new\s+)?(?:text\s+)?file\s+(?:called\s+|named\s+)?(\S+?)(?:\s+(?:with|containing)\s+(?:the\s+(?:text|content|contents)\s+)?['\"`]?(.*?)['\"`]?)?$", c, re.I)
+        if m:
+            p.add("write_file", {"path": m.group(1), "content": (m.group(2) + "\n") if m.group(2) else ""}, "create " + m.group(1))
+            return
+        m = re.match(r"append\s+(?:a\s+line\s+)?['\"`](.+?)['\"`]\s+to\s+(\S+)$|append\s+(?:a\s+line\s+)?(?:to\s+)?(\S+)\s*:\s*(.+)$|add\s+(?:a\s+line\s+)?['\"`](.+?)['\"`]\s+to\s+(?:the end of\s+)?(\S+)$", c, re.I)
+        if m:
+            var path4 = m.group(2) or m.group(3) or m.group(6)
+            var text4 = m.group(1) or m.group(4) or m.group(5)
+            p.add("append_file", {"path": _clean(path4), "text": text4}, "append a line to " + path4)
+            return
+        m = re.match(r"(?:delete|remove)\s+lines?\s+(\d+)(?:\s*(?:-|to|through)\s*(\d+))?\s+(?:of|from|in)\s+(\S+)$", low)
+        if m and self._file(m.group(3)) != "":
+            p.add("delete_lines", {"path": self._file(m.group(3)), "start": int(m.group(1)), "end": int(m.group(2) or m.group(1))}, "delete lines " + m.group(1) + (("-" + m.group(2)) if m.group(2) else "") + " of " + m.group(3))
+            return
         # round 92: phrasings real use turned up (they used to fall through to "ask the index")
         if re.match(r"(?:(?:show|display|print)(?: me)?\s+(?:the\s+)?|what(?:'s| is)\s+the\s+)?(?:git\s+)?(?:diff|uncommitted changes|changes so far|pending changes)\??$", low):
             p.add("git_diff", {}, "the uncommitted changes")
@@ -313,10 +372,10 @@ class Planner:
         if re.match(r"(?:(?:how (?:can|do) i |please |can you |let's |)(?:free|clear|make|reclaim|get)\s+(?:up\s+)?(?:some\s+)?(?:more\s+)?(?:disk\s+)?(?:space|room)(?:\s+on\s+(?:the\s+)?disk)?|what can i delete\??|find (?:the\s+)?(?:big|large|biggest|largest)\s+(?:caches|files|folders)|(?:the\s+)?disk (?:is )?(?:full|almost full)|(?:show|list)\s+(?:the\s+)?(?:reclaimable|deletable)\s+(?:files|space))\??$", lowc):
             p.add("disk_candidates", {}, "what could be deleted to free disk space (nothing is deleted)")
             return
-        m = re.match(r"(?:delete|remove|clear|clean(?: up)?|purge)\s+(?:all\s+)?(?:the\s+)?(regenerable|safe|caches?|cache files|__pycache__(?: folders| directories)?|pycache|build(?: folders| dirs| directories| outputs?)?|logs?(?: files)?|temp(?:orary)?(?: files)?|tmp(?: files)?|trash|nyx index)(?:\s+(?:files\s+)?(?:to free(?: up)? (?:some )?(?:disk )?space))?$", lowc) or re.match(r"free (?:up )?(?:some )?(?:disk )?space by (?:deleting|removing|clearing)\s+(?:the\s+)?(.+)$", lowc)
+        m = re.match(r"(?:delete|remove|clear|clean(?: up)?|purge|empty)\s+(?:all\s+)?(?:the\s+)?(regenerable|safe|caches?|cache files|the trash|__pycache__(?: folders| directories)?|pycache|build(?: folders| dirs| directories| outputs?)?|logs?(?: files)?|temp(?:orary)?(?: files)?|tmp(?: files)?|trash|nyx index)(?:\s+(?:files\s+)?(?:to free(?: up)? (?:some )?(?:disk )?space))?$", lowc) or re.match(r"free (?:up )?(?:some )?(?:disk )?space by (?:deleting|removing|clearing)\s+(?:the\s+)?(.+)$", lowc)
         if m:
             var word = m.group(1)
-            var kmap = {"regenerable": "", "safe": "", "cache": "cache", "caches": "cache", "cache files": "cache", "pycache": "pycache", "build": "build", "log": "log", "logs": "log", "log files": "log", "temp": "temp,tmp", "temporary": "temp,tmp", "temp files": "temp,tmp", "temporary files": "temp,tmp", "tmp": "tmp", "tmp files": "tmp", "trash": "trash", "nyx index": "nyx-index"}
+            var kmap = {"regenerable": "", "safe": "", "cache": "cache", "caches": "cache", "cache files": "cache", "pycache": "pycache", "build": "build", "log": "log", "logs": "log", "log files": "log", "temp": "temp,tmp", "temporary": "temp,tmp", "temp files": "temp,tmp", "temporary files": "temp,tmp", "tmp": "tmp", "tmp files": "tmp", "trash": "trash", "nyx index": "nyx-index", "the trash": "trash"}
             var kinds = kmap.get(word, "")
             if kinds == "" and word not in ["regenerable", "safe"]:
                 if string_startswith(word, "__pycache__"):

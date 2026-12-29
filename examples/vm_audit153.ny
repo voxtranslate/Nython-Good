@@ -279,6 +279,31 @@ log = sh(["git", "log", "--oneline"]).stdout
 check("commit: the message is in the log and the tree is clean", ok and "nyx: rename and docstrings" in log and sh(["git", "status", "--porcelain"]).stdout.strip() == "", log)
 check("the nyx journal is never part of the history", ".nyx" not in sh(["git", "ls-files"]).stdout)
 
+# ---- files and branches by plain words ---------------------------------------------------------------------------
+ok, t = ny("create a file called hello.txt with hello world")
+check("create a file with content", ok and rd("hello.txt") == "hello world\n", t)
+ok, t = ny("append \"second line\" to hello.txt")
+check("append a line", ok and rd("hello.txt") == "hello world\nsecond line\n", t)
+ok, t = ny("delete line 1 of hello.txt")
+check("delete a line", ok and rd("hello.txt") == "second line\n", t)
+ok, t = ny("delete line 9 of hello.txt")
+check("deleting a line that is not there fails and changes nothing", (not ok) and rd("hello.txt") == "second line\n", t)
+ok, t = ny("create a branch called dev")
+check("create a branch", sh(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip() == "dev", t)
+sh(["git", "checkout", "-q", "-"])
+os.remove(os.path.join(P, "hello.txt"))
+PH2 = (("how much memory is free", "system_info"), ("check disk space", "system_info"), ("which process uses the most memory", "processes"),
+       ("is port 8080 open", "listening_ports"), ("pause process 123", "kill_process"), ("lower the priority of process 123", "set_priority"),
+       ("limit firefox to 30%", "limit_process"), ("what is eating my disk", "disk_candidates"), ("list large files", "largest_files"),
+       ("show the last 5 commits", "git_log"), ("empty the trash", "free_disk"), ("start the autopilot live", "autopilot_start"),
+       ("limit process 5 to 30% for 2 minutes in the background", "limit_process"), ("alert me when the disk is above 90%", "watch_alert"))
+got = [(d, ny.plan(d)[0][0]) for d, _ in PH2]
+check("machine phrasings reach the right tool", got == list(PH2), got)
+pl = ny.plan("limit process 5 to 30% for 2 minutes in the background")[0][1]
+check("... with duration and background parsed", pl == {"percent": 30, "seconds": 120, "pid": 5, "background": True}, pl)
+pl = ny.plan("alert me when memory is below 10% for 5 minutes in the background")[0][1]
+check("... and a below-threshold watch", pl["below"] is True and pl["seconds"] == 300 and pl["threshold"] == 10.0 and pl.get("background") is True, pl)
+
 # ---- the gate, the modes, the journal, the audit policy ------------------------------------------------------------
 before = rd("app.ny")
 ask_no = Run("ask", {"Allow": "n"})
@@ -331,6 +356,16 @@ if sys.platform.startswith("linux"):
         sysrun = Run("yes")
         ok, t = sysrun("describe process %d" % busy.pid)
         check("describe process: its real pid, name and command line", ok and ("pid: %d" % busy.pid) in t and "while True" in t, t)
+        ok, t = sysrun("pause process %d" % busy.pid)
+        end = time.time() + 2
+        while time.time() < end and psutil.Process(busy.pid).status() != psutil.STATUS_STOPPED:
+            time.sleep(0.02)
+        check("pause: the process is really stopped", ok and psutil.Process(busy.pid).status() == psutil.STATUS_STOPPED, t)
+        ok, t = sysrun("resume process %d" % busy.pid)
+        end = time.time() + 2
+        while time.time() < end and psutil.Process(busy.pid).status() == psutil.STATUS_STOPPED:
+            time.sleep(0.02)
+        check("resume: it runs again", ok and psutil.Process(busy.pid).status() != psutil.STATUS_STOPPED, t)
         ok, t = sysrun("renice process %d to 7" % busy.pid)
         check("renice: the real niceness changed", ok and psutil.Process(busy.pid).nice() == 7, t)
         ok, t = sysrun("limit process %d to 30%% for 3 seconds" % busy.pid)
