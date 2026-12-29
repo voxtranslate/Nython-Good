@@ -710,6 +710,14 @@ threads, network, signals) plus the resource layer (psutil/nysys), nyx and the I
 - **Lead wiring**: nyx's `service` tool drives a real `nyinit` daemon (`nyinit.Client`, vm_audit154); `nysys.set_priority` maps niceness to
   Windows priority classes; `mock.patch("builtins.X")` uses `_ny_patch_target`.
 
+**Lead integration results (round 92, merged tree)**: full `python3 tools/sweep.py`: 540 runs, 3 not ok - `vm_audit118` interp+VM (it compares with the
+host python3, which is 3.13 in this container: it failed identically on the untouched round-91 binary) and `vm_audit134` interp (passes alone, 99/99:
+a timing check under load). IDE e2e: 581 passed / 0 failed (pty and scm scenarios included); `tools/ide_realsession.py` 18/18. Real runs: a nyinit daemon
+supervising webstack.toml (migrate -> web -> worker; HTTP 200 from the real server; `kill -9` of the web server -> restarted by policy, the worker
+crashed and was restarted, fetching again), `nyx --yes "limit process N to 25% for 8 seconds"` on a real busy process (governor measured 24.6%, process
+continued afterwards). Windows: `nython.exe` rebuilt from the merged tree (0 warnings); under Wine vm_audit143/144/136/145/151 pass on both engines
+(167/98/38/38/96); the zip `releases/Nython-Windows-x64.zip` was run from an isolated folder (IDE starts, psutil + `--vm`).
+
 **Still open after round 92** (honest list): kernel-enforced cgroup limits (untestable here), a Windows pty shell (ConPTY), anything on
 real Windows hardware (only Wine), the performance gap above, `tuple.__dict__`, O(n) string indexing, nyx phrasings it cannot parse
 ("make the code faster", "add type hints", "extract a function"), cosmetic error-message differences listed in AGENT_REPORT_C.md.
