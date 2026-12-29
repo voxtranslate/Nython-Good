@@ -69,6 +69,12 @@ def _runtime_dir(opt, pos_config=None):
     return os.path.abspath(".nyinit")
 
 
+def _alive(pid):
+    """A live (not zombie) process with this pid."""
+    from nyinit.supervisor import _pid_identity
+    return bool(pid) and _pid_identity(pid) is not None
+
+
 def _fmt_uptime(s):
     if s is None:
         return "-"
@@ -287,9 +293,9 @@ def cmd_ctl(argv):
             info = client.info()
             client.call("shutdown")
             end = time.time() + timeout
-            while time.time() < end and client.alive():
+            while time.time() < end and (client.alive() or _alive(info.get("pid"))):
                 time.sleep(0.1)
-            if client.alive():
+            if client.alive() or _alive(info.get("pid")):
                 _err("the supervisor is still shutting down")
                 return 1
             print("nyinit: supervisor %s stopped" % info.get("pid"))

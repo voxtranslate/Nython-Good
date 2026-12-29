@@ -46,7 +46,10 @@ def _pid_identity(pid):
     """The creation time of a live process (with its pid it survives pid reuse), else None."""
     try:
         import psutil
-        ct = psutil.Process(pid).create_time()
+        p = psutil.Process(pid)
+        if p.status() == psutil.STATUS_ZOMBIE:
+            raise psutil.NoSuchProcess(pid)       # dead, only not reaped yet
+        ct = p.create_time()
     except Exception:
         _ct_cache.pop(pid, None)
         return None
