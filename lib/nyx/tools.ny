@@ -296,15 +296,19 @@ def t_project_info(s, a):
         exts[e] = exts.get(e, 0) + 1
     var top = sorted([[exts[e], e] for e in exts], reverse=true)[0:10]
     var stats = [0, 0, 0, 0, 0]
+    var sizes = []
     for f in code_files(s)[0:3000]:
         var st = text_line_stats(string_split(read_file(f), "\n"))
+        sizes.append([st[0], s.rel(f)])
         var k = 0
         while k < 5:
             stats[k] = stats[k] + st[k]
             k = k + 1
+    var big = sorted(sizes, reverse=true)[0:8]
     return ("Project " + s.root + ": " + str(len(files)) + " files; by extension: " +
             ", ".join([x[1] + " " + str(x[0]) for x in top]) + "\ncode files: " + str(stats[0]) + " lines (" +
-            str(stats[1]) + " code, " + str(stats[2]) + " comment, " + str(stats[3]) + " blank)")
+            str(stats[1]) + " code, " + str(stats[2]) + " comment, " + str(stats[3]) + " blank)" +
+            "\nlargest code files:\n" + "\n".join(["  " + str(x[0]) + " lines  " + x[1] for x in big]))
 
 
 # ── writing ──────────────────────────────────────────────────────────────────

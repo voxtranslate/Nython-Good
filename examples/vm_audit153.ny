@@ -197,7 +197,7 @@ check("list the todos: the TODO tag with its line", ok and "app.ny" in t and "re
 ok, t = ny("find \"parse_cfg\"")
 check("find text: every file it is in", ok and "app.ny:5" in t and "config.ny:2" in t and "notes.ny" in t, t)
 ok, t = ny("show the project overview")
-check("project overview lists the files", ok and "geometry.ny" in t and "app.ny" in t, t)
+check("project overview: counts and the largest files", ok and ".ny 10" in t and "geometry.ny" in t and "largest code files" in t, t)
 ok, t = ny("which functions are never called")
 check("unused: finds the function nothing refers to", ok and "load_cfg" in t and "clamp is never" not in t and "area is never" not in t, t)
 ok, t = ny("is there a bug in smelly.ny")
@@ -227,8 +227,8 @@ check("docstrings: the code is otherwise as it was, and the program runs", "retu
 ok, t = ny("write tests for clamp")
 tf = [n for n in os.listdir(P) if n.startswith("test_") and "clamp" in n]
 check("generated tests: a file was written and they ran OK", ok and len(tf) == 1 and "OK" in t and "Ran " in t, t)
-rc, out = runs(tf[0]) if tf else (1, "")
-check("... and the file runs on its own", rc == 0 and "OK" in out, out)
+rr = sh([NY, os.path.join(P, tf[0])]) if tf else None
+check("... and the file runs on its own (unittest says OK on stderr)", rr is not None and rr.returncode == 0 and "OK" in rr.stderr and "Ran 20 tests" in rr.stderr, rr and rr.stderr)
 ok, t = ny("run the tests")
 check("run the tests: both files pass", ok and "2 passed, 0 failed" in t, t)
 with open(os.path.join(P, "test_failing.ny"), "w") as f:
@@ -254,7 +254,7 @@ ok, t = ny("replace perimeter with outline")
 check("replace: every whole word in every file", ok and "def outline" in rd("geometry.ny") and "outline(4, 5)" in rd("app.ny") and "perimeter" not in rd("geometry.ny"), t)
 check("replace: the program still runs", runs("app.ny")[0] == 0 and "outline 18" in runs("app.ny")[1], runs("app.ny"))
 before = rd("geometry.ny")
-ok, t = ny("replace \"):\" with \")\" in geometry.ny")
+ok, t = ny("replace \"lo, hi\" with \"lo,, hi\" in geometry.ny")
 check("an edit that would stop the file from parsing is refused, the bytes are untouched", (not ok) and rd("geometry.ny") == before and "not written" in t, t)
 ok, t = ny("create class Stack with fields items and methods push(x), pop in stack.ny")
 st = rd("stack.ny") if os.path.exists(os.path.join(P, "stack.ny")) else ""
@@ -359,9 +359,9 @@ if sys.platform.startswith("linux"):
         check("stop the autopilot", ok and "stopped" in t, t)
         ok, t = sysrun("autopilot status")
         check("... and it says it is not running", "not running" in t, t)
-        ok, t = sysrun("kill process %d" % busy.pid)
+        ok, t = sysrun("terminate process %d" % busy.pid)
         busy.wait(5)
-        check("kill process: a real SIGTERM", ok and busy.returncode == -signal.SIGTERM, (t, busy.returncode))
+        check("terminate process: a real SIGTERM", ok and busy.returncode == -signal.SIGTERM, (t, busy.returncode))
     finally:
         if busy.poll() is None:
             busy.kill()
@@ -385,10 +385,10 @@ if sys.platform.startswith("linux"):
     check("save power: battery line and the cpu", ok and "battery:" in t and "cpu:" in t, t)
     ok, t = Run("plan")("kill the biggest memory hog")
     check("kill the biggest hog (plan): names it, kills nothing", "plan mode: would terminate" in t, t)
-    pids_before = set(psutil.pids())
     hogrun = Run("yes")
     ok, t = hogrun("kill the biggest memory hog")
-    check("kill the biggest hog asks first, even with yes; 'n' kills nothing", "not terminated" in t and hogrun.questions and "Terminate" in hogrun.questions[0] and pids_before <= set(psutil.pids()), (t, hogrun.questions))
+    hp = int(t.split("(pid ")[1].split(")")[0]) if "(pid " in t else -1
+    check("kill the biggest hog asks first, even with yes; 'n' kills nothing", "not terminated" in t and hogrun.questions and "Terminate" in hogrun.questions[0] and hp > 1 and psutil.pid_exists(hp), (t, hogrun.questions))
     hogrun = Run("yes")
     ok, t = hogrun("limit the biggest cpu hog to 30% for 1 seconds")
     check("limiting 'the biggest hog' asks too", "not limited" in t and hogrun.questions and "Limit" in hogrun.questions[0], (t, hogrun.questions))
@@ -431,12 +431,12 @@ r = nysys.free_disk(fake, confirm=nysys.free_disk_phrase(fake), dry_run=False)
 check("free_disk never follows or deletes through a symbolic link", r["deleted"] == [] and os.path.exists(os.path.join(D, "keep.ny")), r)
 
 with open(os.path.join(D, "old.log"), "w") as f:
-    f.write("x" * 300000)
+    f.write("x" * 100000)
 os.utime(os.path.join(D, "old.log"), (time.time() - 30 * 86400, time.time() - 30 * 86400))
 ok, t = Run("yes", {"DELETE": "DELETE 1 ITEMS"}, root=D)("free disk space by deleting the logs")
 check("free disk: a deleted text log is journaled", ok and not os.path.exists(os.path.join(D, "old.log")), t)
 rr = sh([NY, "-m", "nyx", "--undo"], cwd=D)
-check("... and nyx --undo restores it", os.path.exists(os.path.join(D, "old.log")) and os.path.getsize(os.path.join(D, "old.log")) == 300000, rr.stdout + rr.stderr)
+check("... and nyx --undo restores it", os.path.exists(os.path.join(D, "old.log")) and os.path.getsize(os.path.join(D, "old.log")) == 100000, rr.stdout + rr.stderr)
 
 # ---- phrasings that still do not parse (kept honest: they become questions to the index) ----------------------------------
 for phrase in ("make the code faster", "convert app.ny to python", "move clamp to utils.ny"):

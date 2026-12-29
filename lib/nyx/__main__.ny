@@ -51,7 +51,7 @@ def main(argv):
         backend = "claude" if llm.available() else "offline"
     if a.policy != none:
         import nyaudit
-        nyaudit.install(nyaudit.load_policy(a.policy))
+        nyaudit.install(nyaudit.load(a.policy))
     var ag = nyx.Agent(a.root, mode, backend, none, none, a.model)
     ag.session.current_file = a.file
     if a.undo:
