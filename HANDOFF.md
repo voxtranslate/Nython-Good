@@ -669,6 +669,51 @@ Verified merged (G, H, I, the main session's fixes and J): sweep 478 runs,
 cbp (80 units) and the API baseline clean; under Wine (64-bit) vm_audit124
 219, vm_audit119 85 and vm_audit125 14 pass on both engines.
 
+## 0z20. Round 92 — the OS layer finished and the language swept by five agents (vm_audit140-154); lead integration
+
+Asked: "is our OS finished and workable? finish it, add the missing aspects, test it in real life; I hope the language too is
+finished; assign different agents". Nython has no kernel: "the OS" is the runtime's operating-system layer (files, processes,
+threads, network, signals) plus the resource layer (psutil/nysys), nyx and the IDE. Five agents worked in separate git worktrees
+(reports kept at the repo root: `AGENT_REPORT_A.md` ... `_E.md`, read them for repros and details); the lead merged and wired them.
+
+- **A - services and kernel resources**: `lib/nyinit/` (`nython -m nyinit`: a service manager - TOML/JSON definitions, dependency order,
+  restart policy with backoff, health-gated readiness, process-group stops with SIGTERM->SIGKILL escalation, rotating logs, a daemon with
+  a control socket (unix, or 127.0.0.1 TCP + token), reload by diff, state file, crash recovery, `limit/limits/unlimit` = detached
+  governors that outlive the caller), `lib/nycgroup.ny` (cgroup v2: this sandbox delegates no controllers, so only the logic is tested,
+  on a fake tree), `Process.ionice()` (real ioprio syscalls). vm_audit140-142.
+- **B - Windows**: `lib/_pswindows.ny` (psutil over ctypes: kernel32/ntdll/psapi/iphlpapi/advapi32/wtsapi32/powrprof), `lib/_nywinproc.ny`
+  (NtSuspendProcess/NtResumeProcess, priority classes), 60 Winsock constants in socket.ny. Verified under Wine only (167 checks);
+  Wine does not model thread states, per-process io, `memory_full_info`, the page file, per-process connections: written from the docs,
+  untested. vm_audit143 (Windows/Wine), vm_audit144 (all platforms).
+- **C - language engines** (the only C++ author): dynamic language extensions on the VM, symbolic postfix operators (both engines),
+  `str(NameError)` as CPython's, `eval("{}")`, object's members on builtin types (`tuple.__getattribute__`, `list.__setattr__`),
+  `object.__getattribute__` on builtin-subclass instances, asyncio I/O fairness (reactor polled once per pass), one-line `def f(): stmt`
+  traceback line, `complex` formats/operators, set slices, and ~850 generated programs of differential testing against python3.12 (and
+  interp-vs-VM); stdlib replaced by CPython 3.12's own files (base64, urllib.parse, http.cookiejar, socketserver ...). `block:` ruled:
+  stays a plain suite (`var` is function scoped). `builtins._ny_patch_target` (lib/builtins.ny) is how `mock.patch("builtins.X")` works
+  (`builtins.open = fake` still changes nothing: Nython's names are not looked up through the module). vm_audit145-147.
+  Open (see AGENT_REPORT_C.md): `tuple.__dict__`, O(n) string indexing (needs an ASCII flag on the string object), cosmetic message
+  differences, `ast.parse` of 3.13 syntax (rejected on purpose).
+- **D - real-life applications**: 14 realistic apps in `examples/apps/` (HTTP server + concurrent clients, asyncio chat, WebSocket,
+  sqlite inventory, log analyzer, file organizer, CLI with signals, multiprocessing, producer/consumer, nytorch training, adventure
+  game, plugin loader, config pipeline, unittest suite) run on both engines and compared with CPython (vm_audit148, 149, 150 = soak:
+  40 HTTP clients, 150 asyncio connections, 20k queue items, no fd/thread/zombie/memory leak); `tools/ide_realsession.py` drives a real
+  IDE session headless. Library fixes: logging.handlers/config, unittest.mock/util + `-m unittest`, pkgutil on .py packages, StringIO
+  readline (quadratic), `import builtins` first, nyx test generation. **Performance (the honest weak spot)**: datetime, re, file
+  iteration, random, sqlite3, csv are 10-100x slower than CPython (native call overhead 3-8 us; the log-analyzer app takes 34 s for
+  50k lines vs 0.76 s) - not fixed this round.
+- **E - the AI in control of the resources**: `nysys.Autopilot` + `Policy` (closed loop over snapshot()/advise(): Schmitt-trigger signals,
+  escalation ladder renice -> PI CPU limit -> stop -> terminate with patience, dry-run default, protected names/pids, cooldowns, rate
+  limit, relapse backoff, full undo, JSON-lines decision log, `sys.audit` events a nyaudit policy can deny), detached background jobs
+  (`spawn_job`: limit/watch/autopilot, survive nyx), the `free_disk` flow (typed `DELETE n ITEMS`, journaled where restorable),
+  `save_power`, `listening_ports`; ~20 new nyx tools and ~80 phrasings; nyx QA of 100+ real directives. vm_audit151-153.
+- **Lead wiring**: nyx's `service` tool drives a real `nyinit` daemon (`nyinit.Client`, vm_audit154); `nysys.set_priority` maps niceness to
+  Windows priority classes; `mock.patch("builtins.X")` uses `_ny_patch_target`.
+
+**Still open after round 92** (honest list): kernel-enforced cgroup limits (untestable here), a Windows pty shell (ConPTY), anything on
+real Windows hardware (only Wine), the performance gap above, `tuple.__dict__`, O(n) string indexing, nyx phrasings it cannot parse
+("make the code faster", "add type hints", "extract a function"), cosmetic error-message differences listed in AGENT_REPORT_C.md.
+
 ## 0z19. Round 91 (main session, part 4) — the language's open items: PEP 695, sys.monitoring, interfaces, calendar (vm_audit136-138)
 
 Asked: "Points du langage". Triage of the "Not done" lists in this file and a

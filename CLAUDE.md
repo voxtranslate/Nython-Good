@@ -434,6 +434,12 @@ These were aligned to match how the IDE calls them:
 | vm_audit137 | 31 | round 91, part 4: sys.monitoring (tools, callbacks, PY_START/PY_RETURN/LINE/RAISE/CALL, DISABLE and restart, local events, no recursion through callbacks) and calendar's Month/Day; passes under python3.12 |
 | vm_audit138 | 9 | round 91, part 4: a class implementing several interfaces is each of them (Nython-language) |
 | vm_audit139 | 12 | round 91, part 5: the free-variable NameError, UnboundLocalError unchanged, environment variables beginning with `__` (os.environ, env=, putenv); passes under python3 |
+| vm_audit140-142 | 101/86/100 | round 92 (A): nyinit (supervisor, daemon + ctl, reload, crash recovery, limits), nycgroup on a fake tree, ionice, governor on a busy child |
+| vm_audit143-144 | 167/98 | round 92 (B): the Windows psutil backend (Wine only) and the platform-independent psutil API |
+| vm_audit145-147 | 38/61/50 | round 92 (C): language extensions on the VM, postfix operators, NameError text, builtin-type members, asyncio fairness, complex formats (146/147 pass under python3.12) |
+| vm_audit148-150 | 112/61/18 | round 92 (D): 14 real applications on both engines vs CPython, nyx on a scratch project, soak test |
+| vm_audit151-153 | 96/45/105 | round 92 (E): Autopilot on a fake and on a real machine, nyx real-task suite |
+| vm_audit154 | 10 | round 92: nyx drives a real nyinit daemon |
 | tools/ide_e2e.py | — | the real IDE driven headlessly (run with python3) |
 
 Run all: `python3 tools/sweep.py` — every `examples/test_*.ny`, `examples/*_test.ny`
@@ -2311,6 +2317,22 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   types a new line.
 - e2e: `language`, `codeblocks`, `agentchat`; their positions come from the
   hit map (`ide.hitmap()`), not fixed coordinates.
+
+## Round 92: five agents finish the OS layer and sweep the language (see `HANDOFF.md` §0z20, `AGENT_REPORT_*.md`)
+
+- **`nython -m nyinit`** (lib/nyinit/): a service manager (dependencies, restart policy, health gating, group kills, rotating logs,
+  daemon + control socket, `limit` detached governors); API `nyinit.Supervisor` / `nyinit.Client(dir).call(op, **args)`.
+  `lib/nycgroup.ny` (cgroup v2, only the logic is testable in a sandbox), `Process.ionice()`.
+- **`nysys.Autopilot`** (closed-loop resource control under a `Policy`: dry-run default, protected names, escalation ladder, undo,
+  decision log) and background jobs (`spawn_job`); nyx has ~20 more tools (`service` drives nyinit, `free_disk` needs a typed
+  `DELETE n ITEMS`).
+- **Windows**: `lib/_pswindows.ny` (psutil over ctypes), `lib/_nywinproc.ny`; verified under Wine only.
+- **Engines** (C): dynamic language extensions run on the VM, symbolic postfix operators, `str(NameError)` as CPython's, asyncio I/O
+  fairness; **`mock.patch("builtins.X")` goes through `builtins._ny_patch_target`** (assigning `builtins.open = f` changes nothing).
+- 14 real applications in `examples/apps/` run by vm_audit148; **the honest weak spot is speed** (datetime/re/files/sqlite 10-100x slower
+  than CPython; per native call 3-8 us).
+- Tests: vm_audit140-154 (new rows below). Multi-agent workflow: each agent in its own git worktree on its own branch, notes in
+  `AGENT_REPORT_<x>.md`, the lead merges; never run two `make` in one build directory.
 
 ## Round 91 (main session, part 4): the language's open items (see `HANDOFF.md` §0z19)
 
