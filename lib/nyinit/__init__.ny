@@ -16,6 +16,7 @@
 #     sup.start_background()                           # a ticker thread (else call sup.tick() or run())
 #     sup.shutdown()                                   # dependants first; no process left
 #     nyinit.Client(runtime_dir).call("status")        # the same through a running daemon's socket
+#     from nyinit import limiter; limiter.start(pid, cpu=30, memory="512M")   # a limit on any process that outlives the caller
 
 __version__ = "0.2.1"
 

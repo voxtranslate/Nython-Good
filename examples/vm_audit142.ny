@@ -7,6 +7,7 @@
 # nothing left stopped), and the honest refusals.
 import os
 import sys
+import json
 import time
 import shutil
 import tempfile
@@ -327,6 +328,87 @@ notes = " | ".join(sup.status("w")["limit_notes"])
 check("limits that need cgroups say so instead of pretending", "pids_max needs cgroup v2" in notes and "io_max needs cgroup v2" in notes, notes)
 SEEN.append(sup.status("w")["pid"])
 sup.shutdown()
+
+# ── nyinit limit: a limit that outlives the command that set it ─────────────
+EXE = sys.executable
+ENGINE = ["--vm"] if "--vm" in open("/proc/self/cmdline").read().split("\0") else []
+os.environ["NYINIT_LIMIT_DIR"] = os.path.join(TMP, "limits")
+from nyinit import limiter
+
+
+def ny(*args):
+    r = subprocess.run([EXE] + ENGINE + ["-m", "nyinit"] + list(args), capture_output=True, text=True, timeout=60)
+    return r.returncode, r.stdout, r.stderr
+
+
+def wait_until(fn, timeout=15.0, step=0.1):
+    end = time.time() + timeout
+    while time.time() < end:
+        v = fn()
+        if v:
+            return v
+        time.sleep(step)
+    return fn()
+
+
+busy = subprocess.Popen(BUSY)
+SEEN.append(busy.pid)
+rc, out, er = ny("limit", str(busy.pid), "--cpu", "25")
+check("limit: returns at once, naming the limiter", rc == 0 and ("limiting pid %d: cpu 25%%" % busy.pid) in out, (rc, out, er))
+rec = limiter._read(limiter._record_path(busy.pid))
+lp = rec["limiter"]
+SEEN.append(lp)
+check("limit: the limiter is a separate process that outlived its command", psutil.pid_exists(lp) and psutil.Process(lp).ppid() != os.getpid() and rec["cpu"] == 25.0 and rec["target"] == busy.pid, rec)
+time.sleep(1.0)
+r = cpu_rate(busy.pid, 3.0)
+check("limit: the busy process is held near 25%% (got %.1f)" % r, 8 < r < 45, r)
+rc, out, er = ny("limits", "--json")
+check("limits: lists it", rc == 0 and [x["target"] for x in json.loads(out)] == [busy.pid], out)
+rc, out, er = ny("limits")
+check("limits: a table", rc == 0 and out.startswith("PID") and str(busy.pid) in out, out)
+rc, out, er = ny("limit", str(busy.pid), "--cpu", "10")
+check("limit: twice is refused", rc == 1 and "already limited" in er, er)
+rc, out, er = ny("limit", "1", "--cpu", "10")
+check("limit: init is refused", rc == 1 and "refusing to touch process 1" in er, er)
+rc, out, er = ny("limit", str(os.getpid()), "--cpu", "10")
+check("limit: the asking process's own ancestors are refused", rc == 1 and "refusing" in er, er)
+rc, out, er = ny("limit", "99999999", "--cpu", "10")
+check("limit: no such process", rc == 1 and "no such process" in er, er)
+rc, out, er = ny("limit", str(busy.pid))
+check("limit: needs a limit", rc == 1 and "give cpu" in er, er)
+rc, out, er = ny("unlimit", str(busy.pid))
+check("unlimit: released", rc == 0 and wait_until(lambda: gone(lp)), (rc, er))
+check("unlimit: the target is running again, not left stopped", psutil.Process(busy.pid).status() != psutil.STATUS_STOPPED)
+r = cpu_rate(busy.pid, 1.5)
+check("unlimit: and free (got %.1f)" % r, r > 40, r)
+check("unlimit: the record is gone", limiter.listing() == [])
+rc, out, er = ny("unlimit", str(busy.pid))
+check("unlimit: nothing to release", rc == 1 and "not limited" in er)
+# a limit with a duration ends by itself
+rec = limiter.start(busy.pid, cpu=30, duration=1.5)
+lp = rec["limiter"]
+SEEN.append(lp)
+check("limit --for: runs", psutil.Process(lp).is_running() and rec["until"] is not None)
+check("limit --for: ends on time, the target is released", wait_until(lambda: gone(lp), 15) and psutil.Process(busy.pid).status() != psutil.STATUS_STOPPED and limiter.listing() == [])
+# the target ends: so does the limiter
+rec = limiter.start(busy.pid, cpu=30)
+lp = rec["limiter"]
+SEEN.append(lp)
+busy.kill()
+busy.wait()
+check("limit: the limiter follows its target out", wait_until(lambda: gone(lp), 15) and limiter.listing() == [])
+# a memory ceiling, held by the same background process
+hog = subprocess.Popen(["python3", "-c", "import time\nx = bytearray(160 << 20)\nfor i in range(0, len(x), 4096): x[i] = 1\ntime.sleep(60)"])
+SEEN.append(hog.pid)
+rec = limiter.start(hog.pid, memory="60M", action="kill")
+SEEN.append(rec["limiter"])
+check("limit: memory in the record", rec["memory"] == 60 << 20 and rec["cpu"] is None)
+try:
+    hog.wait(timeout=30)
+except subprocess.TimeoutExpired:
+    pass
+check("limit: the memory cap killed the hog", hog.returncode == -9, hog.returncode)
+check("limit: and the limiter is gone", wait_until(lambda: gone(rec["limiter"]), 15) and limiter.listing() == [])
 
 left = [p for p in SEEN if not gone(p)]
 check("nothing left running", left == [], left)

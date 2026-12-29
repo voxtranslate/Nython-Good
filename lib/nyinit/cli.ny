@@ -29,6 +29,9 @@ USAGE = """usage: nython -m nyinit COMMAND ...
   daemon CONFIG [-d DIR] [-f]     detach and supervise (-f: stay in the foreground)
   ctl    [-d DIR | -c CONFIG] VERB [NAME] [-n LINES] [--no-wait] [--json] [--timeout S]
          VERB is one of: list status start stop restart logs events reload ping shutdown
+  limit  PID [--cpu PERCENT] [--memory SIZE] [--action term|kill|stop] [--for SECONDS]
+                                  limit any process in the background (detached governor); returns at once
+  limits                          the limits in force      unlimit PID   release one
 """
 
 
@@ -308,6 +311,63 @@ def cmd_ctl(argv):
     return 0
 
 
+def cmd_limit(argv):
+    from nyinit import limiter
+    pos, opt = _opts(argv, ("--no-tree",), ("--cpu", "--memory", "--action", "--for"))
+    if len(pos) != 1 or not pos[0].isdigit():
+        _err("limit needs a PID")
+        return 2
+    try:
+        rec = limiter.start(int(pos[0]), cpu=float(opt["--cpu"]) if "--cpu" in opt else None, memory=opt.get("--memory"),
+                            action=opt.get("--action", "kill"), duration=float(opt["--for"]) if "--for" in opt else None,
+                            tree=not opt.get("--no-tree"))
+    except (limiter.LimitError, ConfigError, ValueError) as e:
+        _err(str(e))
+        return 1
+    what = []
+    if rec["cpu"] is not None:
+        what.append("cpu %g%%" % rec["cpu"])
+    if rec["memory"] is not None:
+        what.append("memory %d bytes -> %s" % (rec["memory"], rec["action"]))
+    print("limiting pid %d: %s (limiter pid %d)" % (rec["target"], ", ".join(what), rec["limiter"]))
+    return 0
+
+
+def cmd_limits(argv):
+    from nyinit import limiter
+    rows = limiter.listing()
+    if "--json" in argv:
+        print(json.dumps(rows))
+        return 0
+    print("%-8s %-8s %-8s %-14s %s" % ("PID", "LIMITER", "CPU%", "MEMORY", "UNTIL"))
+    for r in rows:
+        print("%-8s %-8s %-8s %-14s %s" % (r["target"], r["limiter"], r["cpu"] if r["cpu"] is not None else "-",
+                                           r["memory"] if r["memory"] is not None else "-",
+                                           time.strftime("%H:%M:%S", time.localtime(r["until"])) if r["until"] else "-"))
+    return 0
+
+
+def cmd_unlimit(argv):
+    from nyinit import limiter
+    if len(argv) != 1 or not argv[0].isdigit():
+        _err("unlimit needs a PID")
+        return 2
+    if limiter.stop(int(argv[0])):
+        print("released pid %s" % argv[0])
+        return 0
+    _err("process %s is not limited" % argv[0])
+    return 1
+
+
+def cmd_limiter(argv):
+    """Internal: the detached process behind `limit`."""
+    from nyinit import limiter
+    pos, opt = _opts(argv, ("--tree", "--no-tree"), ("--dir", "--cpu", "--memory", "--action", "--for"))
+    return limiter.run_limiter(int(pos[0]), opt["--dir"], float(opt["--cpu"]) if "--cpu" in opt else None,
+                               int(opt["--memory"]) if "--memory" in opt else None, opt.get("--action", "kill"),
+                               float(opt["--for"]) if "--for" in opt else None, not opt.get("--no-tree"))
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help", "help"):
@@ -315,7 +375,8 @@ def main(argv=None):
         return 0 if argv else 2
     cmd = argv[0]
     rest = argv[1:]
-    table = {"check": cmd_check, "run": cmd_run, "daemon": cmd_daemon, "ctl": cmd_ctl}
+    table = {"check": cmd_check, "run": cmd_run, "daemon": cmd_daemon, "ctl": cmd_ctl, "limit": cmd_limit,
+             "limits": cmd_limits, "unlimit": cmd_unlimit, "_limiter": cmd_limiter}
     if cmd not in table:
         _err("unknown command %r\n%s" % (cmd, USAGE))
         return 2

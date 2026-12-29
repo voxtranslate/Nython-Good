@@ -22,6 +22,8 @@ from nyinit.health import Probe
 WINDOWS = sys.platform == "win32"
 LINUX = sys.platform.startswith("linux")
 ACTIVE = ("running", "stopping")
+SIGKILL = getattr(signal, "SIGKILL", 9)      # Windows has no SIGKILL/SIGCONT: os_kill ends the job
+SIGCONT = getattr(signal, "SIGCONT", 18)
 
 
 class SpawnError(Exception):
@@ -339,9 +341,13 @@ class Service:
             return          # _drain decides
         if self.child is not None and not self.stop_killed and now >= self.stop_deadline:
             self._escalate(now)
+        elif self.child is not None and self.sup._gov is not None and not WINDOWS:
+            # the governor may have stopped it (SIGSTOP) in the instant before its limit was released:
+            # a stopped process does not see the stop signal
+            signal_group(self.pgid, SIGCONT)
 
     def _escalate(self, now):
-        signal_group(self.pgid, signal.SIGKILL if not WINDOWS else 9, self.pid)
+        signal_group(self.pgid, SIGKILL, self.pid)
         self.stop_killed = True
         self.kill_deadline = now + 5.0
         self.sup.event(self.name, "SIGKILL after %gs" % self.spec.stop_timeout)
@@ -528,7 +534,7 @@ class Service:
         sig = self.spec.stop_signal
         signal_group(self.pgid, sig, self.pid)
         if not WINDOWS:
-            signal_group(self.pgid, signal.SIGCONT)
+            signal_group(self.pgid, SIGCONT)
         if self.spec.stop_timeout <= 0:
             self._escalate(now)
 
@@ -545,14 +551,14 @@ class Service:
                 self.stop_killed = False
                 signal_group(self.pgid, self.spec.stop_signal, self.pid)
                 if not WINDOWS:
-                    signal_group(self.pgid, signal.SIGCONT)
+                    signal_group(self.pgid, SIGCONT)
                 self.sup.event(self.name, "leader exited (%s); ending the rest of its group" % describe_exit(code))
 
     def _drain(self, now):
         members = [] if WINDOWS else live_members(self.pgid)
         if members:
             if not self.stop_killed and now >= (self.stop_deadline if self.stop_deadline is not None else now):
-                signal_group(self.pgid, signal.SIGKILL)
+                signal_group(self.pgid, SIGKILL)
                 self.stop_killed = True
                 self.kill_deadline = now + 5.0
                 self.sup.event(self.name, "SIGKILL to %d leftover process(es)" % len(members))

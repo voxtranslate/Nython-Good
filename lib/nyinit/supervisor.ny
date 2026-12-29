@@ -24,7 +24,7 @@ import collections
 
 from nyinit import config as _config
 from nyinit.config import Config, ConfigError
-from nyinit.service import Service, signal_group, live_members, group_members, describe_exit
+from nyinit.service import Service, signal_group, live_members, group_members, describe_exit, SIGKILL, SIGCONT
 
 WINDOWS = sys.platform == "win32"
 LINUX = sys.platform.startswith("linux")
@@ -515,7 +515,7 @@ class Supervisor:
         for name, pid, pgid in stale:
             self.event(name, "ending stale process group %d left by a previous supervisor" % pgid)
             signal_group(pgid, signal.SIGTERM)
-            signal_group(pgid, signal.SIGCONT)
+            signal_group(pgid, SIGCONT)
         end = time.monotonic() + 3.0
         while stale and time.monotonic() < end:
             if not any(live_members(g) for _, _, g in stale):
@@ -523,7 +523,7 @@ class Supervisor:
             time.sleep(0.05)
         for name, pid, pgid in stale:
             if live_members(pgid):
-                signal_group(pgid, signal.SIGKILL)
+                signal_group(pgid, SIGKILL)
         self.stale_killed = [(n, p) for n, p, g in stale]
         return {"stale": self.stale_killed, "restored": dict(self._restored_want)}
 
@@ -579,7 +579,7 @@ class Supervisor:
             for s in self.services.values():
                 if s.active():
                     hard.append(s.name)
-                    signal_group(s.pgid, signal.SIGKILL, s.pid)
+                    signal_group(s.pgid, SIGKILL, s.pid)
         if hard:
             self.wait_for(lambda: not any(s.active() for s in self.services.values()), 5.0)
         with self.lock:
