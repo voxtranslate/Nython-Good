@@ -1630,6 +1630,10 @@ def _get_target(target):
     except (TypeError, ValueError, AttributeError):
         raise TypeError(
             f"Need a valid target to patch. You supplied: {target!r}")
+    if target == "builtins":
+        # round 92: Nython's names are not looked up through the builtins module, so patching goes
+        # through builtins._ny_patch_target (it binds the value in every loaded module and the program)
+        return (lambda: __import__("builtins")._ny_patch_target), attribute
     return partial(pkgutil.resolve_name, target), attribute
 
 
