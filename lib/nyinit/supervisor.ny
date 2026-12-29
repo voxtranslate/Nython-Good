@@ -273,14 +273,18 @@ class Supervisor:
         return names
 
     def restart(self, name, wait=False, timeout=None):
+        """Stop `name` (after what requires it, which restarts too) and start it again.  With `wait`,
+        returns once the new process is ready."""
         with self.lock:
             now = self.clock()
             self._get(name)
             names = [name] + [n for n in self.requirers(name) if self.services[n].want == "up" or self.services[n].active()]
+            before = {n: self.services[n].spawns for n in names}
             for n in names:
                 self.services[n].user_restart(now)
             self.dirty = True
         if wait:
+            self.wait_for(lambda: all(self.services[n].spawns > before[n] or self.services[n].want == "down" for n in names), timeout)
             self.wait_ready(name, timeout)
         return names
 
@@ -657,12 +661,7 @@ class Supervisor:
         if op == "restart":
             if not name:
                 raise SupervisorError("restart needs a service name")
-            before = {n: self.services[n].spawns for n in [name] + self.requirers(name) if n in self.services}
-            names = self.restart(name)
-            if wait:
-                self.wait_for(lambda: all(self.services[n].spawns > before.get(n, 0) or self.services[n].want == "down"
-                                          for n in names), timeout)
-                self.wait_ready(name, timeout)
+            names = self.restart(name, wait=wait, timeout=timeout)
             return {"restarted": names, "state": self.services[name].state}
         if op == "logs":
             if not name:

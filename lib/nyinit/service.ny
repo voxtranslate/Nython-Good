@@ -277,7 +277,7 @@ class Service:
 
     def _tick_idle(self, now):
         if self.want != "up":
-            if self.state == "waiting":
+            if self.state in ("waiting", "backoff"):
                 self.state = "stopped"
             return
         if self.state == "backoff" and now < self.next_start:
@@ -414,7 +414,7 @@ class Service:
             self._release_cgroup()
             self.last_exit = 127
             self.stopped_wall = time.time()
-            self._after_exit(127, now, now)
+            self._after_exit(127, now, now, self.last_error)
             return
         self.spawns += 1
         self.child = child
@@ -584,7 +584,7 @@ class Service:
         self.sup.dirty = True
         self._after_exit(code, started, now)
 
-    def _after_exit(self, code, started, now):
+    def _after_exit(self, code, started, now, why=None):
         spec = self.spec
         stopped_clean = self.stop_requested and not self.stop_failure
         was_dep = self.dep_stop
@@ -615,7 +615,7 @@ class Service:
                 self.state = "exited"
             return
         self.failures += 1
-        self.last_error = describe_exit(code) + ((" (%s)" % reason) if reason else "")
+        self.last_error = why or (describe_exit(code) + ((" (%s)" % reason) if reason else ""))
         if spec.restart in ("on-failure", "always"):
             self._schedule_restart(now, self.last_error)
         else:
