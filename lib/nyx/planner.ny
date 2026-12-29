@@ -417,6 +417,10 @@ class Planner:
                 nm = m.group(5)
             p.add("service", {"action": act, "name": nm}, act + " service " + nm)
             return
+        m = re.match(r"(?:show|tail|get|read|see)\s+(?:the\s+)?(?:last\s+\d+\s+)?logs?\s+(?:of|for)\s+(?:the\s+)?service\s+(\S+)$", lowc) or re.match(r"(?:logs?\s+of|service\s+logs?\s+(?:of|for)?)\s*(?:service\s+)?(\S+)$", lowc)
+        if m:
+            p.add("service", {"action": "logs", "name": m.group(1)}, "logs of service " + m.group(1))
+            return
         m = re.match(r"(?:limit|cap)\s+(?:the\s+)?memory\s+of\s+(?:process\s+)?(\d+)\s+(?:to|at)\s+(\d+)\s*(?:mb|m)$", lowc)
         if m:
             p.add("cap_memory", {"pid": int(m.group(1)), "megabytes": int(m.group(2))}, "cap process " + m.group(1) + " at " + m.group(2) + " MB")

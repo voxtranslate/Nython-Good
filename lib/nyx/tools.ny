@@ -1401,25 +1401,28 @@ def t_kill_hog(s, a):
     return "sent SIGTERM to " + what
 
 
-def _nyinit_client():
+def _nyinit_client(dirname=""):
+    """A nyinit.Client for the supervisor whose runtime directory is `dirname`,
+    else $NYINIT_DIR, else ./.nyinit (what `nython -m nyinit ctl` finds); none
+    when nyinit is not installed or no supervisor answers there."""
     try:
         import nyinit
     except Exception as e:
         return none
-    for nm in ["client", "connect", "default_supervisor"]:
-        if hasattr(nyinit, nm):
-            try:
-                return getattr(nyinit, nm)()
-            except Exception as e:
-                continue
-    var sv = getattr(nyinit, "Supervisor", none)
-    if sv != none:
-        for nm in ["connect", "attach", "running"]:
-            if hasattr(sv, nm):
-                try:
-                    return getattr(sv, nm)()
-                except Exception as e:
-                    continue
+    var cands = []
+    if dirname != "":
+        cands.append(dirname)
+    var env = os_getenv("NYINIT_DIR")
+    if env != none and env != "":
+        cands.append(env)
+    cands.append(os_path_join(os_getcwd(), ".nyinit"))
+    for d in cands:
+        try:
+            var c = nyinit.Client(d)
+            if c.alive():
+                return c
+        except Exception as e:
+            continue
     return none
 
 
@@ -1428,23 +1431,28 @@ def t_service(s, a):
         import nyinit
     except Exception as e:
         return "nyinit (the service manager) is not installed in this build"
-    var c = _nyinit_client()
+    var c = _nyinit_client(a.get("dir", ""))
     if c == none:
-        return "nyinit is installed but no supervisor is running to talk to (start it with `nython -m nyinit`)"
+        return "no nyinit supervisor answers here (start one with `nython -m nyinit daemon CONFIG`; set NYINIT_DIR or pass dir)"
     var act = a["action"]
     var name = a.get("name", "")
-    if act in ["list", "status"] and name == "":
-        for m in ["list", "services", "status"]:
-            if hasattr(c, m):
-                var r = getattr(c, m)()
-                return json_encode(r) if not isinstance(r, str) else r
-        return "the supervisor offers no listing"
-    if hasattr(c, act):
-        var r2 = getattr(c, act)(name) if name != "" else getattr(c, act)()
-        if isinstance(r2, (dict, list)):
-            return json_encode(r2)
-        return str(r2) if r2 != none else act + " " + name + ": done"
-    return "the supervisor does not know the action " + act
+    try:
+        var r
+        if act in ["list", "status"] and name == "":
+            r = c.call("list")
+        elif act == "logs":
+            r = c.call("logs", name=name, lines=int(a.get("lines", 30)))
+        elif act in ["start", "stop", "restart", "status"]:
+            r = c.call(act, name=name)
+        elif act in ["reload", "ping", "events"]:
+            r = c.call(act)
+        else:
+            return "the supervisor does not know the action " + act
+    except Exception as e:
+        return act + " " + name + ": " + str(e)
+    if isinstance(r, (dict, list)):
+        return json_encode(r)
+    return str(r) if r != none else act + " " + name + ": done"
 
 
 # ── the registry ─────────────────────────────────────────────────────────────
@@ -1509,7 +1517,7 @@ def build_registry():
     r.add("free_disk", "destructive", "Delete reclaimable files (regenerable ones, or the kinds given) after the gate and a typed confirmation; small text files can be restored by undo, folders cannot", {"kinds": [S, "comma list: pycache, build, cache, log, tmp, temp, trash, nyx-index"], "ids": [S, "candidate ids from disk_candidates"], "path": [S, "folder to scan"], "home": [B, "include ~/.cache"], "tmp": [B, "include temp files"]}, [], t_free_disk)
     r.add("save_power", "read", "Where the power goes (busiest processes, battery, GPUs) and what to do about it", {}, [], t_save_power)
     r.add("kill_hog", "read", "Terminate the biggest unprotected memory or cpu hog after naming it and asking", {"by": [S, "memory (default) or cpu"]}, [], t_kill_hog)
-    r.add("service", "system", "Control a service through nyinit (list, status, start, stop, restart)", {"action": [S, "list, status, start, stop, restart"], "name": [S, "service name"]}, ["action"], t_service)
+    r.add("service", "system", "Control a service through nyinit (list, status, start, stop, restart)", {"action": [S, "list, status, start, stop, restart, logs, reload"], "name": [S, "service name"], "dir": [S, "supervisor runtime directory (default $NYINIT_DIR or ./.nyinit)"], "lines": [I, "log lines"]}, ["action"], t_service)
     r.add("resource_watch", "read", "Watch the machine for unusual changes (EWMA anomaly + limits)", {"seconds": [I, "how long"]}, [], t_resource_watch)
     r.add("limit_process", "system", "Hold a process (and its children) to a CPU percentage, closed loop, for some seconds; background=true hands it to a detached helper that outlives nyx (listed by `jobs`, ended by `stop_job`). Give pid, or by=cpu to take the biggest unprotected cpu hog", {"pid": [I, "process id"], "name": [S, "a process name instead of a pid (the busiest match; asks first)"], "percent": [I, "percent of one core"], "seconds": [I, "how long (30)"], "background": [B, "run in a detached helper and return at once"], "by": [S, "cpu (default) or memory: the hog to limit when no pid is given"]}, ["percent"], t_limit_process)
     r.add("cap_memory", "system", "End or freeze a process that stays over a memory ceiling", {"pid": [I, "process id"], "megabytes": [I, "resident memory ceiling"], "action": [S, "term (default), kill, stop"], "seconds": [I, "how long to watch (30)"]}, ["pid", "megabytes"], t_cap_memory)
