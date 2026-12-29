@@ -23,14 +23,14 @@
 #                   (sys.builtin_module_names: builtins, math, os, sys)
 # NamespaceLoader   the loader of a namespace package (a directory of .ny
 #                   files without __init__.ny)
-# SOURCE_SUFFIXES [".ny"], BYTECODE_SUFFIXES / EXTENSION_SUFFIXES [] (no
+# SOURCE_SUFFIXES [".ny", ".py"], BYTECODE_SUFFIXES / EXTENSION_SUFFIXES [] (no
 # bytecode cache, no extension modules), all_suffixes()
 #
 # Not here: FrozenImporter, ExtensionFileLoader,
 # SourcelessFileLoader, WindowsRegistryFinder (nothing they would load).
 import sys as _sys
 
-SOURCE_SUFFIXES = [".ny"]
+SOURCE_SUFFIXES = [".ny", ".py"]
 DEBUG_BYTECODE_SUFFIXES = []
 OPTIMIZED_BYTECODE_SUFFIXES = []
 BYTECODE_SUFFIXES = []
