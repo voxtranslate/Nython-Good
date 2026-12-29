@@ -8,3 +8,6 @@ build-sdl/
 build-*/
 lib/lib2to3/*.pickle
 dist/
+
+examples/services/.nyinit/
+examples/services/data/

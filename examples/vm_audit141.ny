@@ -47,6 +47,23 @@ def ny(*args, timeout=60):
     return r.returncode, r.stdout, r.stderr
 
 
+DAEMON_DIRS = []
+
+
+def _cleanup():
+    # a test that dies half way must not leave supervisors (and their services) behind
+    for d in DAEMON_DIRS:
+        try:
+            if Client(d, timeout=3.0).alive():
+                subprocess.run([EXE] + ENGINE + ["-m", "nyinit", "ctl", "-d", d, "shutdown"], capture_output=True, timeout=60)
+        except Exception:
+            pass
+
+
+import atexit
+atexit.register(_cleanup)
+
+
 def gone(pid):
     try:
         return psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
@@ -95,6 +112,7 @@ command = ["sh", "-c", "echo job-ran"]
 after = ["web"]
 """
 cfgdir = os.path.join(TMP, "a")
+DAEMON_DIRS.extend([os.path.join(cfgdir, "rt"), os.path.join(cfgdir, "zrt"), os.path.join(TMP, "svc", ".nyinit")])
 os.makedirs(cfgdir)
 cfg = os.path.join(cfgdir, "services.toml")
 rt = os.path.join(cfgdir, "rt")
@@ -350,6 +368,51 @@ p.send_signal(signal.SIGINT)
 code = p.wait(timeout=30)
 check("run: SIGINT likewise", code == 0 and gone(spid), (code, spid))
 SEEN.append(spid)
+
+# ── examples/services: the web stack, the pipeline, the limits ──────────────
+here = os.path.dirname(os.path.abspath(__file__))
+sdir = os.path.join(TMP, "svc")
+shutil.copytree(os.path.join(here, "services"), sdir)
+wrapper = os.path.join(TMP, "nyx.sh")
+open(wrapper, "w").write('#!/bin/sh\nexec "%s" %s "$@"\n' % (EXE, " ".join(ENGINE)))
+os.chmod(wrapper, 0o755)
+os.environ["NYTHON"] = wrapper
+sp = socket.socket()
+sp.bind(("127.0.0.1", 0))
+wport = sp.getsockname()[1]
+sp.close()
+wc = open(os.path.join(sdir, "webstack.toml")).read().replace("8080", str(wport))
+open(os.path.join(sdir, "webstack.toml"), "w").write(wc)
+rc, out, er = ny("check", os.path.join(sdir, "webstack.toml"))
+check("examples: webstack checks out, in order", rc == 0 and out.index("migrate") < out.index("web  ") < out.index("worker"), out)
+rc, out, er = ny("daemon", os.path.join(sdir, "webstack.toml"))
+srt = os.path.join(sdir, ".nyinit")
+sc = Client(srt, timeout=30)
+check("examples: the daemon is up", rc == 0 and sc.alive(), (rc, out, er))
+ok = wait_until(lambda: states(sc)["worker"]["state"] == "running" and states(sc)["worker"]["ready"], 40)
+ss = states(sc)
+SEEN.extend([v["pid"] for v in ss.values() if v["pid"]])
+check("examples: migrate ran, web is healthy, worker is up", ok and ss["migrate"]["state"] == "exited" and ss["web"]["ready"] and ss["web"]["health"]["detail"] == "http 200"
+      and os.path.exists(os.path.join(sdir, "data", "schema.txt")), {k: v["state"] for k, v in ss.items()})
+check("examples: the worker really talks to the web server", wait_until(lambda: any("worker: fetch" in l and "bytes from" in l for l in sc.call("logs", name="worker")["lines"]), 20), sc.call("logs", name="worker"))
+check("examples: limits applied (nice via the group, ionice idle)", psutil.Process(ss["worker"]["pid"]).nice() == 10 and psutil.Process(ss["worker"]["pid"]).ionice().ioclass == psutil.IOPRIO_CLASS_IDLE)
+webp = ss["web"]["pid"]
+wk = ss["worker"]["pid"]
+rc, out, er = ny("ctl", "-d", srt, "restart", "web")
+ss = states(sc)
+check("examples: restart web restarts the worker that requires it", rc == 0 and ss["web"]["pid"] != webp and wait_until(lambda: states(sc)["worker"]["state"] == "running" and states(sc)["worker"]["pid"] != wk, 30))
+SEEN.extend([webp, wk])
+os.kill(psutil.Process(states(sc)["web"]["pid"]).pid, signal.SIGKILL)
+check("examples: a crashed web is restarted by its policy (and the worker rides it out or restarts)", wait_until(lambda: states(sc)["web"]["restarts"] >= 1 and states(sc)["web"]["state"] == "running", 30), states(sc)["web"]["state"])
+pids = [v["pid"] for v in states(sc).values() if v["pid"]]
+rc, out, er = ny("ctl", "-d", srt, "shutdown")
+check("examples: shutdown", rc == 0 and all(gone(p) for p in pids))
+SEEN.extend(pids)
+jrt = os.path.join(sdir, ".nyinit")
+rc, out, er = ny("run", os.path.join(sdir, "jobs.toml"))
+check("examples: jobs.toml runs the pipeline", rc == 0 and open(os.path.join(jrt, "logs", "report.log")).read() == "report: A B C\n", (rc, er))
+rc, out, er = ny("check", os.path.join(sdir, "limited.toml"))
+check("examples: limited.toml checks out", rc == 0 and "burner" in out and "hog" in out, er)
 
 # ── TCP control with a token (what Windows uses) ────────────────────────────
 sup = nyinit.Supervisor({"service": {"t": {"command": ["sleep", "30"]}}}, runtime_dir=os.path.join(TMP, "tcp"))

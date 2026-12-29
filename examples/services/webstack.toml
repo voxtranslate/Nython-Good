@@ -1,0 +1,61 @@
+# examples/services/webstack.toml - a web server, a worker that depends on it, and a migration that runs first.
+#
+#   nython -m nyinit check  examples/services/webstack.toml
+#   nython -m nyinit daemon examples/services/webstack.toml          # detaches; state and logs in ./.nyinit beside this file
+#   nython -m nyinit ctl -c examples/services/webstack.toml list
+#   nython -m nyinit ctl -c examples/services/webstack.toml logs worker
+#   nython -m nyinit ctl -c examples/services/webstack.toml restart web
+#   nython -m nyinit ctl -c examples/services/webstack.toml shutdown   # worker stops first, then web
+#
+# NYTHON names the interpreter the services run on (default: `nython` on PATH); PORT the web port.
+
+[supervisor]
+runtime_dir = ".nyinit"
+subreaper = true            # adopt and reap orphaned grandchildren (Linux)
+
+[supervisor.vars]
+PORT = "8080"
+
+# 1. a one-shot job: must finish with exit 0 before `web` starts
+[service.migrate]
+type = "oneshot"
+command = ["${NYTHON:-nython}", "migrate.ny"]
+description = "create data/schema.txt"
+
+# 2. the web server: ready when GET / answers 200
+[service.web]
+command = ["${NYTHON:-nython}", "-m", "http.server", "${PORT}", "--bind", "127.0.0.1"]
+description = "static file server"
+requires = ["migrate"]
+restart = "on-failure"
+restart_delay = 0.5
+backoff_factor = 2
+max_delay = 20
+jitter = 0.2                # +-20% so a fleet does not restart in step
+max_restarts = 5            # more than 5 restarts within restart_window: failed
+restart_window = 60
+stop_signal = "TERM"
+stop_timeout = 5            # then SIGKILL to the whole process group
+
+[service.web.health]
+type = "http"
+port = 8080
+path = "/"
+interval = 1
+retries = 3                 # three failures in a row while running: restarted
+
+[service.web.log]
+max_bytes = "256k"          # web.log, web.log.1 ... web.log.3
+backups = 3
+
+# 3. the worker: starts when web is healthy, stops before web does
+[service.worker]
+command = ["${NYTHON:-nython}", "worker.ny"]
+env = { WORKER_URL = "http://127.0.0.1:${PORT}/", WORKER_PERIOD = "1" }
+requires = ["web"]
+restart = "always"
+restart_delay = 1
+
+[service.worker.limits]
+nice = 10
+ionice = "idle"

@@ -222,10 +222,27 @@ kid.wait()
 check("ionice: a dead process is NoSuchProcess", "NoSuchProcess" in (err(p.ionice) or "") and "NoSuchProcess" in (err(p.ionice, psutil.IOPRIO_CLASS_BE, 1) or ""))
 
 # ── nyinit over the stand-in cgroup tree ────────────────────────────────────
+ALL = []
+
+
+def _cleanup():
+    # a test that dies half way must not leave services behind
+    for s in ALL:
+        try:
+            s.shutdown(timeout=5)
+        except Exception:
+            pass
+
+
+import atexit
+atexit.register(_cleanup)
+
+
 def mk(services, name, cg=None, **settings):
     sup = nyinit.Supervisor({"supervisor": settings, "service": services}, runtime_dir=os.path.join(TMP, name))
     if cg is not False:
         sup.use_cgroups(cg)
+    ALL.append(sup)
     return sup
 
 

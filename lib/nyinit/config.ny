@@ -9,7 +9,7 @@
 #
 #     [service.web]
 #     command = ["python3", "-m", "http.server", "${PORT}"]      # argv: no shell  (or shell = true + a string)
-#     cwd = "."   env = { PORT = "8080" }   type = "simple"      # or "oneshot"
+#     cwd = "."   (default: the directory of this file)   env = { PORT = "8080" }   type = "simple"      # or "oneshot"
 #     restart = "on-failure"             # never | on-failure | always
 #     restart_delay = 1.0  backoff_factor = 2.0  max_delay = 30  jitter = 0.1
 #     max_restarts = 10  restart_window = 60  stable_after = 10  # more than 10 restarts in 60 s: failed
@@ -199,7 +199,7 @@ class ServiceSpec:
         self.env_inherit = bool(full["env_inherit"])
         cwd = full["cwd"]
         if cwd is None:
-            self.cwd = None
+            self.cwd = os.path.abspath(config_dir)      # relative commands and files are the configuration's own
         else:
             cwd = _expand(str(cwd), scope, what + " cwd")
             self.cwd = os.path.normpath(cwd if os.path.isabs(cwd) else os.path.join(config_dir, cwd))

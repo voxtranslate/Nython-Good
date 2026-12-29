@@ -1,0 +1,25 @@
+# examples/services/limited.toml - resource limits.  cgroup v2 is used when this host delegates it
+# (cpu.max, memory.max, pids.max, io.max, with the process placed in its group before it runs); where it
+# does not - most containers - the same limits are enforced by nysys's closed-loop governor.
+#
+#   nython -m nyinit daemon examples/services/limited.toml
+#   nython -m nyinit ctl -c examples/services/limited.toml status burner   # "limits via" says which backend
+
+[service.burner]
+description = "a busy loop held to a quarter of a CPU"
+command = ["sh", "-c", "while :; do :; done"]
+
+[service.burner.limits]
+cpu_percent = 25
+nice = 5
+ionice = "idle"
+cgroup = "auto"             # auto | yes (refuse to start without cgroups) | no
+
+[service.hog]
+description = "allocates 200 MB; the 64 MB ceiling ends it"
+command = ["python3", "-c", "x = bytearray(200 << 20)\nfor i in range(0, len(x), 4096): x[i] = 1\nimport time; time.sleep(60)"]
+restart = "never"
+
+[service.hog.limits]
+memory = "64M"
+memory_action = "kill"

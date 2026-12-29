@@ -1,0 +1,18 @@
+# examples/services/jobs.toml - a pipeline of one-shot jobs: `nython -m nyinit run` runs them in dependency
+# order and exits 0 when all succeeded (1 if one failed, and what depended on it never ran).
+#
+#   nython -m nyinit run examples/services/jobs.toml
+
+[service.fetch]
+type = "oneshot"
+command = ["sh", "-c", "echo fetching; sleep 0.2; echo 'a b c' > ${config_dir}/.nyinit/fetched.txt"]
+
+[service.transform]
+type = "oneshot"
+command = ["sh", "-c", "echo transforming; tr 'a-z' 'A-Z' < ${config_dir}/.nyinit/fetched.txt > ${config_dir}/.nyinit/transformed.txt"]
+requires = ["fetch"]
+
+[service.report]
+type = "oneshot"
+command = ["sh", "-c", "echo report: $(cat ${config_dir}/.nyinit/transformed.txt)"]
+requires = ["transform"]

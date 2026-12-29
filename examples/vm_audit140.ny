@@ -49,12 +49,29 @@ def gone(pid):
         return True
 
 
+ALL = []
+
+
+def _cleanup():
+    # a test that dies half way must not leave services behind
+    for s in ALL:
+        try:
+            s.shutdown(timeout=5)
+        except Exception:
+            pass
+
+
+import atexit
+atexit.register(_cleanup)
+
+
 def mk(services, tag=None, subreaper=False, **settings):
     _n[0] += 1
     rt = os.path.join(TMP, "rt%d" % _n[0])
     sup = nyinit.Supervisor({"supervisor": settings, "service": services}, runtime_dir=rt,
                             rng=__import__("random").Random(7), subreaper=subreaper)
     sup.dir = rt
+    ALL.append(sup)
     return sup
 
 
