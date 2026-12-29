@@ -1,0 +1,12 @@
+('a echo', 'hello')
+('b binary', b'\x03\x02\x01')
+('c big', 200000, 'xxx', 'xxx')
+('a got', 'broadcast:hi room')
+('b got', 'broadcast:hi room')
+('c got', 'broadcast:hi room')
+('ping resolved', True)
+('c closed', 1008, 'unknown command')
+('compression', True)
+('room empty', True)
+handled connections: 3 {'/room'}
+OK

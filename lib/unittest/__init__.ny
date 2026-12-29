@@ -254,19 +254,16 @@ def _kind_of_type(t):
 
 
 def _re_search(pattern, text):
-    # A compiled pattern (with .search) or a pattern string, searched with
-    # the runtime's regex engine. Returns the matched text or none.
-    if hasattr(pattern, "search"):
-        m = pattern.search(text)
-        if m is None:
-            return None
-        return m.group(0) if hasattr(m, "group") else str(m)
-    r = re_search(pattern, text)
-    if r is None:
+    # A compiled pattern (with .search) or a pattern string, searched with Python's re module
+    # (CPython compiles the string with re.compile: a malformed pattern is an re.error, "(" is
+    # not a literal). Returns the matched text or None.
+    if not hasattr(pattern, "search"):
+        import re as _re
+        pattern = _re.compile(pattern)
+    m = pattern.search(text)
+    if m is None:
         return None
-    if isinstance(r, str):
-        return r
-    return r[0]
+    return m.group(0)
 
 
 def _pattern_text(pattern):

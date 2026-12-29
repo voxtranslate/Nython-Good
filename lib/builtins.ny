@@ -14,9 +14,15 @@
 # (the registry itself, not sys.modules: sys's own setup imports this module
 # for sys.modules["builtins"] before it has the attribute - round 84)
 _ny_me = _ny_modules()[__name__]
+_ny_g = globals()
 for _ny_k, _ny_v in _ny_builtins_dict().items():
     if _ny_k not in ("__name__", "__file__", "__doc__", "__package__", "__path__"):
         setattr(_ny_me, _ny_k, _ny_v)
+        # also in the module's own namespace: a program that imports builtins before anything else
+        # (before sys's setup imported it) is given the namespace, not the registry's placeholder
+        _ny_g[_ny_k] = _ny_v
 setattr(_ny_me, "__import__", __import__)
 setattr(_ny_me, "__debug__", __debug__)
-del _ny_me, _ny_k, _ny_v
+_ny_g["__import__"] = __import__
+_ny_g["__debug__"] = __debug__
+del _ny_me, _ny_k, _ny_v, _ny_g

@@ -1,0 +1,22 @@
+migrations applied: [1, 2, 3, 4]
+again: []
+items: 4
+rejected: IntegrityError
+unknown sku: 'ZZZ'
+duplicate: True
+moves logged: 2
+inside txn total: 0
+after rollback total: 50
+stock value: $874.85
+  A-100 Widget 30 $2.50 30
+  A-200 Gadget 15 $19.99 45
+  B-300 Thing, large 5 $100.00 50
+  C-400 Doohickey 0 $0.75 50
+sku,name,qty,value
+B-300,"Thing, large",5,500.00
+A-200,Gadget,15,299.85
+A-100,Widget,30,75.00
+reimported: (3, 874.85)
+reopened version: 4 qty A-100: 30
+integrity: ok
+OK

@@ -1,0 +1,5 @@
+ann inbox: ['welcome ann', '* bob joined', '* cy joined', '<bob> hi ann', '<cy> lurking', 'users: ann,bob,cy', '<bob> unicode: café ✓', '* cy left', '* bob left']
+bob inbox: ['welcome bob', '* cy joined', '<ann> hello all', '<cy> lurking', '* cy left', '<ann> bye']
+cy inbox: ['welcome cy', '<ann> hello all', '<bob> hi ann', '<bob> unicode: café ✓']
+history: ['* ann joined', '* bob joined', '* cy joined', '<ann> hello all', '<bob> hi ann', '<cy> lurking', '<bob> unicode: café ✓', '* cy left', '<ann> bye', 'CLOSE bob', '* bob left', 'CLOSE cy', 'CLOSE ann', '* ann left']
+OK

@@ -1,0 +1,14 @@
+pipeline total: 659700 expected: 659700 consumers: 4
+bounded: in order: True never over capacity: True
+priority order: ['also-urgent', 'urgent', 'normal', 'low']
+lifo: [2, 1, 0]
+get timeout -> Empty
+put nonblocking -> Full
+philosophers done: True meals: [30, 30, 30, 30, 30]
+barrier phases ordered: True 12
+semaphore peak concurrency: 2
+ticker stopped: True ticked: True
+rlock depth: 21
+thread-local: [(0, 0), (1, 10), (2, 20), (3, 30), (4, 40)]
+main thread: True active: 1
+OK

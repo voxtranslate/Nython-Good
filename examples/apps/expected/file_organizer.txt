@@ -1,0 +1,18 @@
+files created: 117
+duplicate groups: 12 files in them: 80 wasted bytes: 24515
+removed duplicates: 68
+moved by ext: [('csv', 6), ('jpg', 5), ('md', 7), ('noext', 6), ('png', 12), ('py', 8), ('txt', 5)]
+renamed on collision: 3
+files left in messy: 0
+empty dirs pruned: 7 messy exists: True
+unique contents: 49 any dup left: False
+unique == seen: True
+png/jpg count: 12 5
+zip entries: 49 testzip: None
+tar files: 49
+restored identical: True
+sizes sane: True
+mode: 0o640
+disk usage ok: True
+cleaned: True
+OK

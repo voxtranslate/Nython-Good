@@ -1,0 +1,19 @@
+discovered: ['broken', 'exclaim', 'upper', 'util']
+loaded: ['exclaim', 'upper', 'util']
+failed: [('broken', 'RuntimeError', 'plugin failed to initialise')]
+registry: ['exclaim', 'upper']
+run: HI!
+lazy attr: 1.2.3
+AttributeError: module 'hostapp' has no attribute 'NOPE'
+sys.modules keeps good, drops broken: True False
+relative import chain: hostapp.plugins.util.helpers hostapp.plugins
+API via relative import: 2
+spec name: ext_shout registered: ['exclaim', 'shout', 'upper'] -> HEY?!!
+find_spec present/absent: True True
+after reload: <HI?>!! 3
+entry points: [('shout_ep', 'ext_shout:s'), ('upper_ep', 'hostapp.plugins.upper:up')]
+ep load: <ABC>
+console script: [('hostapp-run', 'console_scripts')]
+dist: 0.1 hostapp-extras
+gone: hostapp
+OK
