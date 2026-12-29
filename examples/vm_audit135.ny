@@ -251,7 +251,7 @@ else:
                             ("check the machine", "system_overview"), ("show process 123", None),
                             ("limit process 123 to 25% for 5 seconds", "limit_process"), ("throttle 77 at 10%", "limit_process"),
                             ("cap the memory of process 9 at 500 mb", "cap_memory"), ("renice process 5 to 10", "set_priority"),
-                            ("show listening ports", "net_connections"), ("watch the machine for 3 seconds", "resource_watch"),
+                            ("show listening ports", "listening_ports"), ("watch the machine for 3 seconds", "resource_watch"),
                             ("describe process 42", "process_info")]:
         pl = ag.plan(directive)
         got = [s.tool for s in pl.steps]
@@ -268,7 +268,7 @@ else:
     check("overview prints cpu and memory", "cpu:" in text and "memory:" in text, text[:200])
     ag, out = agent("yes")
     ag.run("show listening ports")
-    check("ports", "LISTEN" in "\n".join(out) or "no connections" in "\n".join(out))
+    check("ports", "PROTO" in "\n".join(out) or "no listening sockets" in "\n".join(out))
     busy = subprocess.Popen(BUSY)
     time.sleep(0.2)
     ag, out = agent("yes")

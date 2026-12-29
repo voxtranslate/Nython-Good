@@ -388,6 +388,8 @@ class _Limit:
         self.duty = self.pi.bias
         self.stopped = False
         self.cpu_total = 0.0
+        self.cancelled = False       # set by release(): the slice in flight must not signal any more
+        self.busy = False            # a slice is signalling this limit's processes right now
 
 
 class Governor:
@@ -418,7 +420,6 @@ class Governor:
         self._thread = None
         self._running = False
         self._closed = False
-        self._lock = threading.RLock()      # a slice and a release never interleave: a process is never left stopped
         atexit.register(self.close)
 
     # -- rules --
@@ -428,8 +429,7 @@ class Governor:
         if not 0 < percent:
             raise ValueError("percent must be positive")
         psutil.Process(pid)    # NoSuchProcess now, not later
-        with self._lock:
-            self.limits[pid] = _Limit(pid, float(percent), tree)
+        self.limits[pid] = _Limit(pid, float(percent), tree)
         self._log("limit", pid, "cpu %.0f%%" % percent)
 
     def cap_memory(self, pid, rss_bytes, action="term", grace=3, tree=True):
@@ -442,14 +442,19 @@ class Governor:
         self._log("cap", pid, "rss %d bytes -> %s" % (rss_bytes, action))
 
     def release(self, pid):
-        with self._lock:
-            lim = self.limits.pop(pid, None)
-            self.caps.pop(pid, None)
-            if lim is not None:
-                self._cont(lim)
-                self._log("release", pid, "")
-                return True
-            return False
+        lim = self.limits.pop(pid, None)
+        self.caps.pop(pid, None)
+        if lim is not None:
+            # a slice running on the governor's thread must not stop the process after it was
+            # continued: tell it, wait until it is out of its signalling, then continue
+            lim.cancelled = True
+            end = self.clock() + 2.0
+            while lim.busy and self.clock() < end:
+                time.sleep(0.002)
+            self._cont(lim)
+            self._log("release", pid, "")
+            return True
+        return False
 
     def close(self):
         if self._closed:
@@ -501,6 +506,13 @@ class Governor:
 
     def _slice(self, lim):
         """One duty cycle of one limit.  False once the process is gone."""
+        lim.busy = True
+        try:
+            return self._slice1(lim)
+        finally:
+            lim.busy = False
+
+    def _slice1(self, lim):
         procs = self._procs(lim)
         if procs is None:
             return False
@@ -512,14 +524,18 @@ class Governor:
             lim.duty = lim.pi.update((lim.target - lim.measured) / 100.0, dt)
         lim.last_cpu, lim.last_t = used, now
         run_for = lim.duty * self.period
+        if lim.cancelled:
+            return True
         self._signal(procs, _SIGCONT)
         lim.stopped = False
         if run_for > 0:
             self.sleep(run_for)
-        if lim.duty < 0.999:
+        if lim.duty < 0.999 and not lim.cancelled:
             procs = self._procs(lim)
             if procs is None:
                 return False
+            if lim.cancelled:
+                return True
             self._signal(procs, _SIGSTOP)
             lim.stopped = True
             self.sleep(max(self.period - run_for, 0.0))
@@ -555,11 +571,10 @@ class Governor:
         if not self.limits:
             self.sleep(self.period)
         for pid in list(self.limits):
-            with self._lock:
-                lim = self.limits.get(pid)
-                if lim is not None and not self._slice(lim):
-                    self.limits.pop(pid, None)
-                    self._log("gone", pid, "")
+            lim = self.limits.get(pid)
+            if lim is not None and not lim.cancelled and not self._slice(lim):
+                self.limits.pop(pid, None)
+                self._log("gone", pid, "")
         return sorted(set(self.limits) | set(self.caps))
 
     def run(self, seconds):
