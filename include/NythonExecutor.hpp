@@ -27,6 +27,7 @@
 #include "NythonREPL.hpp"
 #include "NyExcTypes.hpp"
 #include "NyRuntime.hpp"
+#include "NyDispatchTable.hpp"
 #include "NyKwMap.hpp"
 #include "NyPrelude.hpp"
 #include "NyPyTrace.hpp"   // sys.settrace / sys.setprofile (round 79)
@@ -10208,6 +10209,38 @@ public:
         }
     }
 
+    // ── round 92: dispatcher ids (the chain's order) for the learned table (include/NyDispatchTable.hpp) ──
+#define NY_DISP(ID, CALL) { result = CALL; if (result.type != ValueType::UNDEFINED) { if (nydisp::logging()) nydisp::won(ID, name); else if (nydisp::verify()) nydisp::check(ID, name); return result; } }
+    Value dispatchById(int8_t id, const std::string& name, std::vector<Value>& args, Context* ctx) {
+        switch (id) {
+        case 0:  return dispatch_pyrandom(*this, name, args, ctx);
+        case 1:  return dispatch_pyjson(*this, name, args, ctx);
+        case 2:  return dispatch_nt(*this, name, args, ctx);
+        case 3:  return dispatch_pycore(*this, name, args, ctx);
+        case 4:  return dispatch_lang(*this, name, args, ctx);
+        case 5:  return dispatch_core(*this, name, args, ctx);
+        case 6:  return dispatch_tensor(*this, name, args, ctx);
+        case 7:  return dispatch_audio(*this, name, args, ctx);
+        case 8:  return dispatch_string(*this, name, args, ctx);
+        case 9:  return dispatch_io(*this, name, args, ctx);
+        case 10: return dispatch_network(*this, name, args, ctx);
+        case 11: return dispatch_net(*this, name, args, ctx);
+        case 12: return dispatch_tls(*this, name, args, ctx);
+        case 13: return dispatch_hash(*this, name, args, ctx);
+        case 14: return dispatch_sysmods(*this, name, args, ctx);
+        case 15: return dispatch_pymath(*this, name, args, ctx);
+        case 16: return dispatch_math(*this, name, args, ctx);
+        case 17: return dispatch_os(*this, name, args, ctx);
+        case 18: return dispatch_data(*this, name, args, ctx);
+        case 19: return dispatch_threading(*this, name, args, ctx);
+        case 20: return dispatch_gui(*this, name, args, ctx);
+        case 21: return dispatch_text(*this, name, args, ctx);
+        case 22: return dispatch_re(*this, name, args, ctx);
+        case 23: return dispatch_sqlite(*this, name, args, ctx);
+        default: return UNDEFINED_VALUE;
+        }
+    }
+
     Value callBuiltin(const std::string& name_orig, std::vector<Value>& args, Context* ctx) {
         // _ny_payload(x) before the chain below (round 88: every mirror
         // method calls it, and the chain costs thousands of instructions)
@@ -10311,11 +10344,18 @@ public:
 
         // ── Module dispatch (try each module in priority order) ────────────────
         Value result;
+        // round 92: the dispatcher that took this name on every call of the corpus the table was made
+        // from (tools/gen_dispatch_table.py), tried first: the chain below compares ~1,500 names with
+        // string compares (3 us per call); a call it does not handle falls through to the chain
+        if (int8_t did = nydisp::lookup(name); did >= 0 && !nydisp::verify()) {
+            result = dispatchById(did, name, args, ctx);
+            if (result.type != ValueType::UNDEFINED) return result;
+        }
         // lib/random.ny's generator and lib/json's codec (builtins/pyrandom.cpp,
         // pyjson.cpp: _mt_*, _json_*) are called in hot loops: straight to them.
         if (name.size() > 4 && name[0] == '_' && (name[1] == 'm' || name[1] == 'j')) {
-            result = dispatch_pyrandom(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-            result = dispatch_pyjson(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
+            NY_DISP(0, dispatch_pyrandom(*this, name, args, ctx));
+            NY_DISP(1, dispatch_pyjson(*this, name, args, ctx));
         }
         // isinstance: what dispatch_tensor does with it, without the ~600
         // names compared on the way (the dispatchers before it know no
@@ -10323,35 +10363,35 @@ public:
         if (name.size() == 10 && name == "isinstance") return builtin_isinstance(*this, args, ctx);
         // Shared tensor kernels first: they replace the older per-module
         // implementations of the same names (see include/NyTensor.hpp).
-        result = dispatch_nt(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
+        NY_DISP(2, dispatch_nt(*this, name, args, ctx));
         // The Python core builtins (builtins/pycore.cpp).
-        result = dispatch_pycore(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-        result = dispatch_lang(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-        result = dispatch_core(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-        result = dispatch_tensor(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-        result = dispatch_audio(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-        result = dispatch_string(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-        result = dispatch_io(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-        result = dispatch_network(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
+        NY_DISP(3, dispatch_pycore(*this, name, args, ctx));
+        NY_DISP(4, dispatch_lang(*this, name, args, ctx));
+        NY_DISP(5, dispatch_core(*this, name, args, ctx));
+        NY_DISP(6, dispatch_tensor(*this, name, args, ctx));
+        NY_DISP(7, dispatch_audio(*this, name, args, ctx));
+        NY_DISP(8, dispatch_string(*this, name, args, ctx));
+        NY_DISP(9, dispatch_io(*this, name, args, ctx));
+        NY_DISP(10, dispatch_network(*this, name, args, ctx));
         if (name.size() > 5 && name[0] == '_') {
             // the round 77 socket and TLS layers (builtins/net.cpp, tls.cpp)
-            result = dispatch_net(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-            result = dispatch_tls(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-            if (name.compare(0, 5, "_sql_") == 0) return dispatch_sqlite(*this, name, args, ctx);   // (round 83)
-            result = dispatch_hash(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-            if (name.compare(0, 4, "_re_") == 0) return dispatch_re(*this, name, args, ctx);
-            result = dispatch_sysmods(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;   // round 83
+            NY_DISP(11, dispatch_net(*this, name, args, ctx));
+            NY_DISP(12, dispatch_tls(*this, name, args, ctx));
+            if (name.compare(0, 5, "_sql_") == 0) { result = dispatch_sqlite(*this, name, args, ctx); if (nydisp::logging()) nydisp::won(23, name); return result; }   // (round 83)
+            NY_DISP(13, dispatch_hash(*this, name, args, ctx));
+            if (name.compare(0, 4, "_re_") == 0) { result = dispatch_re(*this, name, args, ctx); if (nydisp::logging()) nydisp::won(22, name); return result; }
+            NY_DISP(14, dispatch_sysmods(*this, name, args, ctx));   // round 83
         }
         if (name == "os_urandom") return dispatch_hash(*this, name, args, ctx);
         if (name.compare(0, 5, "math_") == 0) {
-            result = dispatch_pymath(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
+            NY_DISP(15, dispatch_pymath(*this, name, args, ctx));
         }
-        result = dispatch_math(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-        result = dispatch_os(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-        result = dispatch_data(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-        result = dispatch_threading(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-        result = dispatch_gui(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
-        result = dispatch_text(*this, name, args, ctx); if (result.type != ValueType::UNDEFINED) return result;
+        NY_DISP(16, dispatch_math(*this, name, args, ctx));
+        NY_DISP(17, dispatch_os(*this, name, args, ctx));
+        NY_DISP(18, dispatch_data(*this, name, args, ctx));
+        NY_DISP(19, dispatch_threading(*this, name, args, ctx));
+        NY_DISP(20, dispatch_gui(*this, name, args, ctx));
+        NY_DISP(21, dispatch_text(*this, name, args, ctx));
         return NONE_VALUE;
     }
 

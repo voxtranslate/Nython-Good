@@ -828,6 +828,16 @@ class date:
 
     def strftime(self, format):
         """Format using strftime()."""
+        # round 92: a format with no %f %z %Z %:z goes straight to the native formatter with the fields
+        # (no struct_time, no validation of fields this object already checked: 140 us -> a few)
+        if isinstance(format, str) and "%f" not in format and "%z" not in format and "%Z" not in format and "%:" not in format:
+            y = self._year
+            m = self._month
+            d = self._day
+            return time_strftime(format, {"year": y, "month": m, "day": d, "hour": getattr(self, "_hour", 0),
+                                          "minute": getattr(self, "_minute", 0), "second": getattr(self, "_second", 0),
+                                          "weekday": (_ymd2ord(y, m, d) + 6) % 7, "yearday": _days_before_month(y, m) + d,
+                                          "isdst": -1})
         return _wrap_strftime(self, format, self.timetuple())
 
     def __format__(self, fmt):
@@ -1290,6 +1300,21 @@ class datetime(date):
 
     def __init__(self, year, month=None, day=None, hour=0, minute=0, second=0,
                  microsecond=0, tzinfo=None, *, fold=0):
+        # round 92: plain ints in range and no tzinfo (the usual call) are stored at once: the checks below cost 15 us
+        if (type(year) is int and type(month) is int and type(day) is int and type(hour) is int and type(minute) is int
+                and type(second) is int and type(microsecond) is int and tzinfo is None and (fold == 0 or fold == 1)
+                and MINYEAR <= year <= MAXYEAR and 1 <= month <= 12 and 1 <= day <= _days_in_month(year, month)
+                and 0 <= hour <= 23 and 0 <= minute <= 59 and 0 <= second <= 59 and 0 <= microsecond <= 999999):
+            self._year = year
+            self._month = month
+            self._day = day
+            self._hour = hour
+            self._minute = minute
+            self._second = second
+            self._microsecond = microsecond
+            self._tzinfo = None
+            self._fold = fold
+            return
         ymd = _check_date_fields(year, month, day)
         f = _check_time_fields(hour, minute, second, microsecond, fold)
         _check_tzinfo_arg(tzinfo)

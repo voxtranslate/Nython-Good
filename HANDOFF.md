@@ -11502,3 +11502,22 @@ way they are.
 5. Run the full sweep and compare divergence sets against the baseline.
 6. Say plainly what was *not* done. A green suite that hides an unadopted module
    or a one-engine feature is worse than an honest gap.
+
+
+## §0z21 Round 92 (speed): the dispatcher table and library fast paths
+
+Measured before/after (us per operation, interpreter / VM; CPython 3.13 for scale): `time.time()` 3.0 -> 0.90 (0.06);
+`datetime(...)` 20 -> 10.6 / 14 -> 8.7 (0.12); `d.strftime` 140 -> 10 / 120 -> 12 (1.3); file write+iterate per line 18 -> 6.3 /
+11 -> 5.2 (0.18); `csv.writerow` 35 -> 18 (0.43, StringIO sink); `re.search` 10.4 -> 8.0 / 9.8 -> 7.1 (0.21, from the table alone).
+`len`/`abs` unchanged (they never went through the chain).
+
+- Mechanism and regeneration: CLAUDE.md "Round 92 (speed)". Files: `include/NyDispatchTable.hpp`, `src/NyDispatchData.cpp`
+  (generated, 1,182 names, listed in nython.cbp), `tools/gen_dispatch_table.py`, `NythonExecutor::dispatchById` / `NY_DISP`.
+- Corpus: the whole sweep on both engines logged 88,541 (name, dispatcher) pairs; no name was taken by two dispatchers.
+  Sweep with the table: 540 runs, the same 3 not ok as before (vm_audit118 vs python3.13, vm_audit134 interp timing).
+- **Still slow, in order of what a user feels** (profile with `--profile`, then callgrind on the difference of two loop sizes):
+  `re` (Match objects: 6 attribute stores per match, `_re_exec` builds a list of 9 strings), `random.random` (a bound method plus a
+  native: 1.8 us), `sorted` (0.9 us per element: `sortLess` per comparison; a homogeneous int/str list could be sorted natively),
+  `json.loads` of small documents (8 us), `StringIO.write` (8 us, written in Nython), per native call ~0.5-1 us after the table
+  (argument vector + `Value` boxing), `str` indexing O(n). Startup parse of lib modules dominates short runs (`-c pass` is
+  ~1.6M instructions after the prelude; a parse cache of lib/*.ny ASTs is the next big win and is not done).

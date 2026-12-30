@@ -502,6 +502,9 @@ class _CsvWriter:
         if d.escapechar is not None:
             special = special + d.escapechar
         self._special = special
+        self._fast_ok = not (d.delimiter == " " and d.skipinitialspace)
+        # a number's text may hold the delimiter only when the delimiter is a digit, sign, point or e/E/n/a/i/f
+        self._fast_num_ok = not any(c in "0123456789.-+eEnaifINAF" for c in d.delimiter + d.lineterminator)
 
     def _field_text(self, field, quoted):
         # one field as written: quoted when the quoting mode says so or
@@ -544,6 +547,34 @@ class _CsvWriter:
 
     def writerow(self, row):
         d = self.dialect
+        # round 92: the common row - a list or tuple of str/int/float/None fields, minimal quoting, nothing special
+        # in them - joined without the per-field dispatch below
+        tr = type(row)
+        if (tr is list or tr is tuple) and self._fast_ok and d.quoting == QUOTE_MINIMAL:
+            fast = []
+            special = self._special
+            numok = self._fast_num_ok
+            for field in row:
+                tf = type(field)
+                if tf is str:
+                    text = field
+                    if text == "":
+                        fast = None
+                        break
+                    for c in special:
+                        if c in text:
+                            fast = None
+                            break
+                    if fast is None:
+                        break
+                    fast.append(text)
+                elif (tf is int or tf is float) and numok:
+                    fast.append(str(field))
+                else:
+                    fast = None
+                    break
+            if fast is not None and len(fast) > 0:
+                return self._write(d.delimiter.join(fast) + d.lineterminator)
         try:
             iter(row)
         except TypeError:

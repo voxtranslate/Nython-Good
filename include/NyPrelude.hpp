@@ -161,6 +161,10 @@ class NythonFile:
         return out
 
     def write(self, data):
+        # round 92: the common case - str to a text file written as is - without the checks below
+        if not self.closed and self.newline is none and not self.binary and typeof(data) == "string":
+            file_write(self.handle, data)
+            return len(data)
         self._check()
         if self.binary:
             if not (isinstance(data, "bytes") or isinstance(data, "bytearray")):
@@ -239,7 +243,10 @@ class NythonFile:
         return self
 
     def __next__(self):
-        var line = self.readline()
+        # round 92: `for line in f` - the closed check and the native read inline (two calls fewer per line)
+        if self.closed:
+            self._check()
+        var line = file_readline_bytes(self.handle, -1) if self.binary else file_readline(self.handle, true)
         if len(line) == 0:
             raise StopIteration("end of file")
         return line

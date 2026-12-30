@@ -440,6 +440,7 @@ These were aligned to match how the IDE calls them:
 | vm_audit148-150 | 112/61/18 | round 92 (D): 14 real applications on both engines vs CPython, nyx on a scratch project, soak test |
 | vm_audit151-153 | 96/45/105 | round 92 (E): Autopilot on a fake and on a real machine, nyx real-task suite |
 | vm_audit154 | 10 | round 92: nyx drives a real nyinit daemon |
+| vm_audit155 | 71 | round 92 (speed): the learned dispatcher table (`NY_DISPATCH_VERIFY`), and every library fast path against the general path - datetime's constructor and strftime, csv.writerow, file write/iteration (passes under python3) |
 | tools/ide_e2e.py | — | the real IDE driven headlessly (run with python3) |
 
 Run all: `python3 tools/sweep.py` — every `examples/test_*.ny`, `examples/*_test.ny`
@@ -2333,6 +2334,23 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   than CPython; per native call 3-8 us).
 - Tests: vm_audit140-154 (new rows below). Multi-agent workflow: each agent in its own git worktree on its own branch, notes in
   `AGENT_REPORT_<x>.md`, the lead merges; never run two `make` in one build directory.
+
+## Round 92 (speed): the builtin dispatcher table and library fast paths (see `HANDOFF.md` §0z21)
+
+- **`callBuiltin` tried ~22 dispatchers in turn**, each a cascade of `name == "..."` string compares (~1,500 names): a native such
+  as `time_now()` cost 23,000 instructions (3 us) before it ran. **`include/NyDispatchTable.hpp` + `src/NyDispatchData.cpp`** map a
+  builtin's name to the dispatcher that took it on every call of the corpus; `callBuiltin` tries that one first and falls back to the
+  whole chain when it answers UNDEFINED. `time_now()` 23,154 -> 4,343 instructions.
+- **The table is generated, never edited**: `NY_DISPATCH_LOG=file` logs (name, winner) once per process while a corpus runs (the
+  whole `tools/sweep.py`), `python3 tools/gen_dispatch_table.py LOG... > src/NyDispatchData.cpp` folds the logs (a name two
+  dispatchers took is left out). **Regenerate it after adding a builtin or moving a name between dispatchers** - an unlisted
+  name is merely slow, but a listed name moved to an EARLIER dispatcher would be answered by the old one. `NY_DISPATCH_VERIFY=1`
+  turns the shortcut off and prints `[dispatch-mismatch]` when the chain's winner is not the table's; run the examples under it
+  after such a change. Dispatcher ids are the numbers in `NythonExecutor::dispatchById` (chain order; 22 = re, 23 = sqlite).
+- Library fast paths (each equal to the general path, vm_audit155): `datetime.datetime(...)` of in-range ints stores at once
+  (20 -> 10 us); `date/datetime.strftime` without `%f %z %Z %:z` goes straight to the native formatter (140 -> 10 us);
+  `csv.writer.writerow` of a list/tuple of plain str/int/float fields (35 -> 18 us, the rest is StringIO.write);
+  `NythonFile.write` of a str and `NythonFile.__next__` skip their checks (file write+iterate 18 -> 6 us per line).
 
 ## Round 91 (main session, part 4): the language's open items (see `HANDOFF.md` §0z19)
 
