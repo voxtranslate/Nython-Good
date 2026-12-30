@@ -167,27 +167,24 @@ class Pattern:
         if d is None:
             return None
         if pos == 0 and endpos is None:
-            return Match(self, string, 0, len(string), d)
-        pe = _clip(len(string), pos, endpos)
-        return Match(self, string, pe[0], pe[1], d)
+            return Match(self, string, None, d)
+        return Match(self, string, (pos, endpos), d)
 
     def match(self, string, pos=0, endpos=None):
         d = _re_exec(self.pattern, self._f, string, pos, endpos, 1)
         if d is None:
             return None
         if pos == 0 and endpos is None:
-            return Match(self, string, 0, len(string), d)
-        pe = _clip(len(string), pos, endpos)
-        return Match(self, string, pe[0], pe[1], d)
+            return Match(self, string, None, d)
+        return Match(self, string, (pos, endpos), d)
 
     def fullmatch(self, string, pos=0, endpos=None):
         d = _re_exec(self.pattern, self._f, string, pos, endpos, 2)
         if d is None:
             return None
         if pos == 0 and endpos is None:
-            return Match(self, string, 0, len(string), d)
-        pe = _clip(len(string), pos, endpos)
-        return Match(self, string, pe[0], pe[1], d)
+            return Match(self, string, None, d)
+        return Match(self, string, (pos, endpos), d)
 
     def findall(self, string, pos=0, endpos=None):
         return _re_findall(self.pattern, self._f, string, pos, endpos)
@@ -249,7 +246,7 @@ def _finditer(p, subj, pos, endpos):
     while True:
         ms = _re_scan(p.pattern, p._f, subj.s, at, pe[1], batch, adv)
         for d in ms:
-            yield Match(p, subj, pe[0], pe[1], d)
+            yield Match(p, subj, pe, d)
         if len(ms) < batch:
             return
         last = ms[len(ms) - 1]
@@ -279,7 +276,7 @@ def _subx(p, repl, string, count):
     i = 1
     want_bytes = isinstance(string, bytes)
     while i < len(pieces):
-        r = repl(Match(p, subj, 0, n, pieces[i]))
+        r = repl(Match(p, subj, None, pieces[i]))
         if r != None:
             if want_bytes and not isinstance(r, bytes):
                 raise TypeError("sequence item " + str(len(out)) + ": expected a bytes-like object, " + type(r).__name__ + " found")
@@ -297,13 +294,29 @@ class Match:
     # _d is the native match: [lastindex, start0, end0, start1, end1, ...,
     # text0, text1, ...] (none and -1 for a group that did not take part);
     # _s the subject string, or the _Subject a finditer/sub shares.
-    def __init__(self, pat, subj, pos, endpos, d):
+    # _pe is None for the whole subject, else the (pos, endpos) the search was
+    # given: pos/endpos are worked out when read, because len() of a str that
+    # is not ASCII is a scan - a tokenizer calling pattern.match(text, pos)
+    # per token would otherwise pay for the whole text each time.
+    def __init__(self, pat, subj, pe, d):
         self._p = pat
         self._s = subj
-        self.pos = pos
-        self.endpos = endpos
+        self._pe = pe
         self._d = d
-        self._t = pat._t
+
+    @property
+    def pos(self):
+        pe = self._pe
+        if pe is None:
+            return 0
+        return _clip(len(self.string), pe[0], pe[1])[0]
+
+    @property
+    def endpos(self):
+        pe = self._pe
+        if pe is None:
+            return len(self.string)
+        return _clip(len(self.string), pe[0], pe[1])[1]
 
     @property
     def re(self):
@@ -335,20 +348,33 @@ class Match:
                 return i
         raise IndexError("no such group")
 
-    def group(self, *args):
-        if len(args) == 0:
-            return self._d[self._t]
-        if len(args) == 1:
-            return self._d[self._t + self._index(args[0])]
-        return tuple([self._d[self._t + self._index(g)] for g in args])
+    def group(self, g=0, *rest):
+        if not rest:
+            # The common call, m.group() / m.group(1): an int in range reads
+            # the text straight; a name, or a group out of range, raises in the
+            # try (TypeError / IndexError) and takes the checked path.
+            try:
+                if g >= 0:
+                    return self._d[self._p._t + g]
+            except (TypeError, IndexError):
+                pass
+            return self._d[self._p._t + self._index(g)]
+        t = self._p._t
+        d = self._d
+        return tuple([d[t + self._index(x)] for x in (g,) + rest])
 
     def __getitem__(self, g):
-        return self._d[self._t + self._index(g)]
+        try:
+            if g >= 0:
+                return self._d[self._p._t + g]
+        except (TypeError, IndexError):
+            pass
+        return self._d[self._p._t + self._index(g)]
 
     def groups(self, default=None):
         out = []
         for i in range(1, self._p.groups + 1):
-            t = self._d[self._t + i]
+            t = self._d[self._p._t + i]
             if t == None:
                 out.append(default)
             else:
@@ -359,7 +385,7 @@ class Match:
         r = {}
         gi = self._p.groupindex
         for name in gi:
-            t = self._d[self._t + gi[name]]
+            t = self._d[self._p._t + gi[name]]
             if t == None:
                 r[name] = default
             else:
@@ -367,12 +393,18 @@ class Match:
         return r
 
     def start(self, group=0):
+        if group == 0:
+            return self._d[1]
         return self._d[1 + 2 * self._index(group)]
 
     def end(self, group=0):
+        if group == 0:
+            return self._d[2]
         return self._d[2 + 2 * self._index(group)]
 
     def span(self, group=0):
+        if group == 0:
+            return (self._d[1], self._d[2])
         i = self._index(group)
         return (self._d[1 + 2 * i], self._d[2 + 2 * i])
 
@@ -387,7 +419,7 @@ class Match:
         out = []
         for it in items:
             if isinstance(it, int):
-                t = self._d[self._t + it]
+                t = self._d[self._p._t + it]
                 if t != None:
                     out.append(t)
             else:
@@ -395,7 +427,7 @@ class Match:
         return _empty_like(template).join(out)
 
     def __repr__(self):
-        r = repr(self._d[self._t])
+        r = repr(self._d[self._p._t])
         if len(r) > 50:
             r = r[0:50]
         return "<re.Match object; span=(" + str(self._d[1]) + ", " + str(self._d[2]) + "), match=" + r + ">"

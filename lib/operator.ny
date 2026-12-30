@@ -264,6 +264,9 @@ class attrgetter:
                 raise TypeError("attribute name must be a string")
         self._attrs = tuple(attrs)
         self._paths = [a.split(".") for a in attrs]
+        # attrgetter("name"): one plain name, read with a single getattr
+        self._plain = len(attrs) == 1 and "." not in attrs[0]
+        self._n = attrs[0]
 
     def _get(self, obj, path):
         o = obj
@@ -272,6 +275,8 @@ class attrgetter:
         return o
 
     def __call__(self, obj):
+        if self._plain:
+            return getattr(obj, self._n)
         if len(self._paths) == 1:
             return self._get(obj, self._paths[0])
         return tuple([self._get(obj, p) for p in self._paths])
@@ -294,10 +299,11 @@ class itemgetter:
             raise TypeError("itemgetter expected 1 argument, got 0")
         self._items = tuple(items)
         self._one = len(items) == 1
+        self._i = items[0]
 
     def __call__(self, obj):
         if self._one:
-            return obj[self._items[0]]
+            return obj[self._i]
         return tuple([obj[i] for i in self._items])
 
     def __repr__(self):

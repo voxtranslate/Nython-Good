@@ -442,6 +442,7 @@ These were aligned to match how the IDE calls them:
 | vm_audit154 | 10 | round 92: nyx drives a real nyinit daemon |
 | vm_audit155 | 71 | round 92 (speed): the learned dispatcher table (`NY_DISPATCH_VERIFY`), and every library fast path against the general path - datetime's constructor and strftime, csv.writerow, file write/iteration (passes under python3) |
 | vm_audit156 | 39 | round 92 (speed): the cache of parsed modules - cold/warm/off give one output (a Nython-language module with most constructs, a Python-language one keeping Python's binding rule), edits seen at once, `-O` entries not reused, `-B` / `PYTHONDONTWRITEBYTECODE` / `PYTHONPYCACHEPREFIX`, damaged entries ignored and rewritten, a moved tree a hit with its tracebacks naming the new place, syntax errors never cached, quoted imports, parser temporaries (Nython-only) |
+| vm_audit157 | 101 | round 93 (speed): re's Match (pos/endpos as given and worked out when read, group/[]/start/end/span direct paths, every IndexError), a tokenizer calling match(text, pos) per token over non-ASCII text (the subject decoded once: it was quadratic), the subject cache with two texts of one length, itemgetter/attrgetter/any `__call__` object as the key of sorted/min/max/list.sort (once per element, base class, super(), staticmethod, property, exceptions), json.loads' direct path and its fallbacks (a replaced `json._default_decoder`, a patched `JSONDecoder.raw_decode` / `JSONEncoder.iterencode`, BOM, errors with their fields) (passes under python3) |
 | tools/ide_e2e.py | — | the real IDE driven headlessly (run with python3) |
 
 Run all: `python3 tools/sweep.py` — every `examples/test_*.ny`, `examples/*_test.ny`
@@ -2395,6 +2396,37 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   prelude's tree is never freed at exit.
 - **Tests that look at `__pycache__`**: a `.ny` import now leaves one too. vm_audit130 (the pyfront cache) runs with
   `NY_ASTCACHE=0`; nypip's uninstall removes `.nython-ast` with the module; vm_audit153 gives nyx a private temp dir.
+
+## Round 93 (speed): re, json, sorted (see `HANDOFF.md` §0z23)
+
+- **A match loop over one text was quadratic**: `pattern.match(text, pos)` once per token. Two causes, both fixed: the
+  `Match` was built with `len(string)` (a scan of the whole text when it is not ASCII: `nypy::u8_len`) and the native
+  decoded the whole text to code points on every call. `Match` now keeps `_pe` (None, or the `(pos, endpos)` as given) and
+  works `pos`/`endpos` out when they are read; src/builtins/nyre.cpp decodes a long (>= 512 bytes) non-ASCII subject once
+  (`decode_subject`: one cached entry, found by size and `memcmp`, never by address, so no lifetime question). 120,000
+  non-ASCII characters tokenized: 17 s -> 0.5 s (interpreter), 14 s -> 1.7 s (VM). **A native that takes a str must not
+  scan or decode it per call when callers pass the same long text again and again.**
+- `Match.group(g=0, *rest)`, `__getitem__`, `start`/`end`/`span` take the common call straight (`try: if g >= 0:
+  self._d[self._p._t + g]`; a name, a float or an out-of-range group raises inside the try and takes the checked path);
+  `Match` holds four attributes, not six (`_t` is the pattern's). `search` + two `group()`: 165K -> 105K instructions.
+- **`prepareCallable(fn)`** (NythonExecutor.hpp): an object whose class defines `__call__` as a plain method becomes that
+  method bound to it, once, for `sorted` / `min` / `max` (src/builtins/pycore.cpp) and `list.sort`: a call through
+  `callFunctionValue` -> `callMethod(inst, "__call__")` cost ~9,000 instructions more than a lambda's. `key=itemgetter(1)`
+  17,400 -> 9,200 instructions per element. A `__call__` that is a staticmethod, a property or a descriptor is left to the
+  general path. Any new native that calls one callable per element should do the same.
+- `operator.itemgetter`/`attrgetter` read one precomputed field in the one-name case (`_i`, `_plain`/`_n`).
+- **`json.loads` with no options** (lib/json/__init__.ny) scans through `_json_scan` itself, behind one guard
+  (`_default_decoder is _DD0 and JSONDecoder.raw_decode == _RAW0`); the BOM check moved into the failure path (a BOM never
+  starts a document, so the scan fails there). 83.6K -> 41.9K instructions for a small document. `decode()` and
+  `encode()` compared `self.__class__.raw_decode` with `JSONDecoder.raw_decode` read again - a method with itself - so a
+  patched class method was ignored (CPython calls it): they compare with the function the class was defined with
+  (`_ORIG_RAW_DECODE`, `_ORIG_ITERENCODE`).
+- **Measure Nython code by instruction counts, not wall time**: the same binary varies 40% from run to run here.
+  `valgrind --tool=callgrind` on N and on 1 iterations, difference / N (a script in the scratchpad did it; the numbers in
+  HANDOFF §0z23 are such counts).
+- Found and not done (HANDOFF §0z23): `len(s)`, `s[i]`, `s[a:b]`, `s.find(x, i)` are O(n) per call (240,000 characters:
+  5-10 us ASCII, 350-600 us non-ASCII), so a loop indexing a long str is quadratic; instantiating a class costs ~8,000
+  instructions plus ~2,200 per `self.x = v`; the VM copies a str argument per native call.
 
 ## Round 91 (main session, part 4): the language's open items (see `HANDOFF.md` §0z19)
 

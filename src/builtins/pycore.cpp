@@ -443,6 +443,8 @@ Value dispatch_pycore(NythonExecutor& E, const std::string& name, std::vector<Va
             E.pyRaise("ValueError", name + "() iterable argument is empty");
         }
         size_t best = 0;
+        Value keyBound;
+        if (keyv) { keyBound = E.prepareCallable(*keyv); keyv = &keyBound; }
         Value bestk = keyv ? call1(*keyv, items[0]) : items[0];
         for (size_t i = 1; i < items.size(); i++) {
             Value k = keyv ? call1(*keyv, items[i]) : items[i];
@@ -483,6 +485,8 @@ Value dispatch_pycore(NythonExecutor& E, const std::string& name, std::vector<Va
         if (keyv && keyv->type == ValueType::NONE) keyv = nullptr;
         bool rev = revv && E.isTruthy(*revv);
         std::vector<Value> keys;
+        Value keyBound;
+        if (keyv) { keyBound = E.prepareCallable(*keyv); keyv = &keyBound; keys.reserve(items.size()); }
         if (keyv) for (auto& v : items) keys.push_back(call1(*keyv, v));
         std::vector<size_t> order(items.size());
         for (size_t i = 0; i < order.size(); i++) order[i] = i;

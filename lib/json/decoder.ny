@@ -85,7 +85,7 @@ class JSONDecoder:
     def decode(self, s, _w=None):
         """Return the Python representation of ``s`` (a ``str`` instance
         containing a JSON document)."""
-        if self.__class__.raw_decode == JSONDecoder.raw_decode:
+        if self.__class__.raw_decode == _ORIG_RAW_DECODE:
             r = _json_scan(s, 0, self.strict, self._raw, True)
             if not r[0]:
                 raise JSONDecodeError(r[1], s, r[2])
@@ -164,6 +164,12 @@ class JSONDecoder:
                 return self.parse_float(node[1])
             return self.parse_constant(node[1])
         return node
+
+
+# The raw_decode the class was defined with: decode() takes the native scan only
+# while the object's class has this one (comparing with JSONDecoder.raw_decode
+# read again was comparing a method with itself, so a patched one was ignored).
+_ORIG_RAW_DECODE = JSONDecoder.raw_decode
 
 
 def _skip_ws(s, i):

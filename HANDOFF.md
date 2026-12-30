@@ -11567,3 +11567,55 @@ modules' own top-level code but in what ran around it. In order of what it gave 
 - Not done: nothing measured on Windows (the same code builds there; the library directory of an installation under
   `Program Files` may not be writable by the user - then the prelude is parsed as before, 3x the start-up instructions: ship the
   entries with the installer, built by running `nython -c pass` once at install time).
+
+
+## §0z23 Round 93 (speed): re, json, sorted
+
+"Re, json, sorted": measured first (a script of 19 micro-benchmarks against python3, then callgrind counts for the ones that
+moved). Counts are instructions per operation, interpreter unless said, before -> after:
+
+| what | before | after |
+|---|---|---|
+| `p.search(text)` | 72.1K | 60.1K |
+| `m = p.search(text); m.group(1); m.group(2)` | 165.4K | 105.0K |
+| `re.search(pattern, text)` (module function) | 92.4K | 80.5K |
+| `p.fullmatch(s)` | 70.4K | 58.7K |
+| tokenizer: `tok.match(text, pos)` per token, 120,000 non-ASCII characters | 17.0 s (425 us a token) | 0.5-0.8 s (13-19 us) |
+| the same, VM | 14.1 s | 1.65 s |
+| the same, 120,000 ASCII characters | 0.94 s / 2.07 s (VM) | unchanged within the noise (0.6-0.95 s / 1.4-1.7 s): its remaining growth is `is_ascii` per call and, on the VM, the string copy |
+| `json.loads` of a 40-character document | 83.6K | 41.9K |
+| `sorted(1000 tuples, key=itemgetter(1))`, per element | 17.4K | 9.2K |
+| the same with a user class's `__call__` | 15.4K | 8.2K |
+
+What was wrong, in order of importance (details in CLAUDE.md "Round 93"):
+1. **A match loop was quadratic** (see the table): `Pattern.match/search/fullmatch` called `len(string)` per match, and the
+   native `load_text` decoded a non-ASCII subject to code points per call. Both fixed (`Match._pe`, `decode_subject`).
+2. **Calling a callable object costs ~9K instructions more than a function** (`callFunctionValue` tests the function's tag
+   against six prefixes, then `callMethod(inst, "__call__")` looks the method up each time): `prepareCallable` resolves it
+   once per sort/min/max.
+3. **json.loads was 77% Python plumbing** around a 19.5K native scan: seven `is None` tests, `isinstance`, `startswith`,
+   `decode()`, `raw_decode`'s class comparison. One guard and a direct `_json_scan` now.
+
+Found by the way, not done - **the next round's list, in order of what it would give**:
+- **Every str operation is O(n) per call.** `len(s)`, `s[i]`, `s[a:b]`, `s.find(x, i)` scan the string (`nypy::is_ascii` eight
+  bytes at a time for ASCII, `u8_len`/`u8_at_len` per character otherwise). On 240,000 characters: ASCII `s[i]` 5 us, `len`
+  10 us; non-ASCII `s[i]` 355 us, `len` 280 us, `find(x, i)` 560 us. A loop that indexes a long str is quadratic (a
+  tokenizer written in Nython over 100 KB of non-ASCII text: 15 s). The fix is a per-string analysis kept with the string:
+  the interpreter's `nyheap::Str` is immutable (its `s` is only ever constructed), so an `int8_t ascii`, a cached character
+  count and, for non-ASCII, a sparse table of byte offsets (one per 64 characters) can live in it and make `s[i]` O(64);
+  the helpers in include/NyStr.hpp take `const std::string&`, so they need an overload that gets the `Str`. The VM's strings
+  are values copied into every native call: check whether they are ever mutated in place before caching on them.
+- **Instantiating a class**: an empty class 8,080 instructions, with an empty `__init__` 12,620, with four `self.x = v`
+  21,400 (callgrind: no hot spot - OrderedMap lookups, malloc, string copies, TValue copies). A `Match` is 19K of
+  `search`'s 60K. A native that builds an instance without `__init__` exists (`makeTbValue`: `newInstance` +
+  `instanceProps()->defineByName`); a `Match` made that way by `_re_exec` would save ~15K, but the VM needs its own.
+- **An interpreter list is a string-keyed OrderedMap** (`makeListValue`: ~400 instructions an element, 2K more to free it):
+  `_re_exec`'s result is `1 + 3*(groups+1)` elements (the spans as ints) - 7K of its 20K. `start()/end()/span()` need them;
+  `group()` alone does not.
+- **The VM copies a str argument per native call** (the interpreter's builtins are reached through the bridge): a VM lexer
+  loop still grows 16 -> 41 us a token between 30,000 and 120,000 characters.
+- `random.random()` 1.85 us (a method calling `_mt_random(self._state)`; binding the native to the state would halve it),
+  `randint` 5.7 us (four `isinstance`s), `json.dumps` 76K (56K of it plumbing: the nine-term guard, `encode()`, eight
+  attribute reads), `json.loads` of 200 records 2.6x slower on the VM than on the interpreter (value conversion in the
+  bridge), a callable-instance key on the VM 3.9K more per call than a lambda (`vm_call` -> `invoke_method`).
+- Not measured on Windows.

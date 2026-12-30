@@ -43,6 +43,14 @@ __all__ = ["dump", "dumps", "load", "loads", "JSONDecoder", "JSONDecodeError", "
 
 _default_encoder = JSONEncoder()
 _default_decoder = JSONDecoder()
+# loads() with no options reads the default decoder through _json_scan itself
+# (decode() and raw_decode() cost two more calls and as many class
+# comparisons); it does so only while json._default_decoder is still this
+# object and JSONDecoder.raw_decode is still this function, so a program that
+# replaces either gets what it always did.
+_DD0 = _default_decoder
+_RAW0 = json.decoder._ORIG_RAW_DECODE
+_BOM = "\ufeff"
 
 
 def dump(obj, fp, *, skipkeys=False, ensure_ascii=True, check_circular=True,
@@ -63,7 +71,7 @@ def dumps(obj, *, skipkeys=False, ensure_ascii=True, check_circular=True,
     """Serialize ``obj`` to a JSON formatted ``str``."""
     if (not skipkeys and ensure_ascii and check_circular and allow_nan and
             cls is None and indent is None and separators is None and
-            default is None and not sort_keys and len(kw) == 0):
+            default is None and not sort_keys and not kw):
         return _default_encoder.encode(obj)
     if cls is None:
         cls = JSONEncoder
@@ -120,8 +128,21 @@ def loads(s, *, cls=None, object_hook=None, parse_float=None,
           parse_int=None, parse_constant=None, object_pairs_hook=None, **kw):
     """Deserialize ``s`` (a ``str``, ``bytes`` or ``bytearray`` instance
     containing a JSON document) to a Python object."""
+    if (cls is None and object_hook is None and parse_int is None and
+            parse_float is None and parse_constant is None and
+            object_pairs_hook is None and not kw and s.__class__ is str and
+            _default_decoder is _DD0 and JSONDecoder.raw_decode == _RAW0):
+        r = _json_scan(s, 0, _DD0.strict, _DD0._raw, True)
+        if r[0]:
+            if _DD0._hooked:
+                return _DD0._hook(r[1])
+            return r[1]
+        # a BOM is never the start of a document: the scan fails there
+        if s.startswith(_BOM):
+            raise JSONDecodeError("Unexpected UTF-8 BOM (decode using utf-8-sig)", s, 0)
+        raise JSONDecodeError(r[1], s, r[2])
     if isinstance(s, str):
-        if s.startswith("﻿"):
+        if s.startswith(_BOM):
             raise JSONDecodeError("Unexpected UTF-8 BOM (decode using utf-8-sig)", s, 0)
     else:
         if not (isinstance(s, bytes) or isinstance(s, bytearray)):

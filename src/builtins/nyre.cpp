@@ -2111,7 +2111,10 @@ const size_t CACHE_MAX = 512;
 struct Text {
     bool is_bytes = false;
     const std::string* raw = nullptr;    // the str's UTF-8 or the bytes
-    std::vector<uint32_t> wide{};        // code points, when the str is not ASCII
+    // Code points, when the str is not ASCII. Shared: a lexer calls match(text,
+    // pos) once per token on the same long text, and decoding it again each
+    // time made that loop quadratic (see subject_cache).
+    std::shared_ptr<const std::vector<uint32_t>> wide{};
     bool narrow = true;
     int64_t len = 0;                     // characters
     const uint8_t* p8() const { return (const uint8_t*)raw->data(); }
@@ -2120,10 +2123,41 @@ struct Text {
         if (a < 0 || b < a) return std::string();
         if (narrow) return raw->substr((size_t)a, (size_t)(b - a));
         std::string r;
-        for (int64_t i = a; i < b; i++) nypy::u8_encode(wide[(size_t)i], r);
+        const std::vector<uint32_t>& w = *wide;
+        for (int64_t i = a; i < b; i++) nypy::u8_encode(w[(size_t)i], r);
         return r;
     }
 };
+
+// The decoded form of the last long non-ASCII subject: a match loop over one
+// text (pattern.match(text, pos) per token) would otherwise decode the whole
+// text every call. Keyed by the text's bytes (size, then memcmp: no pointer is
+// trusted, so a freed string whose address is reused cannot be mistaken for
+// it), ~30 GB/s against ~0.3 GB/s for the decode.
+struct SubjectCache {
+    std::mutex mu{};
+    std::string bytes{};
+    std::shared_ptr<const std::vector<uint32_t>> wide{};
+};
+SubjectCache& subject_cache() {
+    static SubjectCache* c = new SubjectCache();   // never freed: no exit-time order to get wrong
+    return *c;
+}
+constexpr size_t SUBJECT_CACHE_MIN = 512;   // shorter texts decode faster than they compare
+
+std::shared_ptr<const std::vector<uint32_t>> decode_subject(const std::string& raw) {
+    if (raw.size() >= SUBJECT_CACHE_MIN) {
+        SubjectCache& sc = subject_cache();
+        std::lock_guard<std::mutex> lk(sc.mu);
+        if (sc.wide && sc.bytes.size() == raw.size() && std::memcmp(sc.bytes.data(), raw.data(), raw.size()) == 0)
+            return sc.wide;
+        auto w = std::make_shared<const std::vector<uint32_t>>(nypy::u8_codepoints(raw));
+        sc.bytes = raw;
+        sc.wide = w;
+        return w;
+    }
+    return std::make_shared<const std::vector<uint32_t>>(nypy::u8_codepoints(raw));
+}
 
 bool load_text(NythonExecutor& E, const Value& v, Text& t) {
     if (auto* bo = E.bytesOf(v)) {
@@ -2138,8 +2172,8 @@ bool load_text(NythonExecutor& E, const Value& v, Text& t) {
             t.len = (int64_t)t.raw->size();
         } else {
             t.narrow = false;
-            t.wide = nypy::u8_codepoints(*t.raw);
-            t.len = (int64_t)t.wide.size();
+            t.wide = decode_subject(*t.raw);
+            t.len = (int64_t)t.wide->size();
         }
         return true;
     }
@@ -2147,7 +2181,7 @@ bool load_text(NythonExecutor& E, const Value& v, Text& t) {
 }
 
 std::vector<uint32_t> code_points(const Text& t) {
-    if (!t.narrow) return t.wide;
+    if (!t.narrow) return *t.wide;
     std::vector<uint32_t> r(t.raw->size());
     for (size_t i = 0; i < r.size(); i++) r[i] = (unsigned char)(*t.raw)[i];
     return r;
@@ -2204,7 +2238,7 @@ struct Run {
     bool release = false;
     Run(const Compiled& c, const Text& t, int64_t endpos) {
         if (t.narrow) sc.reset(new nyre::Scanner(c, t.p8(), endpos));
-        else sc.reset(new nyre::Scanner(c, t.wide.data(), endpos));
+        else sc.reset(new nyre::Scanner(c, t.wide->data(), endpos));
         release = endpos > 4096;
     }
     bool exec(int64_t pos, nyre::Mode m, bool adv, nyre::Match& out) {

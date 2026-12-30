@@ -3949,8 +3949,11 @@ public:   // NythonExecutor is a struct: members default to public
                 else if (a.type == ValueType::USERDATA && a.value.p && func_names.count(a.value.p) && keyfn.type == ValueType::NONE) keyfn = a;
             }
             std::vector<Value> items = seqItems(c), keys;
-            if (keyfn.type != ValueType::NONE)
+            if (keyfn.type != ValueType::NONE) {
+                keyfn = prepareCallable(keyfn);
+                keys.reserve(items.size());
                 for (auto& v : items) { std::vector<Value> ka = {v}; keys.push_back(callFunctionValue(keyfn, ka, ctx)); }
+            }
             std::vector<size_t> order(items.size());
             for (size_t k = 0; k < order.size(); k++) order[k] = k;
             // round 86: values Python cannot order are CPython's TypeError
@@ -10991,6 +10994,20 @@ public:
         if (v.type != ValueType::USERDATA || !v.value.p) return false;
         std::string t = fnTag(func_names, v.value.p);
         return t.rfind("__func__:", 0) == 0 || t.rfind("__lambda__", 0) == 0;
+    }
+    // A callable that is about to be called once per element (a sort key,
+    // min()/max()'s key): an object whose class defines __call__ as a plain
+    // method becomes that method bound to it, found once. Each call then runs
+    // the method directly instead of going through callFunctionValue's tag
+    // tests and callMethod's lookup (about 9,000 instructions a call saved on
+    // key=operator.itemgetter(1)). Anything else comes back as it was.
+    Value prepareCallable(const Value& fn) {
+        if (!isInstanceVal(fn)) return fn;
+        Node* cn = classNodeOfInstance(fn);
+        Value m;
+        if (!cn || !findClassMember(cn, "__call__", m) || !isPlainFunction(m)) return fn;
+        Value b = makeBoundMethod(m, fn);
+        return b.type == ValueType::USERDATA && b.value.p ? b : fn;
     }
     // _ny_fn_info(f) (round 77): what inspect, f.__defaults__ / __kwdefaults__
     // / __code__ / __qualname__ / __module__ are made from (the prelude's

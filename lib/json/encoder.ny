@@ -279,7 +279,7 @@ class JSONEncoder:
         """
         if isinstance(o, str):
             return _json_quote(o, self.ensure_ascii)
-        if self.__class__.iterencode == JSONEncoder.iterencode:
+        if self.__class__.iterencode == _ORIG_ITERENCODE:
             indent = self.indent
             if indent is not None and not isinstance(indent, str):
                 indent = " " * indent
@@ -300,3 +300,7 @@ class JSONEncoder:
                                    self.key_separator, self.item_separator, self.sort_keys,
                                    self.skipkeys)
         return it.iterencode(o, 0)
+
+
+# The iterencode the class was defined with (see json.decoder's _ORIG_RAW_DECODE).
+_ORIG_ITERENCODE = JSONEncoder.iterencode
