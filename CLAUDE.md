@@ -441,6 +441,7 @@ These were aligned to match how the IDE calls them:
 | vm_audit151-153 | 96/45/105 | round 92 (E): Autopilot on a fake and on a real machine, nyx real-task suite |
 | vm_audit154 | 10 | round 92: nyx drives a real nyinit daemon |
 | vm_audit155 | 71 | round 92 (speed): the learned dispatcher table (`NY_DISPATCH_VERIFY`), and every library fast path against the general path - datetime's constructor and strftime, csv.writerow, file write/iteration (passes under python3) |
+| vm_audit156 | 39 | round 92 (speed): the cache of parsed modules - cold/warm/off give one output (a Nython-language module with most constructs, a Python-language one keeping Python's binding rule), edits seen at once, `-O` entries not reused, `-B` / `PYTHONDONTWRITEBYTECODE` / `PYTHONPYCACHEPREFIX`, damaged entries ignored and rewritten, a moved tree a hit with its tracebacks naming the new place, syntax errors never cached, quoted imports, parser temporaries (Nython-only) |
 | tools/ide_e2e.py | — | the real IDE driven headlessly (run with python3) |
 
 Run all: `python3 tools/sweep.py` — every `examples/test_*.ny`, `examples/*_test.ny`
@@ -2351,6 +2352,36 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   (20 -> 10 us); `date/datetime.strftime` without `%f %z %Z %:z` goes straight to the native formatter (140 -> 10 us);
   `csv.writer.writerow` of a list/tuple of plain str/int/float fields (35 -> 18 us, the rest is StringIO.write);
   `NythonFile.write` of a str and `NythonFile.__next__` skip their checks (file write+iterate 18 -> 6 us per line).
+
+## Round 92 (speed): the cache of parsed modules (see `HANDOFF.md` §0z22)
+
+- **An import no longer lexes and parses an unchanged file**: `src/NyAstCache.cpp` (`nyast::Probe`) writes the tree
+  `Parser::parse()` returned to `__pycache__/<name>.nython-ast` (beside `.nython-pyfront`, same directory and writing rules:
+  `-B`, `PYTHONDONTWRITEBYTECODE`, `sys.dont_write_bytecode`, `PYTHONPYCACHEPREFIX`, only inside an import's `CacheScope`)
+  and reads it back. Hooked in both engines' module loaders and quoted imports (`runModuleFile`, the quoted-import branch of
+  `evalImport`, the VM's `load_module_file` and its quoted branch); never the main file, `exec`, `-c` or the prelude.
+  `import re, datetime, json, csv, os, tempfile, collections, logging`: 1,054M -> 700M instructions (interpreter), 981M -> 626M
+  (VM); the import part of the wall time -30% / -36%. What remains is the modules' own top-level execution.
+- **An entry is valid for**: the file's size and content hash (not its mtime), the build (`__DATE__ __TIME__` of Lexer.cpp,
+  Parser.cpp, NyScope.cpp and NyAstCache.cpp: the IDE binary and the CLI share entries, any rebuild invalidates them),
+  `nypyfront::cache_revision()`, `-O`, `-X no_debug_ranges`, the program's spelling of True/None, and a hash of its payload.
+  **Not used** while a language extension is registered (`DynamicLangRegistry::version() != 0`), while NyScope warnings are
+  collected (`-W nython-scope`), or with `NY_ASTCACHE=0`. A moved/copied tree is a hit: the tokens' file name is rewritten to
+  the current path. `NY_ASTCACHE_LOG=1` prints `[astcache] hit|miss|store|nostore|off PATH` per decision.
+- **What is stored is what the parser made**: every node type's persistent fields are listed once, in the `F()` overloads of
+  NyAstCache.cpp, read by Writer, Reader and Cov (so writing and reading cannot disagree). The interpreter's inline caches
+  (`io.skip(...)`) are not stored. Shared sub-nodes stay shared (back-references). The parser's temporaries' counters
+  (`__dec3__`, `__cmp5__` ...) are file-level in Parser.cpp (`counters`/`bump_counters`) and moved past the entry's.
+- **When you add a field to a node (ASTNodes.hpp) or a node type**: list it in `F()` (persist it, or `io.skip` it with a reason)
+  and in `NY_NODE_TYPES`/`make()`; then run `nython --ast-cache-coverage` (the bytes no field accounts for: padding only) and
+  `nython --ast-cache-check FILES...` (hidden flags: each file is parsed, written, read back, and the VM's compilation of the two
+  must be identical text; 1,349 of the repository's files pass) - the sweep alone cannot see a forgotten field.
+  **When what the parser/NyScope/Lexer accepts or builds changes**: rebuilding is enough (the build id); when only the
+  CPython front end's verdicts change, raise `kCacheRevision`.
+- **Side effects of `Parser::parse` that a hit must reproduce**: the counters above, and NyScope's `py_files()` registry
+  (`register_python_file`, recorded in the entry). A new global written by parsing/NyScope needs the same treatment.
+- **Tests that look at `__pycache__`**: a `.ny` import now leaves one too. vm_audit130 (the pyfront cache) runs with
+  `NY_ASTCACHE=0`; nypip's uninstall removes `.nython-ast` with the module; vm_audit153 gives nyx a private temp dir.
 
 ## Round 91 (main session, part 4): the language's open items (see `HANDOFF.md` §0z19)
 

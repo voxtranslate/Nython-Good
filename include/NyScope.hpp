@@ -61,6 +61,9 @@ bool python_source(const std::string& file, const std::string& code);
 // Whether a file parsed so far in this process was Python-language source -
 // how exec / eval / compile tell their caller's rule (round 85).
 bool python_file(const std::string& file);
+// round 92: records `file` as Python-language source, as check() does while it
+// parses one - for a tree read back from the AST cache (src/NyAstCache.cpp)
+void register_python_file(const std::string& file);
 // The rule of code compile() / exec() / eval() are given: code named after
 // a source file (`compile(src, "prog.ny", "exec")`, as runpy, pdb and
 // cProfile run a program) is that file's language; any other (<string>,

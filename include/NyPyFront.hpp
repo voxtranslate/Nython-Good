@@ -140,6 +140,17 @@ void set_cache_policy(bool write, const std::string& prefix);
 bool cache_valid(const std::string& path, const std::string& source, Mode mode, int cf_flags, bool compile_checks);
 void cache_store(const std::string& path, const std::string& source, Mode mode, int cf_flags, bool compile_checks);
 std::string cache_path(const std::string& path);   // where the entry is ("" when there is no place)
+// round 92: the same cache directory, other kinds of entry. A blob lives in
+// __pycache__/<name><ext> (or under the pycache prefix) beside the source and
+// is read whole; put follows this cache's rules - only inside a CacheScope,
+// never when -B / PYTHONDONTWRITEBYTECODE / sys.dont_write_bytecode say so,
+// written to a temporary file and renamed into place. (The AST cache,
+// src/NyAstCache.cpp, keeps its entries this way.)
+std::string cache_path_ext(const std::string& path, const char* ext);
+bool cache_blob_get(const std::string& path, const char* ext, std::string& out);
+bool cache_blob_put(const std::string& path, const char* ext, const std::string& data);
+bool cache_write_allowed();            // an import on this thread, and writing not switched off
+int cache_revision();                  // raised when what the front end accepts changes
 // While one lives on this thread a file that passes is recorded: the
 // engines' import of a module file (CPython's import system writes .pyc
 // files; running a main file, and the tools that read files, do not)

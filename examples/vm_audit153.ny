@@ -429,6 +429,11 @@ if sys.platform.startswith("linux"):
     check("limiting 'the biggest hog' asks too", "not limited" in t and hogrun.questions and "Limit" in hogrun.questions[0], (t, hogrun.questions))
 
 # ---- free disk space: candidates, a typed phrase, undo -------------------------------------------------------------------
+# (the temporary directory is part of what disk_candidates scans: a private empty one keeps the scan to the fixture -
+# a __pycache__ that earlier runs left in /tmp, as the caches of imported modules do, is no part of this test)
+_private_tmp = os.path.join(ROOT, "tmpdir")
+os.makedirs(_private_tmp)
+tempfile.tempdir = _private_tmp
 D = os.path.join(ROOT, "diskproj")
 os.makedirs(os.path.join(D, "pkg", "__pycache__"))
 os.makedirs(os.path.join(D, "build"))

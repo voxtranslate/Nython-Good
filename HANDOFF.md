@@ -11520,4 +11520,17 @@ Measured before/after (us per operation, interpreter / VM; CPython 3.13 for scal
   native: 1.8 us), `sorted` (0.9 us per element: `sortLess` per comparison; a homogeneous int/str list could be sorted natively),
   `json.loads` of small documents (8 us), `StringIO.write` (8 us, written in Nython), per native call ~0.5-1 us after the table
   (argument vector + `Value` boxing), `str` indexing O(n). Startup parse of lib modules dominates short runs (`-c pass` is
-  ~1.6M instructions after the prelude; a parse cache of lib/*.ny ASTs is the next big win and is not done).
+  ~1.6M instructions after the prelude; a parse cache of lib/*.ny ASTs was the next big win: done in §0z22).
+
+
+## §0z22 Round 92 (speed): the cache of parsed modules
+
+See CLAUDE.md "Round 92 (speed): the cache of parsed modules" for the design and rules. Numbers (callgrind, instructions):
+`import re, datetime, json, csv, os, tempfile, collections, logging` 1,054M -> 700M (interpreter) and 981M -> 626M (VM), of which
+the empty program is 188M / 214M; deserializing the eight modules' trees is 72M, the rest is the modules' top-level execution
+(437M: class creation, function definitions, tables) - the next place to look. IDE launch+quit 1.26 s -> 1.09 s (stub).
+- Verified: `--ast-cache-check` over every .ny/.py of the repository (1,349 identical, 2 do not parse), `--ast-cache-coverage`
+  (only padding unaccounted), vm_audit156 on both engines, the full sweep cold and warm, IDE e2e.
+- Not done: the quoted-import path and module top-level execution are still the cost of startup; an entry is not shared between
+  32-bit and 64-bit builds (the id says which); nothing was measured on Windows (the Windows build compiles the same code:
+  `struct stat`, `fopen` binary); the pycache directory of an installation under a read-only prefix silently stores nothing.

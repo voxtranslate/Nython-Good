@@ -1147,6 +1147,55 @@ void cache_store(const std::string& path, const std::string& source, Mode mode, 
     if (!ok || std::rename(tmp.c_str(), cp.c_str()) != 0) std::remove(tmp.c_str());
 }
 
+// ── other entries of the same cache (the AST cache) ─────────────────────────
+std::string cache_path_ext(const std::string& path, const char* ext) {
+    std::string cp = cache_path(path);
+    const std::string suffix = ".nython-pyfront";
+    if (cp.size() < suffix.size()) return std::string();
+    cp.resize(cp.size() - suffix.size());
+    return cp + ext;
+}
+int cache_revision() { return kCacheRevision; }
+bool cache_write_allowed() {
+    if (t_cache_scope <= 0) return false;
+    std::lock_guard<std::mutex> lock(g_cache_mu);
+    return g_cache_write;
+}
+bool cache_blob_get(const std::string& path, const char* ext, std::string& out) {
+    std::string cp = cache_path_ext(path, ext);
+    if (cp.empty()) return false;
+    FILE* f = std::fopen(cp.c_str(), "rb");
+    if (!f) return false;
+    std::fseek(f, 0, SEEK_END);
+    long n = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    bool ok = n > 0 && n < (1L << 30);
+    if (ok) {
+        out.resize((size_t)n);
+        ok = std::fread(&out[0], 1, (size_t)n, f) == (size_t)n;
+    }
+    std::fclose(f);
+    return ok;
+}
+bool cache_blob_put(const std::string& path, const char* ext, const std::string& data) {
+    if (!cache_write_allowed()) return false;
+    std::string cp = cache_path_ext(path, ext);
+    if (cp.empty()) return false;
+    size_t cut = cp.size();
+    while (cut > 0 && !is_sep(cp[cut - 1])) cut--;
+    if (cut > 0 && !make_dirs(cp.substr(0, cut - 1))) return false;
+    std::string tmp = cp + "." + std::to_string((unsigned long long)fnv1a64(cp + std::to_string((long long)std::time(nullptr)) + std::to_string((long long)(uintptr_t)&cp))) + ".tmp";
+    FILE* f = std::fopen(tmp.c_str(), "wb");
+    if (!f) return false;
+    bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
+    ok = std::fclose(f) == 0 && ok;
+#ifdef _WIN32
+    if (ok) std::remove(cp.c_str());
+#endif
+    if (!ok || std::rename(tmp.c_str(), cp.c_str()) != 0) { std::remove(tmp.c_str()); return false; }
+    return true;
+}
+
 static std::string json_str(const std::string& s) {
     std::string o = "\"";
     for (unsigned char c : s) {

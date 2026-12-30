@@ -76,13 +76,14 @@ class InstalledDist:
                 removed.append(f)
                 dirs.add(os.path.dirname(f))
                 # a stale bytecode cache of the module (CPython's), and the
-                # entry of Nython's cache of checked sources (round 88)
+                # entries of Nython's caches: of checked sources (round 88)
+                # and of parsed modules (round 92)
                 c = os.path.join(os.path.dirname(f), "__pycache__")
                 if os.path.isdir(c):
                     stem = os.path.basename(f)[:-3] + "." if f.endswith(".py") else None
                     for x in os.listdir(c):
                         if (stem is not None and x.startswith(stem) and x.endswith(".pyc")) or \
-                                x == os.path.basename(f) + ".nython-pyfront":
+                                x == os.path.basename(f) + ".nython-pyfront" or x == os.path.basename(f) + ".nython-ast":
                             os.remove(os.path.join(c, x))
         if os.path.isdir(self.path):
             shutil.rmtree(self.path, ignore_errors=True)

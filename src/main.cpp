@@ -1361,6 +1361,52 @@ static int scope_report(int argc, char** argv, int from) {
     return status;
 }
 
+// --ast-cache-check file... (round 92, hidden): the AST cache's oracle. Each
+// file is parsed, its tree written and read back, and the VM's compilation of
+// the two (disassembly and the code objects' JSON) must be the same text, and
+// writing the tree read back must give the same bytes. Status 1 on any
+// difference. `nython --ast-cache-coverage` lists the node bytes no field of
+// the encoding accounts for.
+static int ast_cache_check(int argc, char** argv, int from) {
+    int status = 0, ok = 0;
+    nypyfront::Suppress no_front_end;   // (as a lenient tool: a file that fails is reported as such)
+    for (int k = from; k < argc; k++) {
+        std::string f = argv[k];
+        struct stat st;
+        if (stat(f.c_str(), &st) != 0) { std::cerr << f << ": no such file\n"; status = 1; continue; }
+        try {
+            SourceCode source(f);
+            auto reporter = std::make_shared<Reporter>(source);
+            auto lex = std::make_shared<Lexer>(source);
+            auto vmp = std::make_shared<nython::vm::VirtualMachine>(reporter.get());
+            Parser par(reporter.get(), (Runnable*)vmp.get(), lex.get());
+            lex->tokenize();
+            node_ptr a = par.parse();
+            std::string p1, p2;
+            if (!a || !nyast::serialize(a, p1)) { std::cout << f << ": NOT SERIALIZABLE\n"; status = 1; continue; }
+            node_ptr b = nyast::deserialize(p1);
+            if (!b) { std::cout << f << ": DAMAGED (read back as nothing)\n"; status = 1; continue; }
+            if (!nyast::serialize(b, p2) || p1 != p2) { std::cout << f << ": DIFF (written again differs)\n"; status = 1; continue; }
+            auto ca = vmp->compile_ast(a);
+            auto cb = vmp->compile_ast(b);
+            std::string da = ca ? vmp->disassemble(*ca) : std::string();
+            std::string db = cb ? vmp->disassemble(*cb) : std::string();
+            std::string ja = ca ? nython::vm::VirtualMachine::code_json(*ca, false) : std::string();
+            std::string jb = cb ? nython::vm::VirtualMachine::code_json(*cb, false) : std::string();
+            if (da != db || ja != jb) { std::cout << f << ": DIFF (compiled code differs)\n"; status = 1; continue; }
+            ok++;
+        } catch (exception::SyntaxError& e) {
+            std::cout << f << ": (does not parse - skipped)\n";
+        } catch (exception::UnexpectedCharError& e) {
+            std::cout << f << ": (does not parse - skipped)\n";
+        } catch (std::exception& e) {
+            std::cout << f << ": " << e.what() << "\n"; status = 1;
+        }
+    }
+    std::cout << ok << " file(s) identical after a round trip" << (status ? ", differences above" : "") << "\n";
+    return status;
+}
+
 // --python-compat-report file... (round 86): for each file's Nython-language
 // code, every construct whose meaning differs from Python's, one line each
 // - `file:line:col: kind: message` (NyScope.cpp, compat_report): str joined
@@ -1612,6 +1658,9 @@ int main(int argc, char** argv, char** env) {
                 // round 85 (hidden; tools/ny_scopecheck.py): where Nython's and
                 // Python's binding rules differ in each file given
                 else if (a == "--scope-report") return scope_report(argc, argv, i + 1);
+                // round 92 (hidden): the AST cache's oracle and field coverage
+                else if (a == "--ast-cache-check") return ast_cache_check(argc, argv, i + 1);
+                else if (a == "--ast-cache-coverage") { nyast::coverage_report(std::cout); return 0; }
                 // round 86: Nython-language constructs whose meaning differs from Python's
                 else if (a == "--python-compat-report") return compat_report(argc, argv, i + 1);
                 // round 88: every syntax error with its least-cost repairs

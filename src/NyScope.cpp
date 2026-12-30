@@ -787,6 +787,12 @@ bool python_file(const std::string& file) {
     return py_files().count(file) > 0;
 }
 
+void register_python_file(const std::string& file) {
+    if (file.empty()) return;
+    std::lock_guard<std::mutex> lk(py_files_mu());
+    py_files().insert(file);
+}
+
 bool code_rule(const std::string& name, const std::string& code, bool caller_python) {
     auto ends = [&](const char* x) { size_t n = std::char_traits<char>::length(x); return name.size() > n && name.compare(name.size() - n, n, x) == 0; };
     if (!name.empty() && name[0] != '<' && (ends(".ny") || ends(".py"))) return python_source(name, code);
@@ -1528,3 +1534,8 @@ void compat_report(const node_ptr& root, const std::string& file, const std::str
 }
 
 } // namespace nython::scope
+
+// round 92: when this unit was compiled - part of what the AST cache entries are valid for
+// (src/NyAstCache.cpp): an entry is read back only by a build whose lexer, parser and scope
+// pass are the ones that wrote it
+namespace nyast { const char* scope_build_id() { return __DATE__ " " __TIME__; } }

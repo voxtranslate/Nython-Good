@@ -59,6 +59,7 @@
 #include "NyBytes.hpp"
 #include "NyScope.hpp"
 #include "NyPySyntaxErr.hpp"   // round 88: CPython's SyntaxErrors
+#include "NyAstCache.hpp"   // round 92: the cache of parsed modules
 #include "NyFormat.hpp"
 #include "NyRuntime.hpp"
 #include "NyMembers.hpp"
@@ -15288,18 +15289,22 @@ private:
         if(nyrt::audit_on()) audit_event("import",{VMVal::make_str(name),VMVal::make_none()});   // round 84
         sync_pycache();   // round 88
         nypyfront::CacheScope pyfront_cache;   // (an import: its entry may be written)
-        auto source=nython::reader::SourceCode(filepath);
-        auto reporter=std::make_shared<nython::exception::Reporter>(source);
-        auto lx=std::make_shared<nython::lexer::Lexer>(source);
-        nython::node::node_ptr ast;
-        try {
-            lx->tokenize();
-            auto pr=std::make_shared<nython::parser::Parser>(reporter.get(),(nython::Runnable*)this,lx.get());
-            ast=pr->parse();
-        } catch(nython::exception::SyntaxError& e){
-            raise_syntax_flow(ny_syntax_flow(e, source.sourceCode()));   // round 88: the importer can catch it
-        } catch(nython::exception::UnexpectedCharError& e){
-            raise_syntax_flow(ny_syntax_flow("", "", e.message(), e.location(), source.sourceCode()));
+        nyast::Probe ast_cache(filepath);      // round 92: the parsed module an earlier import stored
+        nython::node::node_ptr ast=ast_cache.load();
+        if(!ast){
+            auto source=nython::reader::SourceCode(filepath);
+            auto reporter=std::make_shared<nython::exception::Reporter>(source);
+            auto lx=std::make_shared<nython::lexer::Lexer>(source);
+            try {
+                lx->tokenize();
+                auto pr=std::make_shared<nython::parser::Parser>(reporter.get(),(nython::Runnable*)this,lx.get());
+                ast=pr->parse();
+            } catch(nython::exception::SyntaxError& e){
+                raise_syntax_flow(ny_syntax_flow(e, source.sourceCode()));   // round 88: the importer can catch it
+            } catch(nython::exception::UnexpectedCharError& e){
+                raise_syntax_flow(ny_syntax_flow("", "", e.message(), e.location(), source.sourceCode()));
+            }
+            if(ast) ast_cache.store(ast);
         }
         if(!ast) throw_exception(make_exception("ImportError",{VMVal::make_str("cannot import \""+filepath+"\"")}));
         nython::scope::qualify_module_classes(ast, name);
@@ -15638,18 +15643,22 @@ private:
         try {
             sync_pycache();   // round 88
             nypyfront::CacheScope pyfront_cache;   // (an import: its entry may be written)
-            auto source=nython::reader::SourceCode(filepath);
-            auto reporter=std::make_shared<nython::exception::Reporter>(source);
-            auto lx=std::make_shared<nython::lexer::Lexer>(source);
-            nython::node::node_ptr ast;
-            try {
-                lx->tokenize();
-                auto pr=std::make_shared<nython::parser::Parser>(reporter.get(),(nython::Runnable*)this,lx.get());
-                ast=pr->parse();
-            } catch(nython::exception::SyntaxError& e){
-                raise_syntax_flow(ny_syntax_flow(e, source.sourceCode()));   // round 88
-            } catch(nython::exception::UnexpectedCharError& e){
-                raise_syntax_flow(ny_syntax_flow("", "", e.message(), e.location(), source.sourceCode()));
+            nyast::Probe ast_cache(filepath);      // round 92: the parsed file an earlier import stored
+            nython::node::node_ptr ast=ast_cache.load();
+            if(!ast){
+                auto source=nython::reader::SourceCode(filepath);
+                auto reporter=std::make_shared<nython::exception::Reporter>(source);
+                auto lx=std::make_shared<nython::lexer::Lexer>(source);
+                try {
+                    lx->tokenize();
+                    auto pr=std::make_shared<nython::parser::Parser>(reporter.get(),(nython::Runnable*)this,lx.get());
+                    ast=pr->parse();
+                } catch(nython::exception::SyntaxError& e){
+                    raise_syntax_flow(ny_syntax_flow(e, source.sourceCode()));   // round 88
+                } catch(nython::exception::UnexpectedCharError& e){
+                    raise_syntax_flow(ny_syntax_flow("", "", e.message(), e.location(), source.sourceCode()));
+                }
+                if(ast) ast_cache.store(ast);
             }
             if(!ast) return;
             Compiler c; auto code=c.compile(ast);

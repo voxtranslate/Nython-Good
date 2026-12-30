@@ -2809,3 +2809,8 @@ bool nython::lexer::Lexer::hasErrors() {
 
 
 #pragma GCC diagnostic pop
+
+// round 92: when this unit was compiled - part of what the AST cache entries are valid for
+// (src/NyAstCache.cpp): an entry is read back only by a build whose lexer, parser and scope
+// pass are the ones that wrote it
+namespace nyast { const char* lexer_build_id() { return __DATE__ " " __TIME__; } }

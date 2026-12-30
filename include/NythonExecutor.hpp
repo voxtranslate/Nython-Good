@@ -55,6 +55,7 @@
 #include "NyBytes.hpp"
 #include "NyScope.hpp"
 #include "NyPySyntaxErr.hpp"   // round 88: CPython's SyntaxErrors
+#include "NyAstCache.hpp"   // round 92: the cache of parsed modules
 #include "builtins/net.hpp"
 #include "builtins/sysmods.hpp"   // round 83: errno, fcntl, mmap, bz2, lzma, cmath, ...
 #include "builtins/nysqlite.hpp"   // (round 83) sqlite3
@@ -14697,18 +14698,22 @@ public:
         if (nyrt::audit_on()) auditEvent("import", {makeStringValue(module_name), NONE_VALUE}, global_ctx);   // round 84
         syncPycache();   // round 88
         nypyfront::CacheScope pyfront_cache;   // (an import: its entry may be written)
-        auto source = SourceCode(filepath);
-        auto reporter = std::make_shared<Reporter>(source);
-        auto lex = std::make_shared<Lexer>(source);
-        node_ptr ast;
-        try {
-            lex->tokenize();
-            auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)runner, lex.get());
-            ast = parser->parse();
-        } catch (nython::exception::SyntaxError& e) {
-            throw ny_syntax_flow(e, source.sourceCode());   // round 88: a SyntaxError the importer can catch
-        } catch (nython::exception::UnexpectedCharError& e) {
-            throw ny_syntax_flow("", "", e.message(), e.location(), source.sourceCode());
+        nyast::Probe ast_cache(filepath);      // round 92: the parsed module an earlier import stored
+        node_ptr ast = ast_cache.load();
+        if (!ast) {
+            auto source = SourceCode(filepath);
+            auto reporter = std::make_shared<Reporter>(source);
+            auto lex = std::make_shared<Lexer>(source);
+            try {
+                lex->tokenize();
+                auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)runner, lex.get());
+                ast = parser->parse();
+            } catch (nython::exception::SyntaxError& e) {
+                throw ny_syntax_flow(e, source.sourceCode());   // round 88: a SyntaxError the importer can catch
+            } catch (nython::exception::UnexpectedCharError& e) {
+                throw ny_syntax_flow("", "", e.message(), e.location(), source.sourceCode());
+            }
+            if (ast) ast_cache.store(ast);
         }
         if (!ast) throw std::string("__exc__:ImportError:cannot import \"" + filepath + "\"");
         nython::scope::qualify_module_classes(ast, module_name);
@@ -15647,18 +15652,22 @@ public:
         try {
             syncPycache();   // round 88
             nypyfront::CacheScope pyfront_cache;   // (an import: its entry may be written)
-            auto source = SourceCode(filepath);
-            auto reporter = std::make_shared<Reporter>(source);
-            auto lex = std::make_shared<Lexer>(source);
-            node_ptr ast;
-            try {
-                lex->tokenize();
-                auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)runner, lex.get());
-                ast = parser->parse();
-            } catch (nython::exception::SyntaxError& e) {
-                throw ny_syntax_flow(e, source.sourceCode());   // round 88
-            } catch (nython::exception::UnexpectedCharError& e) {
-                throw ny_syntax_flow("", "", e.message(), e.location(), source.sourceCode());
+            nyast::Probe ast_cache(filepath);      // round 92: the parsed file an earlier import stored
+            node_ptr ast = ast_cache.load();
+            if (!ast) {
+                auto source = SourceCode(filepath);
+                auto reporter = std::make_shared<Reporter>(source);
+                auto lex = std::make_shared<Lexer>(source);
+                try {
+                    lex->tokenize();
+                    auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)runner, lex.get());
+                    ast = parser->parse();
+                } catch (nython::exception::SyntaxError& e) {
+                    throw ny_syntax_flow(e, source.sourceCode());   // round 88
+                } catch (nython::exception::UnexpectedCharError& e) {
+                    throw ny_syntax_flow("", "", e.message(), e.location(), source.sourceCode());
+                }
+                if (ast) ast_cache.store(ast);
             }
             if (ast) {
                 imported_asts.push_back(ast); // keep AST alive

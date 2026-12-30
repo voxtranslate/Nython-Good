@@ -16,6 +16,12 @@
 #include "NyRuntime.hpp"   // nyrt::cli_flags (-O drops asserts, round 80)
 #include "NyPySyntaxErr.hpp"   // CPython's message for an error both languages share (round 88)
 
+// round 92: the counters behind the temporaries a desugaring names (__dec3__,
+// __cmp5__ ...). File-level so that a tree read back from the AST cache
+// (src/NyAstCache.cpp) can move them past the names it carries.
+static int g_dec_counter = 0, g_unpack_counter = 0, g_cmp_counter = 0, g_star_counter = 0,
+           g_exm_counter = 0, g_match_counter = 0, g_repeat_seq = 0;
+
 // Set by stmt() when `async` precedes a def; consumed by functionDecl().
 static bool s_async_def_next = false;
 
@@ -671,8 +677,7 @@ node_ptr Parser::statement_(){   // round 83: statement() records its span in as
             }
         }
         if(!target_name.empty()) {
-            static int dec_counter = 0;
-            std::string tmp = "__dec" + std::to_string(dec_counter++) + "__";
+            std::string tmp = "__dec" + std::to_string(g_dec_counter++) + "__";
             auto block = make_node<BlockNode>(dec_tok);
             Token tmp_tok = dec_tok; tmp_tok.value = tmp;
             block->add(make_node<AssignmentNode>(dec_tok, make_node<VariableNode>(tmp_tok), dec_expr));
@@ -1263,8 +1268,7 @@ node_ptr Parser::exprList(Token tok, std::vector<node_ptr>* items, node_ptr firs
 // element is bound in turn (nested ones recursively, the starred one to a
 // slice); any other target is assigned.
 std::string Parser::unpackTemp(){
-    static int unpack_counter = 0;
-    return "__unpack" + std::to_string(unpack_counter++) + "__";
+    return "__unpack" + std::to_string(g_unpack_counter++) + "__";
 }
 void Parser::bindTarget(const Token& op, node_ptr t, node_ptr value, node_ptr block){
     if(t->type() == NodeType::TUPLE || t->type() == NodeType::LIST) {
@@ -1701,7 +1705,6 @@ node_ptr Parser::comparison_(){   // round 83: comparison() records its span in 
         default: return false;
         }
     };
-    static int cmp_counter = 0;
     node_ptr result;
     node_ptr left = operands[0];
     for(size_t i = 0; i < ops.size(); i++){
@@ -1709,7 +1712,7 @@ node_ptr Parser::comparison_(){   // round 83: comparison() records its span in 
         node_ptr right_use = right;      // what this comparison reads
         node_ptr right_next = right;     // what the next one reads
         if(i + 1 < ops.size() && !simple(right)){
-            Token t = ops[i]; t.value = "__cmp" + std::to_string(cmp_counter++) + "__";
+            Token t = ops[i]; t.value = "__cmp" + std::to_string(g_cmp_counter++) + "__";
             right_use = make_node<WalrusNode>(t, t.value, right);
             right_next = make_node<VariableNode>(t);
         }
@@ -4692,8 +4695,7 @@ node_ptr Parser::tryStmt(){
     // Raising the match first makes it the exception a bare `raise` in the
     // handler re-raises, as in Python. else/finally attach as usual.
     if(see(TokenType::Except) && peek(1).type() == TokenType::Mul){
-        static int star_counter = 0;
-        int id = star_counter++;
+        int id = g_star_counter++;
         std::string ev = "__star" + std::to_string(id) + "__";
         std::string sv = "__stst" + std::to_string(id) + "__";
         std::string xv = "__stx" + std::to_string(id) + "__";
@@ -4867,9 +4869,8 @@ node_ptr Parser::tryStmt(){
         tn->except_clauses.push_back(en);
     }
     if(first_expr < eclauses.size()){
-        static int exm_counter = 0;
         Token t0 = eclauses[first_expr].etok;
-        std::string ev = "__exm" + std::to_string(exm_counter++) + "__";
+        std::string ev = "__exm" + std::to_string(g_exm_counter++) + "__";
         auto T = [&](const Token& base, const std::string& v){ Token t = base; t.value = v; return t; };
         auto var_of = [&](const Token& base, const std::string& n) -> node_ptr { return make_node<VariableNode>(T(base, n)); };
         // a dotted name the engines would have looked up: the same lookup
@@ -5292,8 +5293,7 @@ node_ptr Parser::matchStmt(Token tok, node_ptr subject){
         m->kid("subject", subject)->list("cases", cases);
         return m;
     }
-    static int match_counter = 0;
-    int id = match_counter++;
+    int id = g_match_counter++;
     std::string subj = "__ms" + std::to_string(id) + "__";
     std::string done = "__md" + std::to_string(id) + "__";
     auto T = [&](const std::string& v){ Token t = tok; t.value = v; return t; };
@@ -6095,8 +6095,7 @@ node_ptr Parser::repeatStmt(){
         node_ptr rbody = blockOrStmt();
         // Desugar to:  var __repeat_i = 0
         //              while __repeat_i < N:  body; __repeat_i = __repeat_i + 1
-        static int repeat_seq = 0;
-        std::string ctr = "__repeat_i" + std::to_string(repeat_seq++);
+        std::string ctr = "__repeat_i" + std::to_string(g_repeat_seq++);
         Token id_tok = tok; id_tok.value = ctr;
         Token zero_tok = tok; zero_tok.value = "0";
         Token one_tok  = tok; one_tok.value  = "1";
@@ -6284,6 +6283,21 @@ node_ptr Parser::tupleLiteral(){
     return tuple;
 }
 
+// round 92: AST cache hooks (see decl above)
+void counters(int out[7]) {
+    out[0]=g_dec_counter; out[1]=g_unpack_counter; out[2]=g_cmp_counter; out[3]=g_star_counter;
+    out[4]=g_exm_counter; out[5]=g_match_counter; out[6]=g_repeat_seq;
+}
+void bump_counters(const int in[7]) {
+    int* c[7]={&g_dec_counter,&g_unpack_counter,&g_cmp_counter,&g_star_counter,&g_exm_counter,&g_match_counter,&g_repeat_seq};
+    for(int i=0;i<7;i++) if(in[i]>*c[i]) *c[i]=in[i];
+}
+
 } // namespace nython::parser
+
+// round 92: when this unit was compiled - part of what the AST cache entries are valid for
+// (src/NyAstCache.cpp): an entry is read back only by a build whose lexer, parser and scope
+// pass are the ones that wrote it
+namespace nyast { const char* parser_build_id() { return __DATE__ " " __TIME__; } }
 
 #pragma GCC diagnostic pop

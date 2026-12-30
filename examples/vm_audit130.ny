@@ -1101,6 +1101,7 @@ if NYTHON:
         e = dict(os.environ)
         for k in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"):
             e.pop(k, None)
+        e["NY_ASTCACHE"] = "0"   # round 92: the cache of parsed modules would answer before the front end is asked
         if env:
             e.update(env)
         r = subprocess.run([sys.executable] + VMFLAG + args, capture_output=True, text=True, cwd=cwd, timeout=120, env=e)
