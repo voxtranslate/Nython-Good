@@ -20,6 +20,7 @@
 
 struct NythonExecutor;
 namespace nython::node { struct Node; }
+namespace nypy { struct StrIndex; }   // NyStr.hpp (round 93)
 
 namespace nyheap {
 
@@ -39,6 +40,9 @@ inline void executor_died(const NythonExecutor* e);
 struct Str final : Collectable {
     std::string s;
     NythonExecutor* E;
+    // Round 93: what indexing this (immutable) text has learned - made by the
+    // first len/index/slice/find of a long string, freed with it.
+    nypy::StrIndex* ix = nullptr;
     Str(NythonExecutor* e, const std::string& x);
     Str(NythonExecutor* e, std::string&& x);
     ~Str() override;

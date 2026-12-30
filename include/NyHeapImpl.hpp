@@ -42,6 +42,7 @@ inline Str::~Str() {
     nygc::g_live_strings--;
     nygc::g_string_bytes -= (long long)s.size();
     if (E && executor_alive(E)) E->string_ptrs_.erase((void*)&s);
+    delete ix;
 }
 
 // ── Bytes ────────────────────────────────────────────────────────────────

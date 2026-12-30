@@ -443,6 +443,7 @@ These were aligned to match how the IDE calls them:
 | vm_audit155 | 71 | round 92 (speed): the learned dispatcher table (`NY_DISPATCH_VERIFY`), and every library fast path against the general path - datetime's constructor and strftime, csv.writerow, file write/iteration (passes under python3) |
 | vm_audit156 | 39 | round 92 (speed): the cache of parsed modules - cold/warm/off give one output (a Nython-language module with most constructs, a Python-language one keeping Python's binding rule), edits seen at once, `-O` entries not reused, `-B` / `PYTHONDONTWRITEBYTECODE` / `PYTHONPYCACHEPREFIX`, damaged entries ignored and rewritten, a moved tree a hit with its tracebacks naming the new place, syntax errors never cached, quoted imports, parser temporaries (Nython-only) |
 | vm_audit157 | 101 | round 93 (speed): re's Match (pos/endpos as given and worked out when read, group/[]/start/end/span direct paths, every IndexError), a tokenizer calling match(text, pos) per token over non-ASCII text (the subject decoded once: it was quadratic), the subject cache with two texts of one length, itemgetter/attrgetter/any `__call__` object as the key of sorted/min/max/list.sort (once per element, base class, super(), staticmethod, property, exceptions), json.loads' direct path and its fallbacks (a replaced `json._default_decoder`, a patched `JSONDecoder.raw_decode` / `JSONEncoder.iterencode`, BOM, errors with their fields) (passes under python3) |
+| vm_audit158 | 251 | round 93b (speed): the index of a long string - len, s[i] (negative too), s[a:b] and stepped slices, find/rfind/count/index/startswith/endswith with bounds, over one- to four-byte characters at the sizes around 63/64/65 and 511/512/513, a tokenizer loop, two texts of one length, grown and edited texts, every IndexError (passes under python3) |
 | tools/ide_e2e.py | — | the real IDE driven headlessly (run with python3) |
 
 Run all: `python3 tools/sweep.py` — every `examples/test_*.ny`, `examples/*_test.ny`
@@ -2427,6 +2428,17 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
 - Found and not done (HANDOFF §0z23): `len(s)`, `s[i]`, `s[a:b]`, `s.find(x, i)` are O(n) per call (240,000 characters:
   5-10 us ASCII, 350-600 us non-ASCII), so a loop indexing a long str is quadratic; instantiating a class costs ~8,000
   instructions plus ~2,200 per `self.x = v`; the VM copies a str argument per native call.
+
+## Round 93b (speed): the index of a long string (see `HANDOFF.md` §0z24)
+
+- `len(s)`, `s[i]`, `s[a:b]`, `find`/`count`/`startswith` counted characters from the start of the text on every call; they
+  now use a `nypy::StrIndex` (NyStr.hpp: ASCII flag, character count, byte offset of every 64th character) - kept with the
+  string on the interpreter (`nyheap::Str::ix`, `strIx(v)` / `strChars(v)`, texts of 512 bytes or more), found by content
+  (`shared_index`, one entry, size + `memcmp`) on the VM and in natives. 240,000-character `s[i]`: 355 us -> 0.4 us
+  (interpreter, non-ASCII), 442 -> 14.5 us (VM, the copy of the string it makes per operation remains).
+- **A str is immutable and its index belongs to it**: anything that would change `Str::s` in place must drop `ix`. New str
+  helpers take an optional `const StrIndex*` last and build an `IxRef` at their start; a short non-ASCII text has none.
+- `callMethod` no longer copies a str's text for each method call.
 
 ## Round 91 (main session, part 4): the language's open items (see `HANDOFF.md` §0z19)
 

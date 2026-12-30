@@ -11597,14 +11597,7 @@ What was wrong, in order of importance (details in CLAUDE.md "Round 93"):
    `decode()`, `raw_decode`'s class comparison. One guard and a direct `_json_scan` now.
 
 Found by the way, not done - **the next round's list, in order of what it would give**:
-- **Every str operation is O(n) per call.** `len(s)`, `s[i]`, `s[a:b]`, `s.find(x, i)` scan the string (`nypy::is_ascii` eight
-  bytes at a time for ASCII, `u8_len`/`u8_at_len` per character otherwise). On 240,000 characters: ASCII `s[i]` 5 us, `len`
-  10 us; non-ASCII `s[i]` 355 us, `len` 280 us, `find(x, i)` 560 us. A loop that indexes a long str is quadratic (a
-  tokenizer written in Nython over 100 KB of non-ASCII text: 15 s). The fix is a per-string analysis kept with the string:
-  the interpreter's `nyheap::Str` is immutable (its `s` is only ever constructed), so an `int8_t ascii`, a cached character
-  count and, for non-ASCII, a sparse table of byte offsets (one per 64 characters) can live in it and make `s[i]` O(64);
-  the helpers in include/NyStr.hpp take `const std::string&`, so they need an overload that gets the `Str`. The VM's strings
-  are values copied into every native call: check whether they are ever mutated in place before caching on them.
+- ~~**Every str operation is O(n) per call.**~~ done in §0z24 (the index of a long string).
 - **Instantiating a class**: an empty class 8,080 instructions, with an empty `__init__` 12,620, with four `self.x = v`
   21,400 (callgrind: no hot spot - OrderedMap lookups, malloc, string copies, TValue copies). A `Match` is 19K of
   `search`'s 60K. A native that builds an instance without `__init__` exists (`makeTbValue`: `newInstance` +
@@ -11619,3 +11612,43 @@ Found by the way, not done - **the next round's list, in order of what it would 
   attribute reads), `json.loads` of 200 records 2.6x slower on the VM than on the interpreter (value conversion in the
   bridge), a callable-instance key on the VM 3.9K more per call than a lambda (`vm_call` -> `invoke_method`).
 - Not measured on Windows.
+
+## §0z24 Round 93b (speed): the index of a long string
+
+"Indexation des chaînes". `len(s)`, `s[i]`, `s[a:b]`, `s.find(x, i)`, `count`, `startswith`, `charAt`, `substring` counted
+characters by walking the UTF-8 text from its start on every call (a loop over a long str was quadratic). Microseconds per
+operation on 270,000 ASCII / 180,000 non-ASCII characters (`scratchpad/vm_idx.py`: `s[k]`, `len(s)`, `s[k:k+5]`, `s.find("e", k)`):
+
+| | ASCII before -> after | non-ASCII before -> after |
+|---|---|---|
+| interpreter `s[i]` | 5 -> 0.2 | 355 -> 0.4 |
+| interpreter `len` | 10 -> 0.8 | 280 -> 0.7 |
+| interpreter `s[a:b]` | 6.6 -> 1.3 | 468 -> 1.5 |
+| interpreter `find(x, i)` | 22 -> 0.6 | 561 -> 9 (a miss scans to the end, as CPython's) |
+| VM `s[i]` | 10.9 -> 6.5 | 442 -> 14.5 |
+| VM `len` | ~19 | 236 -> 14.5 |
+
+(The VM's remaining time is the copy of the string it makes for every operation, plus one `memcmp` for non-ASCII text; an
+ASCII string there is as fast as before.)
+
+How: **`nypy::StrIndex`** (include/NyStr.hpp) is what one walk learns about one text - ASCII or not, its length in
+characters, and the byte offset of every 64th character (`marks`, 32 bits: a non-ASCII text of 4 GiB or more is not
+indexed). A character is found by `ix_byte` (a mark, then at most 63 steps), a byte offset turned into a character index by
+`ix_char` (binary search of the marks). `str_getitem`, `str_slice`, `str_find/rfind/count/startswith`, `str_method` and
+`str_chars` take an optional `const StrIndex*` last argument; **`IxRef`** is how they get one: the caller's, an ASCII one
+built on the stack, the shared one, or none (a short non-ASCII text: the old walk, which costs nothing there).
+- **Interpreter**: `nyheap::Str::ix`, made by the first indexing call of a string of 512 bytes or more (`strIx(Value)`,
+  `strChars(Value)` in NythonExecutor.hpp) and freed with the string. A str is immutable, which is what makes this safe;
+  **a new in-place mutation of a Str's `s` would have to drop `ix`**. `callMethod` copied the whole text for every method
+  call on a str (`std::string s = getStringValue(obj)`): it reads it in place now.
+- **VM and natives**: strings are values copied into each operation, so there is nothing to attach an index to:
+  `shared_index(s)` keeps one entry keyed by the text itself (size, then `memcmp` - never an address, a freed string's
+  successor reuses it), 512 bytes or more, up to 64 MiB. `len` on the VM goes through `str_chars`.
+- Not done: the VM copies a str per operation (a real fix is a shared immutable string in `VMVal`: a large refactor); `for ch
+  in s`, `x in s`, `s.split`/`join` on very long strings were not looked at; class instantiation cost is still ~8K+
+  instructions (§0z23's list).
+- Test: vm_audit158 (251 checks: every size around the thresholds 63/64/65 and 511/512/513, four alphabets with one- to
+  four-byte characters, negative indexes, IndexErrors, bounds past the ends, stepped slices, find/rfind/count/index/
+  startswith/endswith with start and end, a tokenizer loop, two texts of one length, texts grown and edited; passes under
+  python3).
+

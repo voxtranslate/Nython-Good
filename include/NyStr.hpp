@@ -18,6 +18,8 @@
 #include <cstdio>
 #include <cmath>
 #include <cstring>
+#include <memory>
+#include <mutex>
 
 namespace nypy {
 
@@ -102,6 +104,101 @@ inline int64_t u8_char_index(const std::string& s, size_t byte) {
     int64_t n = 0;
     for (size_t i = 0; i < byte && i < s.size(); i += u8_at_len(s, i)) n++;
     return n;
+}
+
+// ── the index of a long string (round 93) ───────────────────────────────
+// len(s), s[i], s[a:b] and s.find(x, i) count characters, and finding the
+// i-th character of UTF-8 text is a walk from the start: with the text
+// looked at again by each call a loop over a long string was quadratic
+// (240,000 non-ASCII characters: 350 us per s[i]). A StrIndex is what one
+// walk learns: whether the text is ASCII (then a character is a byte), its
+// character count, and where every 64th character starts, so any character
+// is found by walking at most 63 of them.
+//
+// A StrIndex describes ONE text, which must not change (str is immutable).
+// The interpreter keeps one with each long string it indexes (nyheap::Str);
+// everything else asks `shared_index`, one entry keyed by the text itself
+// (size and memcmp - never an address, which a freed string's successor
+// reuses). `IxRef` is how the functions below get one: the caller's, an
+// ASCII one made on the stack, a shared one, or none (a short non-ASCII text,
+// where the old code's walk costs nothing).
+constexpr size_t kIxMin = 512;          // shorter texts are not indexed
+constexpr unsigned kIxShift = 6;        // a mark every 64 characters
+struct StrIndex {
+    size_t bytes = 0;                   // the text's size when this was made
+    int64_t chars = 0;                  // its length in characters
+    bool ascii = false;                 // every byte below 0x80
+    std::vector<uint32_t> marks;        // non-ASCII: byte offset of character 64k
+};
+// Null for a non-ASCII text of 4 GiB or more (the marks are 32 bits).
+inline std::shared_ptr<StrIndex> str_index_build(const std::string& s) {
+    auto ix = std::make_shared<StrIndex>();
+    ix->bytes = s.size();
+    if (is_ascii(s)) { ix->ascii = true; ix->chars = (int64_t)s.size(); return ix; }
+    if ((uint64_t)s.size() >= 0xFFFFFFFFull) return nullptr;
+    ix->marks.reserve((s.size() >> kIxShift) + 2);
+    int64_t c = 0;
+    for (size_t i = 0; i < s.size(); i += u8_at_len(s, i), c++)
+        if ((c & 63) == 0) ix->marks.push_back((uint32_t)i);
+    ix->chars = c;
+    return ix;
+}
+// Byte offset of character k (0 <= k; s.size() when k is the length or past it).
+inline size_t ix_byte(const std::string& s, const StrIndex& ix, int64_t k) {
+    if (ix.ascii) return k < ix.chars ? (size_t)k : s.size();
+    if (k >= ix.chars) return s.size();
+    size_t b = ix.marks[(size_t)k >> kIxShift];
+    for (int64_t c = (k >> kIxShift) << kIxShift; c < k; c++) b += u8_at_len(s, b);
+    return b;
+}
+// Index of the first character starting at or after a byte offset (what
+// lower_bound over every offset gives; a byte that starts a character is its
+// own index).
+inline int64_t ix_char(const std::string& s, const StrIndex& ix, size_t byte) {
+    if (ix.ascii) return (int64_t)std::min(byte, s.size());
+    size_t m = (size_t)(std::upper_bound(ix.marks.begin(), ix.marks.end(), (uint32_t)std::min<size_t>(byte, 0xFFFFFFFEu)) - ix.marks.begin());
+    if (m == 0) return 0;
+    m--;
+    int64_t c = (int64_t)(m << kIxShift);
+    size_t b = ix.marks[m];
+    while (b < byte && b < s.size()) { b += u8_at_len(s, b); c++; }
+    return c;
+}
+// The one shared entry, for callers that have no string object to keep an
+// index with (the VM copies its strings; a native is handed a std::string).
+struct SharedIx { std::mutex m; std::string text; std::shared_ptr<const StrIndex> ix; };
+inline SharedIx& shared_ix_slot() { static SharedIx* p = new SharedIx; return *p; }
+inline std::shared_ptr<const StrIndex> shared_index(const std::string& s) {
+    if (s.size() < kIxMin) return nullptr;
+    SharedIx& c = shared_ix_slot();
+    {
+        std::lock_guard<std::mutex> g(c.m);
+        if (c.ix && c.text.size() == s.size() && std::memcmp(c.text.data(), s.data(), s.size()) == 0) return c.ix;
+    }
+    std::shared_ptr<const StrIndex> ix = str_index_build(s);
+    if (ix && s.size() <= ((size_t)64 << 20)) {
+        std::lock_guard<std::mutex> g(c.m);
+        c.text = s; c.ix = ix;
+    }
+    return ix;
+}
+struct IxRef {
+    StrIndex ascii_ix;                         // for ASCII text: no allocation
+    std::shared_ptr<const StrIndex> keep;
+    const StrIndex* p = nullptr;               // null: a short non-ASCII text
+    IxRef(const IxRef&) = delete;
+    IxRef& operator=(const IxRef&) = delete;
+    IxRef(const std::string& s, const StrIndex* given) {
+        if (given && given->bytes == s.size()) { p = given; return; }
+        if (is_ascii(s)) { ascii_ix.bytes = s.size(); ascii_ix.chars = (int64_t)s.size(); ascii_ix.ascii = true; p = &ascii_ix; return; }
+        if (s.size() >= kIxMin) { keep = shared_index(s); p = keep.get(); }
+    }
+};
+// len(s) in characters.
+inline int64_t str_chars(const std::string& s, const StrIndex* given = nullptr) {
+    if (given && given->bytes == s.size()) return given->chars;
+    IxRef r(s, nullptr);
+    return r.p ? r.p->chars : (int64_t)u8_len(s);
 }
 
 // ── slices ──────────────────────────────────────────────────────────────
@@ -325,10 +422,17 @@ inline Bounds adjust_bounds(int64_t len, bool has_start, int64_t start, bool has
     return {start, end};
 }
 // Converts [start,end) character bounds to byte offsets (ASCII: identity).
-struct ByteView { size_t b0, b1; bool ascii; std::vector<size_t> offs; };
-inline ByteView byte_view(const std::string& s, int64_t start, int64_t end) {
-    ByteView v; v.ascii = is_ascii(s);
+struct ByteView { size_t b0, b1; bool ascii; std::vector<size_t> offs; const StrIndex* ix = nullptr; };
+inline ByteView byte_view(const std::string& s, int64_t start, int64_t end, const StrIndex* ix = nullptr) {
+    ByteView v; v.ascii = ix ? ix->ascii : is_ascii(s);
     if (v.ascii) { v.b0 = (size_t)start; v.b1 = (size_t)std::max(start, end); return v; }
+    if (ix) {   // round 93: found by the index, not by walking the whole text
+        v.ix = ix;
+        int64_t n = ix->chars, a = std::min(start, n);
+        v.b0 = ix_byte(s, *ix, a);
+        v.b1 = ix_byte(s, *ix, std::max(std::min(end, n), a));
+        return v;
+    }
     v.offs = u8_offsets(s);
     int64_t n = (int64_t)v.offs.size() - 1;
     v.b0 = v.offs[(size_t)std::min(start, n)];
@@ -337,47 +441,51 @@ inline ByteView byte_view(const std::string& s, int64_t start, int64_t end) {
 }
 inline int64_t to_char_index(const ByteView& v, const std::string& s, size_t byte) {
     if (v.ascii) return (int64_t)byte;
+    if (v.ix) return ix_char(s, *v.ix, byte);
     auto it = std::lower_bound(v.offs.begin(), v.offs.end(), byte);
-    (void)s;
     return (int64_t)(it - v.offs.begin());
 }
-inline int64_t str_find(const std::string& s, const std::string& sub, bool hs = false, int64_t st = 0, bool he = false, int64_t en = 0) {
-    int64_t len = is_ascii(s) ? (int64_t)s.size() : (int64_t)u8_len(s);
+inline int64_t str_find(const std::string& s, const std::string& sub, bool hs = false, int64_t st = 0, bool he = false, int64_t en = 0, const StrIndex* given = nullptr) {
+    IxRef R(s, given); const StrIndex* ix = R.p;
+    int64_t len = ix ? ix->chars : (int64_t)u8_len(s);
     Bounds b = adjust_bounds(len, hs, st, he, en);
     if (b.start > len) return -1;
-    ByteView v = byte_view(s, b.start, b.end);
+    ByteView v = byte_view(s, b.start, b.end, ix);
     if (b.end - b.start < 0) return -1;
     if (v.b1 - v.b0 < sub.size()) return sub.empty() && b.start <= b.end ? b.start : -1;
     size_t p = s.find(sub, v.b0);
     if (p == std::string::npos || p + sub.size() > v.b1) return -1;
     return to_char_index(v, s, p);
 }
-inline int64_t str_rfind(const std::string& s, const std::string& sub, bool hs = false, int64_t st = 0, bool he = false, int64_t en = 0) {
-    int64_t len = is_ascii(s) ? (int64_t)s.size() : (int64_t)u8_len(s);
+inline int64_t str_rfind(const std::string& s, const std::string& sub, bool hs = false, int64_t st = 0, bool he = false, int64_t en = 0, const StrIndex* given = nullptr) {
+    IxRef R(s, given); const StrIndex* ix = R.p;
+    int64_t len = ix ? ix->chars : (int64_t)u8_len(s);
     Bounds b = adjust_bounds(len, hs, st, he, en);
     if (b.start > len || b.end < b.start) return -1;
-    ByteView v = byte_view(s, b.start, b.end);
+    ByteView v = byte_view(s, b.start, b.end, ix);
     if (v.b1 - v.b0 < sub.size()) return -1;
     if (sub.empty()) return b.end;
     size_t p = s.rfind(sub, v.b1 - sub.size());
     if (p == std::string::npos || p < v.b0) return -1;
     return to_char_index(v, s, p);
 }
-inline int64_t str_count(const std::string& s, const std::string& sub, bool hs = false, int64_t st = 0, bool he = false, int64_t en = 0) {
-    int64_t len = is_ascii(s) ? (int64_t)s.size() : (int64_t)u8_len(s);
+inline int64_t str_count(const std::string& s, const std::string& sub, bool hs = false, int64_t st = 0, bool he = false, int64_t en = 0, const StrIndex* given = nullptr) {
+    IxRef R(s, given); const StrIndex* ix = R.p;
+    int64_t len = ix ? ix->chars : (int64_t)u8_len(s);
     Bounds b = adjust_bounds(len, hs, st, he, en);
     if (b.start > len || b.end < b.start) return 0;
     if (sub.empty()) return b.end - b.start + 1;
-    ByteView v = byte_view(s, b.start, b.end);
+    ByteView v = byte_view(s, b.start, b.end, ix);
     int64_t n = 0;
     for (size_t p = s.find(sub, v.b0); p != std::string::npos && p + sub.size() <= v.b1; p = s.find(sub, p + sub.size())) n++;
     return n;
 }
-inline bool str_startswith(const std::string& s, const std::vector<std::string>& prefixes, bool hs = false, int64_t st = 0, bool he = false, int64_t en = 0, bool ends = false) {
-    int64_t len = is_ascii(s) ? (int64_t)s.size() : (int64_t)u8_len(s);
+inline bool str_startswith(const std::string& s, const std::vector<std::string>& prefixes, bool hs = false, int64_t st = 0, bool he = false, int64_t en = 0, bool ends = false, const StrIndex* given = nullptr) {
+    IxRef R(s, given); const StrIndex* ix = R.p;
+    int64_t len = ix ? ix->chars : (int64_t)u8_len(s);
     Bounds b = adjust_bounds(len, hs, st, he, en);
     if (b.start > len || b.end < b.start) return false;
-    ByteView v = byte_view(s, b.start, b.end);
+    ByteView v = byte_view(s, b.start, b.end, ix);
     size_t n = v.b1 >= v.b0 ? v.b1 - v.b0 : 0;
     for (auto& p : prefixes) {
         if (p.size() > n) continue;
@@ -585,24 +693,41 @@ inline std::string str_reverse(const std::string& s) {
 inline std::string str_repeat(const std::string& s, int64_t n) { return repeat_str(s, n); }
 
 // ── indexing and slicing in characters ──────────────────────────────────
-inline std::string str_getitem(const std::string& s, int64_t i) {
+inline std::string str_getitem(const std::string& s, int64_t i, const StrIndex* given = nullptr) {
     // s[i] with i >= 0 needs only the first i + 1 characters to be ASCII.
-    if (i >= 0 && (uint64_t)i < s.size() && ascii_prefix(s, (size_t)i + 1)) return std::string(1, s[(size_t)i]);
-    if (is_ascii(s)) {
-        int64_t n = (int64_t)s.size();
-        if (!seq_index(n, i)) raise("IndexError", "string index out of range");
-        return std::string(1, s[(size_t)i]);
+    if (!given && i >= 0 && (uint64_t)i < s.size() && ascii_prefix(s, (size_t)i + 1)) return std::string(1, s[(size_t)i]);
+    IxRef R(s, given);
+    if (R.p) {   // round 93: an index (the caller's, an ASCII one, or the shared one)
+        const StrIndex& ix = *R.p;
+        if (!seq_index(ix.chars, i)) raise("IndexError", "string index out of range");
+        if (ix.ascii) return std::string(1, s[(size_t)i]);
+        size_t b = ix_byte(s, ix, i);
+        return s.substr(b, u8_at_len(s, b));
     }
     auto offs = u8_offsets(s);
     int64_t n = (int64_t)offs.size() - 1;
     if (!seq_index(n, i)) raise("IndexError", "string index out of range");
     return s.substr(offs[(size_t)i], offs[(size_t)i + 1] - offs[(size_t)i]);
 }
-inline std::string str_slice(const std::string& s, bool hs, int64_t start, bool he, int64_t stop, int64_t step = 1) {
+inline std::string str_slice(const std::string& s, bool hs, int64_t start, bool he, int64_t stop, int64_t step = 1, const StrIndex* given = nullptr) {
     // s[a:b] with 0 <= a <= b: only the first b characters matter.
-    if (step == 1 && hs && he && start >= 0 && stop >= start && ascii_prefix(s, (size_t)std::min<uint64_t>((uint64_t)stop, s.size())))
+    if (!given && step == 1 && hs && he && start >= 0 && stop >= start && ascii_prefix(s, (size_t)std::min<uint64_t>((uint64_t)stop, s.size())))
         return (uint64_t)start >= s.size() ? std::string() : s.substr((size_t)start, (size_t)(stop - start));
-    bool ascii = is_ascii(s);
+    IxRef R(s, given);
+    if (R.p && (step == 1 || R.p->ascii)) {   // round 93: found by the index
+        const StrIndex& ix = *R.p;
+        int64_t n = slice_adjust(ix.chars, hs, start, he, stop, step);
+        if (n <= 0) return std::string();
+        if (step == 1) {
+            size_t b0 = ix_byte(s, ix, start);
+            return s.substr(b0, ix_byte(s, ix, start + n) - b0);
+        }
+        std::string r;
+        r.reserve((size_t)n);
+        for (int64_t k = 0, i = start; k < n; k++, i += step) r += s[(size_t)i];
+        return r;
+    }
+    bool ascii = R.p ? R.p->ascii : is_ascii(s);
     std::vector<size_t> offs;
     int64_t len;
     if (ascii) len = (int64_t)s.size(); else { offs = u8_offsets(s); len = (int64_t)offs.size() - 1; }
@@ -714,7 +839,7 @@ inline size_t str_kw_slot(const std::string& m, const std::string& k) {
     return 0;
 }
 
-inline bool str_method(const std::string& s, const std::string& m, const std::vector<SArg>& a, SRes& out) {
+inline bool str_method(const std::string& s, const std::string& m, const std::vector<SArg>& a, SRes& out, const StrIndex* ix = nullptr) {
     const size_t n = a.size();
     // The method name against each literal: length first, no strlen.
     auto M = [&m](const auto& lit) { return m.size() == sizeof(lit) - 1 && std::memcmp(m.data(), lit, sizeof(lit) - 1) == 0; };
@@ -800,9 +925,9 @@ inline bool str_method(const std::string& s, const std::string& m, const std::ve
         bool hs, he; int64_t st = 0, en = 0;
         opt_int(1, hs, st); opt_int(2, he, en);
         int64_t r;
-        if (M("count")) { out = sres_int(str_count(s, sub, hs, st, he, en)); return true; }
+        if (M("count")) { out = sres_int(str_count(s, sub, hs, st, he, en, ix)); return true; }
         bool rev = M("rfind") || M("rindex");
-        r = rev ? str_rfind(s, sub, hs, st, he, en) : str_find(s, sub, hs, st, he, en);
+        r = rev ? str_rfind(s, sub, hs, st, he, en, ix) : str_find(s, sub, hs, st, he, en, ix);
         if (r < 0 && (M("index") || M("rindex"))) raise("ValueError", "substring not found");
         out = sres_int(r); return true;
     }
@@ -814,7 +939,7 @@ inline bool str_method(const std::string& s, const std::string& m, const std::ve
         else raise("TypeError", m + " first arg must be str or a tuple of str, not " + a[0].tname);
         bool hs, he; int64_t st = 0, en = 0;
         opt_int(1, hs, st); opt_int(2, he, en);
-        out = sres_bool(str_startswith(s, ps, hs, st, he, en, m[0] == 'e'));
+        out = sres_bool(str_startswith(s, ps, hs, st, he, en, m[0] == 'e', ix));
         return true;
     }
     if (M("contains") || M("__contains__") || M("includes")) { need(1, 1); out = sres_bool(s.find(str_at(0)) != std::string::npos); return true; }
@@ -835,27 +960,27 @@ inline bool str_method(const std::string& s, const std::string& m, const std::ve
     if (M("expandtabs")) { need(0, 1); out = sres_str(str_expandtabs(s, n ? int_at(0) : 8)); return true; }
     if (M("encode") || M("decode")) { out = sres_str(s); return true; }
     // ── Nython extras (kept on both engines)
-    if (M("length") || M("size") || M("len")) { out = sres_int((int64_t)str_width(s)); return true; }
+    if (M("length") || M("size") || M("len")) { out = sres_int(str_chars(s, ix)); return true; }
     if (M("reverse") || M("reversed")) { out = sres_str(str_reverse(s)); return true; }
     if (M("repeat")) { need(1, 1); out = sres_str(repeat_str(s, int_at(0))); return true; }
     if (M("charAt") || M("char_at")) {
         // Lenient, as it always was: out of range reads "".
         need(1, 1);
         int64_t i = int_at(0);
-        int64_t len = (int64_t)str_width(s);
-        out = sres_str(i >= 0 && i < len ? str_getitem(s, i) : std::string());
+        int64_t len = str_chars(s, ix);
+        out = sres_str(i >= 0 && i < len ? str_getitem(s, i, ix) : std::string());
         return true;
     }
     if (M("substring") || M("substr")) {
         // (start, length), as on the interpreter since the start.
         need(0, 2);
         int64_t st = n >= 1 ? int_at(0) : 0;
-        int64_t len = (int64_t)str_width(s);
+        int64_t len = str_chars(s, ix);
         if (st < 0) st = std::max<int64_t>(0, st + len);
         if (st > len) st = len;
         int64_t cnt = n >= 2 ? int_at(1) : len - st;
         if (cnt < 0) cnt = 0;
-        out = sres_str(str_slice(s, true, st, true, std::min(len, st + cnt), 1));
+        out = sres_str(str_slice(s, true, st, true, std::min(len, st + cnt), 1, ix));
         return true;
     }
     if (M("slice")) {
@@ -865,7 +990,7 @@ inline bool str_method(const std::string& s, const std::string& m, const std::ve
         bool ha, hb; int64_t st = 0, en = 0, step = 1;
         opt_int(0, ha, st); opt_int(1, hb, en);
         if (n >= 3 && a[2].k != SArg::NONE) step = int_at(2);
-        out = sres_str(str_slice(s, ha, st, hb, en, step));
+        out = sres_str(str_slice(s, ha, st, hb, en, step, ix));
         return true;
     }
     if (M("to_float") || M("to_number")) {

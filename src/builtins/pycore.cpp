@@ -129,7 +129,7 @@ Value dispatch_pycore(NythonExecutor& E, const std::string& name, std::vector<Va
             if (E.metaCall(v, "__len__", {}, ctx, r)) return r;
         }
         if (auto* bo = E.bytesOf(v)) return intValue((int64_t)bo->s.size());
-        if (E.isStringValue(v)) return intValue((int64_t)nypy::u8_len(*(std::string*)v.value.p));
+        if (E.isStringValue(v)) return intValue(E.strChars(v));
         // A generator has no length (it is lazy), as in Python.
         if (nygen::is_gen(v)) E.pyRaise("TypeError", "object of type '" + E.typeNameOf(v) + "' has no len()");
         if (Container* c = E.contOf(v)) {

@@ -355,6 +355,25 @@ struct NythonExecutor {
     }
     bool isBytesValue(const Value& v) const { return bytesOf(v) != nullptr; }
 
+    // Round 93: the index of a long str's text (NyStr.hpp: StrIndex), made by
+    // the first call and kept with the string, which is immutable. Null for a
+    // short text or a value that is not a str of this executor.
+    const nypy::StrIndex* strIx(const Value& v) {
+        if (v.type != ValueType::USERDATA || heapKind(v) != HK_STR) return nullptr;
+        auto* so = static_cast<nyheap::Str*>(v.value.o);
+        if (so->s.size() < nypy::kIxMin) return nullptr;
+        if (!so->ix) {
+            auto b = nypy::str_index_build(so->s);
+            if (!b) return nullptr;
+            so->ix = new nypy::StrIndex(std::move(*b));
+        }
+        return so->ix;
+    }
+    // len() of a str value in characters.
+    int64_t strChars(const Value& v) {
+        return nypy::str_chars(*static_cast<const std::string*>(v.value.p), strIx(v));
+    }
+
     Value makeStringValue(const std::string& s) {
         if (s.size() <= 1) {
             int k = s.empty() ? 256 : (unsigned char)s[0];
@@ -1541,7 +1560,7 @@ public:   // NythonExecutor is a struct: members default to public
             int64_t len = -1;
             if ((uc = contOf(val)) && !isGenCont(uc)) len = seqLen(uc);
             else if (string_ptrs_.count(val.value.p) && val.type == ValueType::USERDATA)
-                len = (int64_t)nypy::u8_len(*static_cast<std::string*>(val.value.p));
+                len = strChars(val);
             int n = vd->unpack;
             if (len >= 0 && n >= 0 && len > n)
                 pyRaise("ValueError", "too many values to unpack (expected " + std::to_string(n) + ")");
@@ -4337,7 +4356,8 @@ public:   // NythonExecutor is a struct: members default to public
             Num k;
             if (!asNum(idx, k) || k.k == 3) pyRaise("TypeError", "string indices must be integers, not '" + typeNameOf(idx) + "'");
             int64_t i = k.k == 1 ? k.i : (numIsNeg(k) ? INT64_MIN / 2 : INT64_MAX / 2);
-            return makeStringValue(nyCall([&] { return nypy::str_getitem(s, i); }));
+            const nypy::StrIndex* six = strIx(obj);
+            return makeStringValue(nyCall([&] { return nypy::str_getitem(s, i, six); }));
         }
         // List/Map indexing with negative index support
         if (Container* cont = contOf(obj)) {
@@ -4435,7 +4455,7 @@ public:   // NythonExecutor is a struct: members default to public
         } else if (isStringValue(obj)) {
             Num k;
             if (asNum(idx, k) && k.k == 1) {
-                int64_t n = (int64_t)nypy::u8_len(*(std::string*)obj.value.p);
+                int64_t n = strChars(obj);
                 int64_t j = k.i < 0 ? k.i + n : k.i;
                 if (j < 0 || j >= n) return false;
             }
@@ -6452,7 +6472,8 @@ public:   // NythonExecutor is a struct: members default to public
         sa.reserve(sargs->size());
         for (auto& a : *sargs) sa.push_back(toSArg(a, ctx));
         nypy::SRes r;
-        if (nyCall([&] { return nypy::str_method(s, method_name, sa, r); })) { out = fromSRes(r); return true; }
+        const nypy::StrIndex* six = strIx(obj);
+        if (nyCall([&] { return nypy::str_method(s, method_name, sa, r, six); })) { out = fromSRes(r); return true; }
         return false;
     }
 
@@ -6557,7 +6578,13 @@ public:   // NythonExecutor is a struct: members default to public
         if (auto* bo = bytesOf(obj)) return bytesMethodCall(obj, bo, method_name, args, kw_args_in, ctx);
         // Built-in string methods
         if (obj.type == ValueType::USERDATA && obj.value.p) {
-            std::string s = getStringValue(obj);
+            // round 93: a str's own text is read in place (obj holds it); the
+            // copy this made was O(n) per method call on a long string
+            std::string s_copy;
+            const std::string* sp;
+            if (heapKind(obj) == HK_STR) sp = &static_cast<nyheap::Str*>(obj.value.o)->s;
+            else { s_copy = getStringValue(obj); sp = &s_copy; }
+            const std::string& s = *sp;
             bool is_string = string_ptrs_.count(obj.value.p) || (!func_names.count(obj.value.p) && !instance_to_class.count(obj.value.p));
             if (is_string) {
                 Value sr;

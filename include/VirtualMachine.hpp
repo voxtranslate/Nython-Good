@@ -6175,7 +6175,7 @@ private:
             if(!vm_lazy_arg(a[0])&&!iterate){
                 int64_t len=-1;
                 if(a[0].type==VMType::LIST&&a[0].list) len=(int64_t)a[0].list->size();
-                else if(a[0].type==VMType::STRING) len=(int64_t)nypy::u8_len(a[0].s);
+                else if(a[0].type==VMType::STRING) len=nypy::str_chars(a[0].s);
                 if(len>=0&&n>=0&&len>n)
                     throw_exception(make_exception("ValueError",{VMVal::make_str("too many values to unpack (expected "+std::to_string(n)+")")}));
                 if(len>=0&&n>=0&&len<n)
@@ -14040,7 +14040,7 @@ private:
             if(i<0||i>=n) return false;
         }
         if(obj.type==VMType::STRING&&(idx.type==VMType::INT||idx.type==VMType::BOOL)){
-            int64_t n=(int64_t)nypy::u8_len(obj.s), i=index_of(idx,"string");
+            int64_t n=nypy::str_chars(obj.s), i=index_of(idx,"string");
             if(i<0) i+=n;
             if(i<0||i>=n) return false;
         }
@@ -17331,7 +17331,7 @@ private:
             if(a.empty()) vm->raise_native_exception("TypeError","len() takes exactly one argument (0 given)");
             const VMVal& v=a[0];
             switch(v.type){
-                case VMType::STRING: return VMVal::make_int((int64_t)nypy::str_width(v.s));
+                case VMType::STRING: return VMVal::make_int((int64_t)nypy::str_chars(v.s));
                 case VMType::BYTES: return VMVal::make_int((int64_t)v.bdata().size());
                 case VMType::LIST: return VMVal::make_int(v.list?(int64_t)v.list->size():0);
                 case VMType::MAP: { int64_t n=0; if(v.map) for(auto& kv:*v.map) if(!vm_internal_key(kv.first)) n++; return VMVal::make_int(n); }
