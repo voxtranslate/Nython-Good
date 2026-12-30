@@ -4454,15 +4454,24 @@ public:
     // tries again and reports it.
     static nython::node::node_ptr shared_prelude_ast() {
         static std::mutex mu;
-        static nython::node::node_ptr ast;
+        // (kept for the life of the process and never destroyed: freeing ~100,000 nodes at exit was a tenth of `-c pass`)
+        static nython::node::node_ptr& ast=*new nython::node::node_ptr();
         std::lock_guard<std::mutex> lk(mu);
         if(ast) return ast;
-        auto source=nython::reader::SourceCode::from_text(std::string(nyrt::prelude_source()),"stdin");
+        // round 92: the tree is kept beside the library (NyAstCache.hpp) - the
+        // prelude's lexing and parsing were two thirds of every start
+        nypyfront::CacheScope cache_scope;
+        std::string text(nyrt::prelude_source());
+        nyast::Probe pc=nyast::Probe::for_text("_nyprelude.ny",text,"stdin");
+        ast=pc.load();
+        if(ast) return ast;
+        auto source=nython::reader::SourceCode::from_text(text,"stdin");
         auto reporter=std::make_shared<nython::exception::Reporter>(source);
         auto lx=std::make_shared<nython::lexer::Lexer>(source);
         lx->tokenize();
         nython::parser::Parser pr(reporter.get(),nullptr,lx.get());
         ast=pr.parse();
+        if(ast) pc.store(ast);
         return ast;
     }
     // The Nython prelude (include/NyPrelude.hpp) - the same text the
@@ -6730,12 +6739,19 @@ private:
         if(chunk!="base"&&chunk!="os"&&chunk!="buffer"&&chunk!="posix"&&chunk!="audit"&&chunk!="syntax") load_mirror("base");   // (round 80: "os" needs no mirror base; round 84: nor "buffer"; round 85: nor "posix"; round 86: nor "audit"; round 88: nor "syntax")
         if(chunk=="dictview") load_mirror("dict");
         try {
-            auto source=nython::reader::SourceCode::from_text(nyrt::builtin_mirror_chunk(chunk),"stdin");
-            auto reporter=std::make_shared<nython::exception::Reporter>(source);
-            auto lx=std::make_shared<nython::lexer::Lexer>(source);
-            lx->tokenize();
-            auto pr=std::make_shared<nython::parser::Parser>(reporter.get(),(nython::Runnable*)this,lx.get());
-            auto ast=pr->parse();
+            std::string chunk_text=nyrt::builtin_mirror_chunk(chunk);
+            nypyfront::CacheScope cache_scope;   // round 92: its tree is kept beside the library (NyAstCache.hpp)
+            nyast::Probe pc=nyast::Probe::for_text("_nymirror_"+chunk+".ny",chunk_text,"stdin");
+            nython::node::node_ptr ast=pc.load();
+            if(!ast){
+                auto source=nython::reader::SourceCode::from_text(chunk_text,"stdin");
+                auto reporter=std::make_shared<nython::exception::Reporter>(source);
+                auto lx=std::make_shared<nython::lexer::Lexer>(source);
+                lx->tokenize();
+                auto pr=std::make_shared<nython::parser::Parser>(reporter.get(),(nython::Runnable*)this,lx.get());
+                ast=pr->parse();
+                if(ast) pc.store(ast);
+            }
             if(!ast) return;
             prelude_asts_.push_back(ast);
             Compiler c; auto code=c.compile(ast);

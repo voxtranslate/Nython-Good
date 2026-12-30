@@ -11534,3 +11534,36 @@ the empty program is 188M / 214M; deserializing the eight modules' trees is 72M,
 - Not done: the quoted-import path and module top-level execution are still the cost of startup; an entry is not shared between
   32-bit and 64-bit builds (the id says which); nothing was measured on Windows (the Windows build compiles the same code:
   `struct stat`, `fopen` binary); the pycache directory of an installation under a read-only prefix silently stores nothing.
+
+### §0z22 part 2: module execution and start-up (round 92)
+
+"Exécution des modules": a callgrind profile of an empty program and of `import collections` found the cost was not in the
+modules' own top-level code but in what ran around it. In order of what it gave (instructions, interpreter / VM):
+
+| what | before | after |
+|---|---|---|
+| `-c pass` (every start) | 188M / 214M | 62M / 88M (wall 42 -> 12 ms, 52 -> 17 ms) |
+| `import re, datetime, json, csv, os, tempfile, collections, logging` | 1,054M / 981M | 446M / 418M (wall 223 -> 75 ms, 203 -> 71 ms) |
+| `import sys` | 11.5 ms / 6 ms | 5 ms / 3.5 ms |
+
+- **The prelude's parse was 124M of the 188M** (`VirtualMachine::shared_prelude_ast`, the exception-class stub, the lazily loaded
+  mirror chunks): cached with `nyast::Probe::for_text` in the installation's library directory (CLAUDE.md "Round 92 (speed): the
+  cache of parsed modules"). What is left of start-up is the entry's deserialization (27M, a third), the VM's compile of the
+  prelude (18M), the prelude's own execution and `registerBuiltins`.
+- **`DECLARE_ENUM_WITH_TYPE` made its name maps `static` in a header** (include/Definitions.hpp, used by IToken.hpp): each of ~90
+  translation units built three maps from the enumerator text with a stringstream at every start, and destroyed them at exit:
+  17.8M instructions. They are `inline` variables now. **No header may define a `static` table that is built at start-up**:
+  look for `static std::map/unordered_map/set ... = {` or a constructor call in headers when `-c pass` grows.
+- **lib/builtins.ny** filled ~1,600 names through `globals()[k] = v` (a Python-level `__setitem__`: 3 us a name, 5 of the 11 ms
+  of `import sys`, which nearly every module imports); it binds them on the namespace's module object (`__ny_globals_of__`).
+- The prelude's tree is allocated once and never freed (a tenth of what was left).
+- Where a `collections`/`abc` import still spends (interpreter, Nython-level `--profile` and callgrind), for the next round:
+  class creation through `ABCMeta.__new__` (`_abstract_set` builds `C.__dict__` - a *copy* - for every class of the MRO),
+  `_ny_slots_of` (`getattr(c, "__dict__")` per MRO entry for each class with `__slots__`), `_ny_copy_wrapped` for every
+  `@staticmethod`/`@classmethod` (four `getattr`s, two of them through `_ny_fn_info`, which builds the whole parameter
+  description: 3.7 us), `sys.modules`' first construction. A native "own attribute of a class without copying its dict" would
+  serve the first two. Deserializing a function's body lazily (only when it is first called) would cut the 27M start-up
+  entry read on the interpreter; the VM compiles every body, so it would not help there.
+- Not done: nothing measured on Windows (the same code builds there; the library directory of an installation under
+  `Program Files` may not be writable by the user - then the prelude is parsed as before, 3x the start-up instructions: ship the
+  entries with the installer, built by running `nython -c pass` once at install time).

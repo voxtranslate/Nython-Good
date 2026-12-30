@@ -57,6 +57,10 @@ namespace nyast {
 class Probe {
 public:
     explicit Probe(const std::string& path);
+    // Source that is no file (the startup prelude): `name` is its cache entry's
+    // place in the installation's library directory (never a file read),
+    // `text` the source, `token_name` what its tokens are located under.
+    static Probe for_text(const std::string& name, const std::string& text, const std::string& token_name);
     bool enabled() const { return on_; }
     // the tree an earlier import stored for exactly this file, or null
     nython::node::node_ptr load();
@@ -64,7 +68,8 @@ public:
     void store(const nython::node::node_ptr& ast);
 private:
     nython::node::node_ptr load_entry();
-    std::string path_, src_;
+    Probe() = default;
+    std::string path_, src_, name_;   // name_: what the tokens say (the path for a file)
     uint64_t src_hash_ = 0, flags_ = 0;
     bool on_ = false;
 };

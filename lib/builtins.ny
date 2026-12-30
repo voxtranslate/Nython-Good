@@ -15,12 +15,26 @@
 # for sys.modules["builtins"] before it has the attribute - round 84)
 _ny_me = _ny_modules()[__name__]
 _ny_g = _ny_ns = globals()
-for _ny_k, _ny_v in _ny_builtins_dict().items():
-    if _ny_k not in ("__name__", "__file__", "__doc__", "__package__", "__path__"):
+# round 92: ~1,600 names, bound in the registry's module and in the namespace (a program that
+# imports builtins before anything else is given the namespace, not the registry's placeholder).
+# The namespace is bound through its module object: `_ny_g[k] = v` is a Python-level __setitem__
+# (3 us a name, 5 of the 11 ms `import sys` took); the names are filtered once, not per name.
+_ny_o = getattr(_ny_g, "__ny_globals_of__", None)
+_ny_items = _ny_builtins_dict()
+for _ny_k in ("__name__", "__file__", "__doc__", "__package__", "__path__"):
+    _ny_items.pop(_ny_k, None)
+if _ny_o is None:
+    for _ny_k, _ny_v in _ny_items.items():
         setattr(_ny_me, _ny_k, _ny_v)
-        # also in the module's own namespace: a program that imports builtins before anything else
-        # (before sys's setup imported it) is given the namespace, not the registry's placeholder
         _ny_g[_ny_k] = _ny_v
+else:
+    _ny_same = _ny_o is _ny_me
+    for _ny_k, _ny_v in _ny_items.items():
+        setattr(_ny_me, _ny_k, _ny_v)
+        if not _ny_same:
+            setattr(_ny_o, _ny_k, _ny_v)
+    del _ny_same
+del _ny_items
 setattr(_ny_me, "__import__", __import__)
 setattr(_ny_me, "__debug__", __debug__)
 _ny_g["__import__"] = __import__

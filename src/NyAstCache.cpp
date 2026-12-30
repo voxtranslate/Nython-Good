@@ -639,7 +639,7 @@ static node_ptr deserialize_as(const std::string& payload, const std::string& st
 node_ptr deserialize(const std::string& payload) { return deserialize_as(payload, std::string(), std::string()); }
 
 // ── public: one import ─────────────────────────────────────────────────────
-Probe::Probe(const std::string& path) : path_(path) {
+Probe::Probe(const std::string& path) : path_(path), name_(path) {
     if (!env_enabled() || binary_stamp() == 0) { log("off", path); return; }
     if (nython::DynamicLangRegistry::instance().version() != 0) { log("off", path, "(language extensions)"); return; }   // they change the parser
     if (!nython::scope::warn_filter().empty()) { log("off", path, "(scope warnings)"); return; }                         // -W nython-scope / NY_SCOPE_WARN
@@ -656,6 +656,29 @@ Probe::Probe(const std::string& path) : path_(path) {
     src_hash_ = hash64(src_.data(), src_.size());
     flags_ = flags_key();
     on_ = true;
+}
+
+Probe Probe::for_text(const std::string& name, const std::string& text, const std::string& token_name) {
+    Probe p;
+    p.path_ = name;
+    p.name_ = token_name;
+    if (!env_enabled() || binary_stamp() == 0) { log("off", name); return p; }
+    if (nython::DynamicLangRegistry::instance().version() != 0) { log("off", name, "(language extensions)"); return p; }
+    if (!nython::scope::warn_filter().empty()) { log("off", name, "(scope warnings)"); return p; }
+    // the entry lives in the installation's own library: the first directory of
+    // the standard library's search path that holds it (never NYTHONPATH's)
+    std::string dir;
+    for (auto& d : nyrt::stdlib_dirs()) {
+        FILE* f = std::fopen((d + "stdlib.ny").c_str(), "rb");
+        if (f) { std::fclose(f); dir = d; break; }
+    }
+    if (dir.empty()) return p;
+    p.path_ = dir + name;
+    p.src_ = text;
+    p.src_hash_ = hash64(p.src_.data(), p.src_.size());
+    p.flags_ = flags_key() & ~(uint64_t)8;   // the parse does not depend on the program's spelling of True/None
+    p.on_ = true;
+    return p;
 }
 
 node_ptr Probe::load() {
@@ -691,10 +714,10 @@ node_ptr Probe::load_entry() {
     p += fnlen;
     if (!get64(p, e, payload_hash) || !getvar(p, e, payload_len) || payload_len != (uint64_t)(e - p)) return nullptr;
     if (hash64(p, (size_t)payload_len) != payload_hash) return nullptr;
-    node_ptr ast = deserialize_as(std::string((const char*)p, (size_t)payload_len), stored_path, path_);
+    node_ptr ast = deserialize_as(std::string((const char*)p, (size_t)payload_len), stored_path, name_);
     if (!ast) return nullptr;
     nython::parser::bump_counters(counters);
-    if (is_py) nython::scope::register_python_file(path_);
+    if (is_py) nython::scope::register_python_file(name_);
     return ast;
 }
 
@@ -709,12 +732,12 @@ void Probe::store(const node_ptr& ast) {
     putvar(o, flags_);
     putvar(o, src_.size());
     put64(o, src_hash_);
-    putvar(o, nython::scope::python_source(path_, src_) ? 1 : 0);
+    putvar(o, name_ == path_ && nython::scope::python_source(path_, src_) ? 1 : 0);
     int counters[7];
     nython::parser::counters(counters);
     for (int k = 0; k < 7; k++) putvar(o, (uint64_t)counters[k]);
-    putvar(o, path_.size());
-    o += path_;
+    putvar(o, name_.size());
+    o += name_;
     put64(o, hash64(payload.data(), payload.size()));
     putvar(o, payload.size());
     o += payload;

@@ -324,7 +324,10 @@ p_rc, p_out, p_err = run(["drive.ny"], D4, {"PYTHONPYCACHEPREFIX": PFX})
 found = []
 for root, dirs, files in os.walk(PFX):
     found += [f for f in files if f.endswith(".nython-ast")]
-check("PYTHONPYCACHEPREFIX: the entry is under the prefix", len(found) == 1 and entries(D4) == [], str(found) + str(entries(D4)))
+# (the startup prelude's own entries - "_nyprelude.ny", "_nyexc.ny" - follow the prefix too)
+check("PYTHONPYCACHEPREFIX: the entry is under the prefix",
+      [f for f in found if not f.startswith("_ny")] == ["astc_b.ny.nython-ast"] and "_nyprelude.ny.nython-ast" in found and entries(D4) == [],
+      str(found) + str(entries(D4)))
 p2_rc, p2_out, p2_err = run(["drive.ny"], D4, {"PYTHONPYCACHEPREFIX": PFX})
 check("...and read from there", what(p2_err, "astc_b.ny") == ["hit"] and p2_out.strip() == "42", str(events(p2_err)))
 run(["drive.ny"], D4)   # makes the entry beside the source
@@ -395,6 +398,53 @@ check("library imports: the same output", l1[1] == l2[1] and l1[1].strip() == "c
 lib_stored = [n for (w, n) in events(l1[2]) if w == "store"]
 lib_hits = [n for (w, n) in events(l2[2]) if w == "hit"]
 check("library imports: every module stored by the first run is a hit in the second", set(lib_stored) <= set(lib_hits), str(sorted(set(lib_stored) - set(lib_hits))))
+
+
+# 12. the startup prelude, the exception classes and the lazily loaded mirror chunks are cached beside the library too
+# (their entries are named _nyprelude.ny, _nyexc.ny, _nymirror_<chunk>.ny; a read-only library directory stores nothing)
+P0 = os.path.join(TMP, "prelude")
+write(P0, "drive.ny", "import sys, builtins\nprint(len(sys.modules['builtins'].__name__), builtins.len is len, 'ValueError' in dir(builtins), builtins.__debug__)\n"
+                     "print(sorted(set([3, 1, 2])), range(3)[1], memoryview(b'ab')[0])\n")
+q1 = run(["drive.ny"], P0)
+q2 = run(["drive.ny"], P0)
+q3 = run(["drive.ny"], P0, {"NY_ASTCACHE": "0"})
+check("prelude: the same output cold, warm and with the cache off", q1[1] == q2[1] == q3[1] and q1[1].split("\n")[0] == "8 true true true", q1[1] + q1[2][-300:])
+check("prelude: warm hits both the prelude and the exception classes", what(q2[2], "_nyprelude.ny") == ["hit"] and what(q2[2], "_nyexc.ny") == ["hit"], str(events(q2[2])))
+check("prelude: a mirror chunk is cached on its first use and hit afterwards", what(q2[2], "_nymirror_buffer.ny") == ["hit"] or "hit" in what(q2[2], "_nymirror_base.ny"), str(events(q2[2])))
+check("prelude: NY_ASTCACHE=0 is off for it too", what(q3[2], "_nyprelude.ny") == ["off"], str(events(q3[2])))
+q4 = run(["-B", "drive.ny"], P0, {"PYTHONPYCACHEPREFIX": os.path.join(TMP, "pfx2")})
+check("prelude: -B stores nothing, reads what is there", q4[1] == q1[1] and not os.path.isdir(os.path.join(TMP, "pfx2")), str(events(q4[2])))
+q5 = run(["drive.ny"], P0, {"PYTHONPYCACHEPREFIX": os.path.join(TMP, "pfx3")})
+q6 = run(["drive.ny"], P0, {"PYTHONPYCACHEPREFIX": os.path.join(TMP, "pfx3")})
+check("prelude: PYTHONPYCACHEPREFIX moves the prelude's entry, which the next run hits",
+      q5[1] == q1[1] and what(q5[2], "_nyprelude.ny") == ["miss", "store"] and what(q6[2], "_nyprelude.ny") == ["hit"], str(events(q5[2])) + str(events(q6[2])))
+# a damaged prelude entry is ignored and rewritten
+pe = None
+for root, dirs, files in os.walk(os.path.join(TMP, "pfx3")):
+    for f in files:
+        if f == "_nyprelude.ny.nython-ast":
+            pe = os.path.join(root, f)
+if pe:
+    with open(pe, "rb") as f:
+        good = f.read()
+    with open(pe, "wb") as f:
+        f.write(good[:len(good) // 2])
+    q7 = run(["drive.ny"], P0, {"PYTHONPYCACHEPREFIX": os.path.join(TMP, "pfx3")})
+    with open(pe, "rb") as f:
+        again = f.read()
+    check("prelude: a truncated entry is a miss, rewritten whole", q7[1] == q1[1] and what(q7[2], "_nyprelude.ny") == ["miss", "store"] and again == good, str(events(q7[2])))
+else:
+    check("prelude: entry found under the prefix", False, "no _nyprelude.ny.nython-ast")
+
+# 13. `import builtins` binds every builtin in the module and in its namespace (the fill was a 1,600-name Python loop)
+B0 = os.path.join(TMP, "bi")
+write(B0, "drive.ny", "import builtins, sys\nns = vars(builtins)\n"
+                     "names = ['len', 'print', 'ValueError', 'open', 'sorted', 'range', 'object', 'isinstance']\n"
+                     "print([getattr(builtins, n) is not None for n in names].count(True), all(n in ns for n in names),\n"
+                     "      builtins.len is len, builtins.ValueError is ValueError)\n"
+                     "r = sys.modules['builtins']\nprint(all(getattr(r, n) is getattr(builtins, n) for n in names), r.len is len)\n")
+b1 = run(["drive.ny"], B0)
+check("builtins: names bound in the module and its namespace", b1[0] == 0 and b1[1] == "8 true true true\ntrue true\n", b1[1] + b1[2][-300:])
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("Results: %d passed, %d failed" % (passed, failed))

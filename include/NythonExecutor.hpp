@@ -465,12 +465,18 @@ struct NythonExecutor {
                 const char* par = nython::ny_builtin_exc_parent(n);
                 src += "class " + n + (par && *par ? std::string("(") + par + ")" : std::string()) + ":\n    pass\n";
             }
-            auto source = SourceCode::from_text(src, "stdin");
-            auto reporter = std::make_shared<Reporter>(source);
-            auto lex = std::make_shared<Lexer>(source);
-            lex->tokenize();
-            auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)runner, lex.get());
-            auto ast = parser->parse();
+            nypyfront::CacheScope cache_scope;   // round 92: kept beside the library, as the prelude's tree
+            nyast::Probe pc = nyast::Probe::for_text("_nyexc.ny", src, "stdin");
+            node_ptr ast = pc.load();
+            if (!ast) {
+                auto source = SourceCode::from_text(src, "stdin");
+                auto reporter = std::make_shared<Reporter>(source);
+                auto lex = std::make_shared<Lexer>(source);
+                lex->tokenize();
+                auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)runner, lex.get());
+                ast = parser->parse();
+                if (ast) pc.store(ast);
+            }
             if (ast) {
                 imported_asts.push_back(ast);
                 evalNode(ast, global_ctx);
@@ -560,12 +566,19 @@ struct NythonExecutor {
         if (chunk != "base" && chunk != "os" && chunk != "buffer" && chunk != "posix" && chunk != "audit" && chunk != "syntax") ensureMirror("base");   // (round 80: "os" needs no mirror base; round 84: nor "buffer"; round 85: nor "posix"; round 86: nor "audit"; round 88: nor "syntax")
         if (chunk == "dictview") ensureMirror("dict");
         try {
-            auto source = SourceCode::from_text(nyrt::builtin_mirror_chunk(chunk), "stdin");
-            auto reporter = std::make_shared<Reporter>(source);
-            auto lex = std::make_shared<Lexer>(source);
-            lex->tokenize();
-            auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)runner, lex.get());
-            auto ast = parser->parse();
+            std::string chunk_text = nyrt::builtin_mirror_chunk(chunk);
+            nypyfront::CacheScope cache_scope;   // round 92: its tree is kept beside the library (NyAstCache.hpp)
+            nyast::Probe pc = nyast::Probe::for_text("_nymirror_" + chunk + ".ny", chunk_text, "stdin");
+            node_ptr ast = pc.load();
+            if (!ast) {
+                auto source = SourceCode::from_text(chunk_text, "stdin");
+                auto reporter = std::make_shared<Reporter>(source);
+                auto lex = std::make_shared<Lexer>(source);
+                lex->tokenize();
+                auto parser = std::make_shared<Parser>(reporter.get(), (Runnable*)runner, lex.get());
+                ast = parser->parse();
+                if (ast) pc.store(ast);
+            }
             if (ast) {
                 imported_asts.push_back(ast);
                 // round 80: in the prelude's scope (its builtins are the real

@@ -2380,6 +2380,19 @@ caused the Nython lexer to error. All replaced with ASCII equivalents.
   CPython front end's verdicts change, raise `kCacheRevision`.
 - **Side effects of `Parser::parse` that a hit must reproduce**: the counters above, and NyScope's `py_files()` registry
   (`register_python_file`, recorded in the entry). A new global written by parsing/NyScope needs the same treatment.
+- **The startup prelude is cached the same way** (`Probe::for_text`): the exception-class stub, the prelude and every lazily
+  loaded mirror chunk have no file, so their entries live in the installation's library directory - the first directory of
+  `nyrt::stdlib_dirs()` that holds `stdlib.ny` - as `__pycache__/_nyexc.ny.nython-ast`, `_nyprelude.ny.nython-ast` and
+  `_nymirror_<chunk>.ny.nython-ast` (the key is the text's hash; the program's spelling of True/None is left out of it, so a
+  `.py` and a `.ny` program share the entry; `PYTHONPYCACHEPREFIX`, `-B`, `NY_ASTCACHE=0` apply as for modules; a library
+  directory that cannot be written just parses as before). `-c pass`: 188M -> 62M instructions on the interpreter, 214M -> 88M
+  on the VM (parsing the prelude was two thirds of every start). **A new place that parses program-independent text at start
+  goes through `Probe::for_text`, never through the lexer directly.**
+- **Other start-up costs found by the same profile** (callgrind, `-c pass` and `import sys`): `DECLARE_ENUM_WITH_TYPE`'s name
+  maps were `static` in the header - built from the enumerator list by a stringstream in each of ~90 translation units at every
+  start (a fifth of the instructions) - now `inline` (one per program); `lib/builtins.ny` bound its ~1,600 names through the
+  Python-level `globals()[k] = v` (3 us a name) - `import sys` 11.5 -> 5 ms - and now sets them on the module object; the
+  prelude's tree is never freed at exit.
 - **Tests that look at `__pycache__`**: a `.ny` import now leaves one too. vm_audit130 (the pyfront cache) runs with
   `NY_ASTCACHE=0`; nypip's uninstall removes `.nython-ast` with the module; vm_audit153 gives nyx a private temp dir.
 
