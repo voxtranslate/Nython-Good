@@ -1,0 +1,13 @@
+build/
+build-asan/
+ny_test
+__pycache__/
+*.pyc
+.nyide
+build-sdl/
+build-*/
+lib/lib2to3/*.pickle
+dist/
+
+examples/services/.nyinit/
+examples/services/data/

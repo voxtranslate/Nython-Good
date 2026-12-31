@@ -1,0 +1,17 @@
+wc rc: 0
+    2     5    29 a.txt
+    3     3    14 b.txt
+    5     8    43 total
+upper: ['MIXED CASE', 'LINE 2'] 0
+missing arg rc: 2 | msg: error: the following arguments are required: files
+bad command rc: 2
+help rc: 0 mentions subcommands: True
+pipeline: C,B,A 0 0 0
+check_output: 42
+CalledProcessError rc: 3
+timeout expired
+worker said: ready
+SIGTERM rc: 0 stdout: ['state', 'saved'] usr1: 3 by: SIGTERM ticked: True
+SIGINT rc: 130 stdout: ['interrupted', 'state', 'saved'] by: SIGINT
+SIGKILL rc: -9 state file written: False
+OK

@@ -19,10 +19,10 @@
  * Copyright (c) 2017-2026 Litet Li Mbeleg Perrin — MIT License
  *=============================================================================*/
 #ifndef NYTHON_VERSION
-#define NYTHON_VERSION "0.3.0"
+#define NYTHON_VERSION "0.2.1"
 #define NYTHON_VERSION_MAJOR 0
-#define NYTHON_VERSION_MINOR 3
-#define NYTHON_VERSION_PATCH 0
+#define NYTHON_VERSION_MINOR 2
+#define NYTHON_VERSION_PATCH 1
 #endif // NYTHON_VERSION
 
 // Platform
@@ -168,11 +168,13 @@ using byte=uint8_t;
 #define SLASHES "/\\"
 #define STRING_REMOVE_CHAR(str,ch) str.erase(std::remove(str.begin(),str.end(),ch),str.end())
 
-// Enum generation
+// Enum generation. The name map is an inline variable: one per program. (As a static of the header it was
+// built, from the enumerator list by a stringstream, in each of ~90 translation units at every start -
+// a fifth of the instructions of `-c pass` - and destroyed again at exit; round 92.)
 template<typename T> std::map<T,std::string> nython_generate_enum_map(std::string s);
 #define DECLARE_ENUM_WITH_TYPE(E,T,...) \
   enum class E:T{__VA_ARGS__}; \
-  static std::map<T,std::string> E##MapName(nython_generate_enum_map<T>(#__VA_ARGS__)); \
+  inline std::map<T,std::string> E##MapName(nython_generate_enum_map<T>(#__VA_ARGS__)); \
   inline std::ostream& operator<<(std::ostream& os,E v){auto i=E##MapName.find((T)v);if(i!=E##MapName.end())os<<i->second;else os<<"Unknown("<<(T)v<<")";return os;} \
   inline std::string operator~(E v){auto i=E##MapName.find((T)v);return(i!=E##MapName.end())?i->second:"Unknown";} \
   inline size_t operator*(E){return E##MapName.size();}

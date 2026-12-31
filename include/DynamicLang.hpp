@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <regex>
 #include <mutex>
+#include <atomic>
 #include <algorithm>
 
 namespace nython {
@@ -66,6 +67,13 @@ struct DynamicOperator {
 class DynamicLangRegistry {
 public:
     static DynamicLangRegistry& instance(); // defined in DynamicLang.cpp (ODR-safe)
+
+    // How many symbolic operators are registered: the Lexer tests it once
+    // per token (a relaxed load, a plain move) and scans for a symbol only
+    // while one exists, before its own operators - so `<+>` or `|>` are
+    // read as the registered symbol, not as `<` `+` `>` (the scan used to
+    // run only for characters no built-in token starts with).
+    static inline std::atomic<int> symbolic_ops{0};
 
     // ── tokens ────────────────────────────────────────────────────
     int add_token(DynamicToken tok) {
@@ -144,13 +152,19 @@ public:
             [](const DynamicOperator& a, const DynamicOperator& b){
                 return a.symbol.size() > b.symbol.size();
             });
+        symbolic_ops.store((int)ops_.size(), std::memory_order_relaxed);
         ver_++;
         return (int)ops_.size()-1;
     }
     bool remove_operator(const std::string& sym) {
         std::lock_guard<std::mutex> lk(mtx_);
         for (auto it = ops_.begin(); it != ops_.end(); ++it)
-            if (it->symbol == sym) { ops_.erase(it); ver_++; return true; }
+            if (it->symbol == sym) {
+                ops_.erase(it);
+                symbolic_ops.store((int)ops_.size(), std::memory_order_relaxed);
+                ver_++;
+                return true;
+            }
         return false;
     }
     DynamicOperator* find_operator(const std::string& sym) {
@@ -252,6 +266,7 @@ public:
         std::lock_guard<std::mutex> lk(mtx_);
         tokens_.clear(); tmap_.clear();
         rules_.clear(); ops_.clear();
+        symbolic_ops.store(0, std::memory_order_relaxed);
         ver_++;
     }
 

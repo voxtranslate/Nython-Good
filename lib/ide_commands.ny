@@ -10,7 +10,9 @@
 #
 #   :cmd     IDE actions      :run, :build, :open, :find, :goto, :panel
 #   >expr    language         evaluated by the real interpreter
-#   @agent   AI agents        @ask, @explain, @fix, @test, @doc, @agents
+#   @agent   the agent        @ask, @explain, @test, @doc, @review, @fix, @agents
+#                             (lib/aiagent.ny's NyxAgent, run by the IDE:
+#                             ide_agent.ny; answers in the AGENT view)
 #
 # The sigil decides the namespace, so nothing is ambiguous: `:run` is always the
 # IDE, `print(1)` is always the language, `@ask why` is always an agent. A bare
@@ -112,7 +114,7 @@ class CommandLine:
         if len(parts) == 0:
             return CommandResult(false, "empty command")
         var verb = string_lower(parts[0])
-        var alias = self.aliases[verb]
+        var alias = self.aliases.get(verb)
         if alias != none:
             verb = alias
         var arg = ""
@@ -124,7 +126,7 @@ class CommandLine:
             res.add("IDE      :run :build :vm :tokens :ast :disasm :profile")
             res.add("         :open <f> :save :goto <n> :find <t> :panel <name>")
             res.add("         :theme :clear :history :quit")
-            res.add("agents   @agents @ask <q> @explain @fix @test @doc")
+            res.add("agents   @agents @ask <q> @explain <sym> @test <fn> @doc <fn> @review @fix @calls <fn> | nyx <directive>")
             res.add("language type an expression, or > expr")
             return res
         if verb == "history":
@@ -199,18 +201,21 @@ class CommandLine:
 
         var res = CommandResult(true, "")
         if verb == "agents":
-            res.add("available agents:")
-            res.add("  explain   describe what the current file does")
-            res.add("  fix       propose a fix for the first diagnostic")
-            res.add("  test      draft a test for the current file")
-            res.add("  doc       draft documentation for the current file")
-            res.add("  ask       free-form question about the workspace")
+            res.add("the agent answers from this workspace's code (no model, no network):")
+            res.add("  ask <question>     ranked, cited passages of code and documents (BM25)")
+            res.add("  explain <symbol>   what a function or class does: parameters, returns,")
+            res.add("                     raises, calls, callers, complexity, inferred facts")
+            res.add("  test <function>    writes and runs a unittest module for it")
+            res.add("  doc <function>     drafts a docstring (Args, Returns, Raises)")
+            res.add("  review [file]      findings with file:line and a fix suggestion")
+            res.add("  fix [file]         the mechanical fixes as a diff, to apply")
+            res.add("  calls <function>   its call hierarchy: callers (3 levels), callees")
             return res
 
         # Every agent action names itself and carries its argument; the IDE
         # supplies the file context, because the command line deliberately does
         # not reach into the editor.
-        for known in ["ask", "explain", "fix", "test", "doc", "review"]:
+        for known in ["ask", "explain", "fix", "test", "doc", "review", "calls"]:
             if verb == known:
                 res.action = "agent:" + verb
                 res.arg = arg
@@ -236,7 +241,7 @@ class CommandLine:
             return out
         if string_startswith(prefix, "@"):
             var stem2 = prefix[1:]
-            for a in ["agents","ask","explain","fix","test","doc","review"]:
+            for a in ["agents","ask","explain","fix","test","doc","review","calls","nyx"]:
                 if string_startswith(a, stem2):
                     out.append("@" + a)
             return out

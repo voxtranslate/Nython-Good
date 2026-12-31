@@ -5361,3 +5361,893 @@ Also cross-checked that every file the handoff references exists.
 | `MEMORY_NOTES.md` | writing Nython the runtime can afford |
 | `IDE_FILES.md` | which IDE file is real |
 | `tests/ide/README_HEADLESS.md` | running GUI tests without a display |
+
+---
+
+## Round 73 — the IDE to VS Code standard, verified by driving it
+
+Full account in `HANDOFF.md` §0d. The log entry, by defect:
+
+| Defect | Cause | Fix |
+|---|---|---|
+| Nothing on a click or key had ever been tested | the stub could only construct and quit the IDE | scripted/live input + frame capture in the stub; `tools/ide_driver.py`, `tools/ide_e2e.py` |
+| JSON wrong on the interpreter (unescaped, flat only), `\u` wrong on the VM | two separate hand-written codecs | `include/NyJson.hpp`, one codec for both engines |
+| `print("a", b)` printed a tuple (interpreter); tuples flattened, `sep=` broken (VM) | the call form parsed as a print statement of one tuple | parser recognises `print(...)` with `sep=`/`end=`; both engines |
+| `[[1]] == [[1]]` false, `{"a":1} == {"b":2}` true, `[1] != [1]` true (interpreter) | elements compared by printed form; maps had "length 0"; `!=` compared identity | `valuesEqual`, recursive, used by both operators |
+| `true == 1` false (VM) | no cross-type rule | bool/int/float comparisons as on the interpreter |
+| `list.pop(i)` removed the last item (VM); `insert(-1, x)` made key "-1" (interpreter) | index ignored / not normalised | both fixed, negative indices on both |
+| `map.clear()` made the map a list | `__len__` written unconditionally | lists stay lists, maps stay maps |
+| `--trace` lost the uncaught exception | RAII guard closed the file inside the `try` | guard moved outside |
+| IDE terminated on a syntax error | `launch_ide` did not catch `SyntaxError` | caught and reported with location |
+| Jobs whose output ended in `\n` never finished | `os_exec` strips trailing newlines; byte offset drifted | line-counted polling with a sentinel; subshell for `exit N` |
+| Translucent rounded fills had dark corners | corner circles overlapped the body rects | scanline fill |
+| 787 KB kept per keystroke, 3.45 KB per idle frame | literal strings and one-char strings made per evaluation; `__parent_class__` string per method call; per-key autocomplete rebuild; paint-time list literals | interning; native `fuzzy_rank`; caches keyed by line text |
+| Menus could not be switched by hovering | dismiss layer registered above the menu bar | bar re-registered above it |
+| Unhandled Quick Input keys reached the editor | no `qi` branch in focus routing | added |
+| Inputs had no caret or selection | append-only string fields | `LineEdit` for every input |
+
+New: `fuzzy_score`/`fuzzy_positions`/`fuzzy_rank`, `file_mtime`, allocation
+columns in `--profile`, `NY_PROFILE_OUT` for the IDE, `tools/sweep.py`,
+`tools/ide_lint.py`, `tools/ide_memprobe.py`, `examples/vm_audit42`–`45.ny`.
+
+## Round 74 — responsive IDE, Code::Blocks features, and every layer under it
+
+Full detail in `HANDOFF.md`:
+- §0e: the IDE, engine speed and the build
+- §0f: OS
+- §0g: threads and async
+- §0h: nytorch
+- §0i: values and builtins
+- §0j: exceptions, classes, scope and syntax
+
+Final state: the both-engine sweep has 202 runs and 0 not-ok runs, the
+first with no failing run on either engine. `ide_e2e` passes 354 of 354.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| A one-line call cost 20 µs (interpreter) / 70 µs (VM) | every `return` threw a C++ exception, and every `break`/`continue` threw a `std::string` | pending-flow flag on the interpreter; `RETURN_VALUE` returns from `run_loop` |
+| `while` swallowed every exception in its body (interpreter) | a catch-all around the body | rethrow what is not break/continue |
+| Resizing never relaid out the IDE | an inherited method read as a value gave `none` | MRO walk in `evalAttribute` |
+| 381 ms per keystroke in an 1,800-line file | completion rescanned the document; the syntax check spawned an interpreter; Myers diff ran in the painter; search read every file in script | native `text.cpp` services and a completion index |
+| Completion, replace, paste over a selection, format and case change each took two undo steps | a delete and an insert recorded as separate groups | `open_group`/`close_group` |
+| Ctrl+wheel zoom never worked | wheel events carried no modifiers | modifiers on wheel events (gui.cpp and the stub) |
+| `echo $GREET` in a user tool printed nothing | `K=v cmd` expands `$K` before the assignment | `export K=v;` first |
+| The UI drew at double size on Retina / scaled Wayland | metrics were scaled by the display scale while the window was in points | high pixel density; the window works in pixels |
+| Background threads froze while a GUI window idled | `SDL_WaitEventTimeout` held the GIL | released around the wait |
+| `test_nytorch17` failed about 4% of runs | the prune threshold `‖w‖·s/n` sometimes pruned nothing | exact magnitude pruning |
+| `Queue`/`PriorityQueue`/`Timer` depended on import order | defined in both `stdlib.ny` and `thread.ny` | one definition; `tools/ny_classcheck.py` |
+| `vm_audit24`/`43` failed only in parallel sweeps | both engines' runs shared one temp path | per-run paths |
+| VM typed `except` missed errors raised in callees | the exception object was lost on unwind | exceptions carried as objects |
+| Undefined names, missing methods and bad calls gave `none` | no checks | NameError / AttributeError / TypeError |
+
+New:
+- **IDE:** `ide_tools.ny` (Code::Blocks features, split editor, column selection).
+- **Natives and runtimes:** `src/builtins/text.cpp`, the OS layer (`os_proc.cpp`, `os_time.cpp`), `NyConc`, `NyTensor`, and the nypy value libraries.
+- **Tools:** `tools/ny_classcheck.py`.
+- **Tests:** `vm_audit46`–`54`, `60`, `61`.
+
+## Round 75 — memory, lazy generators, strict reads, real SDL3, HiDPI, Windows
+
+Full detail in `HANDOFF.md`:
+- §0k: reference counting and a cycle collector on both engines (and `GC_NOTES.md`)
+- §0l: lazy generators on the interpreter; the VM's generator protocol completed
+- §0m: strict attribute and key reads, `?.` / `??`, the scope ruling, suffix literals
+- §0n: real SDL3, HiDPI on both of SDL3's models, every test in the sweep, the Windows build
+
+Final state:
+- **Sweep:** 350 runs, 0 not ok, on Linux (both engines, 0 regressions against round 73's build) and on Windows (the MinGW build under Wine).
+- **`ide_e2e`:**
+  - On the stub: 365 of 365 at 1×, at 2× in the macOS/Wayland model and at 2× in the Windows/X11 model.
+  - On real SDL3 under X11: 357 of 357 at 1920×1080 and at 4K 200%. The 8 missing checks are the live-scale checks, which only the stub can drive.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The interpreter never freed a container (598 MB for 200k literals; `test_nytorch15`/`16` peaked near 1.1 GB) | no reclamation at all: values were raw pointers kept forever | exact reference counting plus a generational cycle collector (trial deletion) on both engines; 11 MB, 80 MB and 151 MB |
+| The VM leaked every cycle (100k self-cycles: 445 MB) and crashed dropping a 200k-node list | `shared_ptr` alone; the recursive destructor overflowed the stack | the same cycle collector over the VM's containers; iterative freeing |
+| An infinite generator hung the interpreter; `send()` acted like `next()` | the body ran to completion into a list before the first value | stackful coroutines (hand-written switch on x86-64/AArch64, pooled fibers on Windows) with the full protocol; genexps, `zip`/`map`/`filter`/`enumerate` lazy |
+| The VM crashed with SIGSEGV at ~1,400 frames of recursion | no depth check | RecursionError at 1,000 frames or at the native stack's floor |
+| A misspelt attribute or dict key read as `none` and failed far away | lenient reads, which the GUI library relied on | AttributeError / KeyError, as Python; absence handled on purpose with `?.`, `?[`, `??`, `??=`, `getattr`, `hasattr`, `.get`; every library, the IDE and the tests migrated (found with `NY_LENIENT_READS=log` and `tools/ny_attrcheck.py`) |
+| `undefined` compiled to nothing on the VM | no constant for it | a value distinct from none on both engines |
+| `global x` in a function did not create `x`; `1.1k` was a float | undecided rulings | plain assignment rebinds the nearest binding, `var`/`let`/`const` declare, `global` names the module variable; suffix literals are ints when whole |
+| A 200% X11/Windows display got an 800×480 workbench; a Retina Mac would have drawn it at half size | window sized in pixels, drawn at the content scale | layout-unit windows (flag 16) drawn at the window's display scale; `scale` events |
+| HiDPI tests passed in a model no platform has | the stub scaled pixels and points at once | `NY_STUB_DPI_MODE=points` (macOS/Wayland) / `=pixels` (Windows/X11) |
+| Nothing had ever run on real SDL3 | only the stub was built | `tools/build_sdl3.sh`; the scripted-input / display-list harness on the real backend; real-pixel PNGs |
+| Text mis-kerned on real SDL3 | SDL_ttf built without HarfBuzz | vendored HarfBuzz, as releases are |
+| Windows: every run with redirected output exited at once with code 6 | `setupConsole` called `exit(GetLastError())` when stdout was not a console | VT processing only on a console; never exits |
+| Windows: integers above 2^31 wrapped | casts through `long`, 32 bits on LLP64 | `long long` / `bigint` everywhere |
+| Windows: the IDE's Run, Build, terminal and git refresh did nothing | `os_spawn` and friends raised "not supported" | a Win32 process layer: CreateProcessW, Job Objects, non-blocking pipes, POSIX `sh` discovery, `merge=` |
+| Windows: `\r` at the end of every line read from a Windows program's file; mtimes to the second | binary reads for text handles; the CRT's `stat` | universal newlines for text handles; FILETIME times |
+| Windows: the Code::Blocks build did not link | seven units missing from `nython.cbp` | added; the generators build for Vista; an 8 MB main stack as on Linux |
+| Threads that lock in a loop crawled (8 × 10k lock/unlock: 6 s; over 20 s under Wine) | lock convoys: the GIL switched out lock holders, and unlock handed the mutex to a thread still waiting for the GIL | a GIL hand-over waits for the holder's unlock; competitive succession for mutexes; 0.8 s |
+| `gui_poll_events` handed out a freed list | a static empty list held no reference | found by the collector's invariants; fixed |
+| A property's getter could be freed and its identity reused by the next `def` | `@prop.setter` dropped the getter's reference | found by vm_audit53 under the collector; fixed |
+| Seven older `*_test.ny` files failed; `rl_test` read a stray `/tmp` file | never swept; stale expectations | every `*_test.ny` in the sweep; own temp files; legacy tensor ops follow NumPy's type promotion |
+| `test_nytorch10`/`12` failed only in parallel sweeps | both engines shared one on-disk store under `/tmp` | per-run directories |
+| The Code::Blocks build did not link after the memory-management merge (undefined `nygc::*` / `vmgc::*`) | `src/NyGC.cpp` and `src/VMGC.cpp` were never added to `nython.cbp`; the cross build compiled `src/*.cpp` with its own flags, so it could not notice | added; the cross build now builds from `nython.cbp` itself (`tools/cbp.py`), and every sweep runs `cbp.py check` |
+| A 32-bit build (w64devkit i686): `unsigned __int128` does not exist; `NyOrderedMap` shifted a 32-bit `size_t` right by 32 (undefined) | written and tested for 64-bit only | Mersenne reduction in 64-bit arithmetic for `hash()` (still Python's values); a 64-bit hash on every platform; `ARCH=i686` cross build and sweep |
+| ~580 warnings in a Code::Blocks build | trigraph `"??="` literals; the shift above; `-Warray-bounds` false positive on MinGW's `NtCurrentTeb()` (GCC bug 99578); a maybe-uninitialised `cp` in NyJson | `"?\?="`; the 64-bit hash; silenced in NyCoro's Windows code only; initialised - 0 warnings under the project's `-Wall -O2`, 32- and 64-bit |
+| 64-bit Windows at the project's `-O2`: a raise from deep recursion inside a generator crashed; any exception through `evalCall` restored XMM6/XMM7 from the wrong address | `__builtin_frame_address(0)` inlined into the engines forced a frame pointer set before the stack allocation, and GCC records the XMM saves relative to the final RSP while the Windows unwinder reads them relative to the frame pointer | `nycoro::stack_position()` (the address of a local); `tools/pe_unwind_check.py` rejects such functions after every 64-bit cross build |
+| UBSan: a tuple literal read its elements through a `ListNode` pointer; `-2**63` negated in `long long` | a cast to the wrong node type; a signed negation that overflows | read through `TupleNode`; negate in the unsigned type (vm_audit60 checks -2**63) |
+
+New:
+- **Runtimes:** `NyGC`/`NyHeap` and `VMGC`; `NyCoro`/`NyGen`; `NyMembers.hpp`; `gui_harness.cpp`.
+- **Builtins:** `gc_*`, `mem_rss_kb`, `weakref`, `thread_wait_count`, `gui_display_density`, `gui_video_driver` and `os_shell`.
+- **Tools:** `tools/build_sdl3.sh`, `tools/cross_windows.sh` (`ARCH=i686` too), `tools/cbp.py`, `tools/pe_unwind_check.py`, `tools/ny_attrcheck.py`, `tools/lsan.supp` and `make asan`.
+- **Tests:** `vm_audit55`–`57` and `62`, and `gui_tests/test_28`–`29`.
+
+## Round 76 — the "Not done" lists closed
+
+Full detail in `HANDOFF.md` §0o. New tests: `vm_audit63` (59 checks) and `vm_audit64` (26), plus new sections of `vm_audit48` (rwlock) and `vm_audit49` (tasks as coroutines). The new checks fail on round 75's build: vm_audit64 12 of 26 on the interpreter and 10 on the VM; vm_audit49 2002 OS threads for 2000 tasks, and a bare `raise` that re-raised the other task's exception.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `const K = 5` then `K = 6` was allowed | nothing checked it | a static scope pass over every parsed program (`src/NyScope.cpp`, both engines): assigning, augmenting, deleting, re-declaring, unpacking into or looping over a const is a SyntaxError before the program runs |
+| `nonlocal zz` with no enclosing `zz` rebound a global or made a local | not checked | SyntaxError, as Python (also at module level, and together with `global`) |
+| A walrus, `except ... as` or `with ... as` of a `global` name bound a local | the parser marks only plain variable nodes | the scope pass marks those binding forms; both engines bind the module's variable |
+| `fact = lambda n: ... fact(n - 1)` raised NameError on the interpreter; `[lambda: i for i in range(3)]` gave 0, 1, 2 | a lambda copied every visible binding when it was made | it closes over its scope by reference, as `def` does; defaults evaluated when it is made |
+| `print(a(), b())` printed `a`'s output, then `a()`'s value, then `b`'s output | evaluated and printed one argument at a time | all arguments evaluated first |
+| Every syntax error said column 2; the IDE's diagnostics landed at the start of the line | `Location::reset` ignored its column argument, so each token restarted at column 1 | tokens located where they start; columns count characters (tab and UTF-8 sequences are one); the caret is placed by characters |
+| `isinstance(g, "generator")` was false for a generator; `zip(gen).send(1)` acted as `next()`; lazy iterators printed as `<generator object zip>` | not handled | true for every lazy iterator; AttributeError for send/throw; Python's repr (`type()` stays "generator": Nython's dict is the type "map") |
+| 6 threads writing under an rwlock: 33,922 thread sleeps for 18,000 locks (17,699 on the VM) | a waiter's predicate took the lock as it woke, before it had the GIL; every unlock woke every waiter | competitive succession, as for the mutex: one writer heir or all readers woken, the lock taken by a running thread (144 / 61 sleeps) |
+| 2000 async tasks were 2000 OS threads; each switch was a thread hand-off | a task was a thread passed a baton through the GIL | a task is a coroutine on its loop's thread (2000 tasks: 1 thread; 0.60 s -> 0.23 s, VM 0.31 s -> 0.07 s; switches 3-12x faster); a task blocking inside a generator relays out through it |
+| A bare `raise` in one thread or task could re-raise another's exception | the interpreter's exception stack (and owner stack) were shared by all threads | a per-thread interpreter state swapped with the GIL and at task switches (`InterpEngine::State`) |
+| Every object ever used as a dict key - or only looked up as one - lived until the program ended (both engines) | the key table held it | full collections count the table's references as the dicts': objects no live dict uses are freed, cycles through keys included |
+| A cycle through a suspended generator leaked on the interpreter; the VM freed it without running its finally blocks | the generator's references were invisible; the VM just cleared it | the collector sees the generator's record, and closes a suspended generator found unreachable before freeing it (PEP 442's order), on both engines |
+| `f = xs.append` kept `xs` alive forever (2000 reads: 2000 lists) | bound builtin members were never freed | heap objects (`nyheap::BMember`) freed with their last reference |
+| `mem_rss_kb()` read 0 on Windows | `/proc` only | the working set through `K32GetProcessMemoryInfo` (psapi.dll's on Vista) |
+| IndexError read "index 5 out of range (length 2)" on the interpreter, "list index out of range" on the VM | two messages | Python's, on both |
+
+| VM: after `import nytorch`, `repr("a\nb")` was unescaped, `ord("é")` gave 195, `sorted(gen)` returned `[<generator>]` | the import registered an old block of 171 general builtins again, over the current ones | the builtins are registered once, at start-up; the import is an acknowledgement |
+| The Windows sweep under Wine failed a different network or file test each run (a hang to the timeout, an empty recv) | the sweep runs a file on both engines at once, and four tests used fixed ports or `/tmp` paths | port 0 read back with `socket_getsockname`; per-pid paths |
+| Windows: a second program could bind a port another was listening on, both receiving connections | `socket_bind` set SO_REUSEADDR, which means that on Windows | not set on Windows (its default already rebinds past TIME_WAIT), as Python's `create_server` |
+| `IdeIntegration.format_code` never returned | its loop never advanced | fixed |
+| Two IDEs (or a test run on both engines at once) ran each other's REPL/command-line programs | the toolchain's staged files were `nyide_<n>_<name>` with `n` from 1 in every process; untitled runs `nyide_run_<n>.ny` | process / session id in the names; staged files removed after the run |
+| 32-bit Windows: 2000 async tasks raised MemoryError | 1 MB of stack address space per task (2 GB in all) | 256 KB task stacks there; deep calls continue on extension stacks on both engines (the VM's `run_frame`, as the interpreter's generators). Under Wine a fiber still reserves 1 MB at least (about 1800 tasks on 32-bit); vm_audit49 sizes its count by the new `sys.maxsize` |
+| A builtin called near the floor of a small coroutine stack crashed | `dispatch_io`/`dispatch_network` (and the pipe drain) held a 64 KB buffer on the stack, reserved on every call of the dispatcher | heap buffers |
+
+Removed: `src/GarbageCollector.cpp`, `include/GarbageCollector.hpp`, `include/GarbageCollectorConfig.hpp` (unused since round 75) and `include/Evaluator.hpp` (never used; the only caller of the old allocator).
+
+## Round 77 — bytes, the network stack, signals, modules, the CLI, Python compatibility
+
+Full detail in `HANDOFF.md` §0p. New tests: `vm_audit65` (bytes, 149 checks), `vm_audit66` (signals, 33), `vm_audit67` (modules/async, 44), `vm_audit68` (sockets, 32), `vm_audit69` (sets, 40), `vm_audit70` (HTTP/WebSockets/TLS/libraries, 79), `vm_audit71` (CLI/argparse/stdio/program input/reflection, 97), `vm_audit72` (Python compatibility, 53 - passes under python3 too). Sweep at the end: 371 runs, 0 not ok.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `b"ab"` was a string; `"\xe9"` was the raw byte 0xE9 | no bytes type; escapes produced bytes | `bytes`/`bytearray` on both engines (`NyBytes.hpp`); escapes follow Python |
+| Ctrl+C killed the process, skipping every finally block | no signal handling | SIGINT raises KeyboardInterrupt (status 130); `signal` module; waits resume after a handler (PEP 475) |
+| A blocking socket call froze every thread; inside a task it froze the loop | the GIL was held; no poller | the GIL is released; tasks park on their loop's poller (colorless I/O) |
+| `http_get` deadlocked against a server thread in the same program | a duplicate implementation in string.cpp held the GIL | one implementation, GIL released, https/IPv6/chunked/redirects |
+| `import m` leaked m's names into the importer and saw the importer's | modules were included | a module runs in a scope of its own; classes named `m.Class`; packages |
+| `import sys` found Linux's `/sys` as a package | any directory counted | a namespace package must hold `.ny` files |
+| The VM's sets were lists deduplicated by repr | no set type | a real set with typed keys on both engines |
+| `nython -c`, `-m`, `-i`, `-` did not exist; `exit()` killed the process on the spot | no CLI; exit called std::exit | the CLI; `exit()`/`sys.exit()` raise SystemExit |
+| `def f(**kw)` saw `f(a=1, b=2)`'s keywords as `{'b': 2, 'a': 1}` on the interpreter | an unordered map | `nyrt::OrderedKw` (PEP 468) |
+| `locals()`, `globals()`, `vars()`, `dir()` returned none | placeholders | implemented on both engines |
+| `deque([1, 2])` was `[]`; `Counter`/`defaultdict`/`OrderedDict` likewise wrong | native stubs | `lib/collections.ny` |
+| `[*a, 3]`, `{**d}`, `x: int = 5`, `f"{x=}"`, `def f(a, /, b)` were syntax errors | not parsed | parsed (lowered to prelude helpers / dropped annotations) |
+| A class made in a function called twice: instances of the first used the second's methods and closures | one class per class statement (classes keyed by name) | each execution makes a new class (`Name#n`, shown as Name); bases resolved through the scope |
+| `obj[1:3]` never reached a user `__getitem__`; `slice()` returned none | slices were `.slice()` calls | a prelude `slice`; the dunders receive it; slice objects index builtins |
+| `eval`, `exec`, `compile` did not exist | — | both engines, with namespaces |
+| `2j` read none; `print(0j)` was a syntax error | no complex type; the lexer's `0j` path swallowed the next character | a prelude `complex`; `0j` lexed by the decimal path |
+| `o.x = 1` never reached a user `__setattr__`; `threading.local()` raised NameError | not dispatched; it called natives that never existed | `__setattr__`/`__delattr__` dispatched (cached per class); `threading.local` built on them |
+| VM: `super().missing()` returned none | silent | falls back to `object`, else AttributeError |
+| VM: `self.__class__()` raised AttributeError | the method-call path did not know it | constructs the object's class |
+| `f.__doc__` raised AttributeError; `help()` did nothing | docstrings not kept | the parser records them; `__doc__` on both engines; `help()` prints them |
+| `--profile` listed the prelude's stream objects | profiling started before the prelude | the table is cleared after it |
+| A program run from the IDE got EOF at its first `input()`, and its prompt never appeared; the Terminal refused input while a command ran | the IDE closed the program's stdin (`input=""`) and showed output by whole lines (a prompt has no newline) | `os_spawn(..., stdin=true)` + `os_proc_write`/`os_proc_close_stdin`; with `NY_INPUT_REQUEST` set a program announces each read of stdin (an OSC mark on stdout, `nyconc::announce_input_request`); the Output panel shows the pending prompt with an input line, focused when the program asks; the Terminal sends typed lines to a running command; Ctrl+D ends input |
+| Windows: every line `os_run`/`os_exec`/`os_proc_read` returned ended in `\r` | Windows programs write `\r\n` and it was passed through | read as Python's text mode reads it (universal newlines), a split `\r\n` carried across reads |
+| The Windows cross-build no longer compiled | `ErrMode::STRICT/IGNORE/REPLACE` collided with Windows headers' macros; a POSIX `closedir` and lambdas without a return on the Windows paths | renamed (`ErrMode::Strict/...`), Windows paths fixed |
+| `def f(a, /, b)` accepted `f(a=1, b=2)`; `import string`, `from re import match` were syntax errors | positional-only parsed and dropped; keywords as module names | enforced with Python's TypeError; module names may be keywords; `from m import (a, b as c,)` |
+| `f.__annotations__` raised; `x: int = 5` in a class kept no record | annotations parsed and dropped | kept as Python does (functions, class bodies, modules; text under `from __future__ import annotations`; unresolvable forward references kept as text) |
+| `__new__`, `__init_subclass__`, `__set_name__`, `__class_getitem__`, `metaclass=` were ignored | not implemented | PEP 487/560/604 and metaclasses on both engines (type.__new__ adopts the class the statement built) |
+| `x.__add__` returning `NotImplemented` raised NameError; the reflected method was never tried | no NotImplemented | the reflected-operator protocol, subclass priority, TypeError when every method declines |
+| VM: `V(1) == W()` gave True/False instead of `__eq__`'s value; `V(1) < 5` compared garbage | the result was coerced to bool; ordering fell back to VMVal order | the dunder's own value; TypeError |
+| `class M(type)`: `M.__mro__` was `(M,)`; `A.__subclasses__()` raised | builtin bases and object left out | `(M, type, object)`, `__bases__` a tuple, `__subclasses__()`, `mro()` |
+| `type(5) is int` was false; `type(x)(v)`, `{int: f}[type(x)]`, `(5).__class__` failed | type() returned strings | type objects that still `==` their legacy names; `typeof(x)` is the name |
+| `int is int`, `C is C` were false | a type on the left was tested for membership in the right | identity |
+| VM: `{int: 1, str: 2}` had one entry | natives had no key of their own | keyed by what they are |
+| VM: `def size(cls)` as a property getter or metaclass method got no argument | only a first parameter named `self` made a method | the object is the first argument |
+| There was no `re`; `re.match(r"(a+)+$", "a" * 30 + "b")` does not finish in 10 s under CPython 3.11 | — | `re` on a native engine with selective memoization (Davis et al., IEEE S&P 2021): well under a second on both engines |
+| Windows: csv files written with `open(..., newline="")` had `\r\r\n` line ends | `newline=` was ignored and the C runtime translated `\n` underneath | Python's `newline=` on both engines; an explicit one opens the handle raw |
+| `open(p, "w", -1, "utf-8")` took -1 as the encoding | encoding was the third parameter | Python's order: file, mode, buffering, encoding, errors, newline |
+| Windows: `datetime.fromtimestamp(-1.5, timezone.utc)` raised OverflowError | `gmtime_s` refuses negative times | UTC computed from the calendar (`utc_tm`), every platform |
+| Windows: `os.utime(directory, ...)` raised PermissionError | the CRT's `_utime` cannot open a directory | `SetFileTime` with backup semantics, to 100 ns |
+| Windows: `time.localtime(-3600)` / `datetime.fromtimestamp(0)` raised OverflowError | `localtime_s` refuses times before 1970; datetime's fold probe asked for one | the zone's standard bias applied to the UTC arithmetic; the probe skipped near the epoch on Windows, as CPython |
+| Windows: vm_audit76 failed on symlinks and every subprocess check | an unprivileged account cannot make symlinks; the checks ran `sh`, `echo`, `cat` | symlink checks only where one can be made; subprocess checks run a Python child, POSIX tools only where `sh` exists |
+| Windows: an asyncio program that served one connection never returned from `asyncio.run` (vm_audit67 hung under Wine) | a task waiting on a socket was not `blocking`, so cancelling it did nothing; Linux's `poll` woke it anyway (POLLNVAL on the closed socket), `WSAPoll` failed the whole call and the reactor spun | the waiting task is `blocking`; a failed `WSAPoll` is retried socket by socket to report the invalid one |
+| Windows: `time.strftime("%c")` gave `1/5/2024 3:04:05 AM`, `%Y` gave `0001`, an unknown directive aborted the program | the C runtime's strftime follows its locale and its own rules | strftime implemented in Nython's runtime with glibc's C-locale output and flags, the same on every platform |
+| Windows: vm_audit76's cleanup raised PermissionError | `open(p).read()` left the file open until the program ended, and Windows cannot delete an open file | `NythonFile.__del__` closes a file dropped without `close()`, as CPython |
+| Without OpenSSL, `urlopen("http://...")` raised SSLError (vm_audit70 then hung waiting for its server threads) | every opener's `HTTPSHandler` made a TLS context in its constructor | the context is made by the first https request |
+| Windows: `urlopen("file:" + pathname2url(p))` failed ("file not on local host") | `pathname2url`/`url2pathname` only quoted: a drive letter read as a host | CPython's `nturl2path` on Windows |
+| Windows: a WebSocket client never saw the server's Close frame after a protocol error (ConnectionResetError) | the server closed the socket with the bad frame's bytes unread, so TCP sent a reset, which discards the peer's unread data | a lingering close: half-close, drain the peer's input briefly, then close |
+| Windows: "Exception in thread: AttributeError: 'NoneType' object has no attribute 'accept'" when a server stopped | accept loops re-read the socket attribute that `stop()` sets to none on another thread | each loop reads its socket once |
+| Windows: vm_audit76 failed 19 checks | the test expected `/` in paths, POSIX permission bits and LF-only file sizes | portable expectations (CPython's results on Windows) |
+| VM: two functions each defining `class P` shared one class (`f1()().m()` ran f2's method) | classes were keyed by name | a second class statement of a name is registered as `Name#n`, both engines |
+| `isinstance(5, object)` was false | `object` was not a base of builtin values | true for every value and type |
+| A class defining `__eq__` only stayed hashable | `__hash__` was inherited | `__hash__ = None` as CPython |
+| `C.__dict__["p"]` gave a function (interpreter) or a map (VM); `C.p` called the getter | properties were native tags | property/staticmethod/classmethod are prelude objects, unwrapped when the class is made |
+| `dir(obj)` lacked class attributes; `super(C, obj).m()` outside a method returned none | `dir` listed instance fields only; super needed a method frame | CPython 3.11's `dir`; two-argument super on both engines |
+| VM: `type(xs.append)` read `'map'`, `[].append.__name__` raised | builtin methods had no type | `builtin_function_or_method` / `method` with Python's reprs and attributes |
+| `type(None)`, functions, generators gave strings | no type objects for them | runtime type objects (`NoneType`, `function`, `generator`, `zip`, ...), still `==` the legacy names |
+| `d = {"get": 1}; d.get("x")` called the key | keys were read before a dict's methods | the methods win; other names still read keys |
+| `1 in 5` was false; `1 < "a"`, `None < 1` compared | no type check on membership and ordering | TypeError with Python's messages, both engines |
+| `str(KeyError("k"))` was `k`; a subclass's `self.msg` was overwritten by `super().__init__` | exceptions kept a legacy `msg` and printed their first argument | CPython's str/repr/args per class; `msg` removed |
+| `except FileNotFoundError as e: e.filename` was missing | native OSErrors carried only a message | errno/strerror/filename/filename2 parsed back from the OS layer's messages; `OSError(2, "x")` is a FileNotFoundError |
+| VM: `next(5)` returned none; `iter(f, sentinel)` missing | | TypeError; a lazy `callable_iterator` |
+| `f"{obj}"` ignored `__format__` | the empty spec skipped it | `__format__` called, `object.__format__` rejects a spec |
+| `os.stat(p)` was a dict | no structure sequences | `os.stat_result`, `terminal_size`, `times`, `uname` |
+| `exec(src, ns)`: functions defined there did not see later changes to `ns`; `def __init__` was not exported | the namespace was copied in and out | `ns` is the code's live globals |
+| VM: printing a two-list cycle overflowed the stack | no recursion guard in repr | `[...]` / `{...}` / `(...)` as CPython |
+| `new = 1`, `def f(ref):`, `obj.self` were syntax errors | Nython's extra keywords were reserved everywhere | soft keywords: a keyword only where its construct starts (vm_audit84) |
+| `import os, sys`, `del a, b`, `class K(weakref.ref)`, `lambda *, k: k` were syntax errors | the grammar lacked these forms | the forms of CPython's grammar, both engines |
+| `{}["x"]` as a statement raised nothing; `x = 1, 2` was not a tuple; unpacking ignored counts | expression statements and target lists were not Python's | evaluated, tuples, counts checked with Python's messages |
+| `1 < x < 3` chains, `@=`, `\N{...}`, PEP 614 decorators, `except*` were missing or wrong | | comparisons one precedence level; in-place dunders tried first; 138,552 Unicode names (compressed table); exception groups (PEP 654) |
+| `class MyInt(int)` instances held no value; `int.__new__(cls, v)` did not exist | builtin bases were names only | the value in a hidden payload field, a prelude mirror class per builtin type loaded on first use (vm_audit85) |
+| `__getattribute__` was never called; `obj.__dict__` was a copy; `__prepare__` was ignored | | dispatched (no cost until a class defines one); a live `_NyInstanceDict` view; the body's bindings go through the prepared mapping, in order |
+| VM: `self = expr` left the value on the stack; `|=` on a set subclass ignored `__ior__` | no store for a self target; augmented operators never tried in-place dunders | `STORE_SELF`; `INPLACE_TRY` before the binary operator |
+| A tuple never matched `case (a, b):` | sequence patterns tested for a list | `isinstance(x, (list, tuple))` |
+| After merging vm_audit85 and 87: `format(Mixed.A)` for `class Mixed(str, Enum)` gave `'a'`, not `'Mixed.A'` | f-strings now call `__format__` (87), and the str mirror class (85) supplies one that enum's "is this the data type's method?" equality missed (`str.__format__` read off the type is a native) | enum decides by where the method is found in the MRO (`_ny_found_on_data_type`) |
+| Windows: `os.get_terminal_size()` off a console raised an OSError with no `errno` | `[WinError N]` messages were not parsed into fields | `winerror`, `errno` mapped from it (CPython's table), `[WinError N]` kept in `str(e)`, both engines |
+| No abc, enum, dataclasses, typing, types, inspect, keyword, weakref, warnings, traceback, numbers, collections.abc | — | written over the class machinery, CPython's algorithms and messages (vm_audit74, 81-83) |
+| `e.__traceback__`, `sys.exc_info()`, `raise X from Y`'s `__cause__` did not exist; an uncaught error showed one line | exceptions carried a location string only | real traceback objects on both engines; Python's traceback block before the `[Nython]`/`[VMError]` line |
+| `sys.exc_info()` could return another thread's (or a suspended generator's) exception | `handling_obj_` was not swapped with the rest of the per-thread state | saved and restored with it |
+| VM: an exception's `__excN__` variable stayed set after its handler | never cleared | cleared when the exception leaves the clause |
+| `f(__x__=1)` never reached parameter `__x__`; `C.__dict__` and `vars(obj)` lacked dunder names | dunder keys were stored raw and read as internal markers | keys encoded as dict keys (`key_of_str`) |
+| A program's top-level `list = []` rebound `list` inside every imported module | module scopes chained to the program's globals | they start from a snapshot of the builtins and prelude |
+| `"""x "y" z"""` lost its inner quotes | the lexer dropped a `"` inside a triple-quoted string | kept |
+| `hash(obj)` kept `obj` alive until a full collection | `hash` entered it in the key-object table | not entered |
+
+## Round 78 — lazy range and dict views, frames and coroutine objects, the data model
+
+Full detail in `HANDOFF.md` §0q, §0q2, §0q3. New tests: `vm_audit88` (the data model, 86 checks), `vm_audit89` (frames, weak references, coroutine objects, 62), `vm_audit90` (range, dict views, lazy builtins, 65); all pass under python3 too, except one Nython-only check in 89 and two in 90.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `range(10**12)` exhausted memory; `d.keys() & s` failed; `next(zip(a, b))` failed on lists | `range`, dict views and `zip`/`map`/`filter`/`enumerate`/`reversed` over lists built lists | lazy `range` (CPython's rangeobject.c), live `dict_keys`/`dict_values`/`dict_items`, lazy iterators; no object at all for `for i in range(n)` / `for k, v in d.items()` (`FOR_PREP`) |
+| Changing a dict's size while iterating it was silent | no size check | RuntimeError, as Python |
+| `sys._getframe()`, `inspect.stack()`, `tb_frame`, `gi_frame` gave nothing usable; logging's `%(funcName)s` was empty | no frame objects | `_NyFrame`, made only when asked for and kept in the frame's record |
+| `weakref.ref(f)` for a function, class or set raised | weak references were to instances only | functions, bound methods, classes, sets, builtin-subclass instances |
+| An `async def` call gave an int; `coro.send(None)` did not exist; an unawaited coroutine was silent | coroutines were task handles | `coroutine` objects driven by hand (`send`/`throw`/`close`, `cr_*`), the RuntimeWarning, `async_generator` objects |
+| `print(a := 1)` was a keyword argument | the call grammar read `NAME :=` as `NAME =` | a positional argument |
+| `self.__y` was not `_C__y` | no name mangling | CPython's `_Py_Mangle` in the parser, both engines |
+| VM: `def m(this, x)` / `def m(s)` were not bound; the interpreter bound only `self`/`this` | binding looked at the parameter's name | the first parameter of every class-body function (`bind_first`) |
+| `1("x")` gave none or "NameError: 'End'"; calling bytes crashed the interpreter | no callable check | `TypeError: 'int' object is not callable`, both engines |
+| `s = super(C, self)` called the parent's constructor | a Nython shorthand from before `super()` | a proxy object; the shorthand removed (five examples migrated) |
+| `(5).__add__`, `int.__add__`, `"ab".__len__`, `f.__call__` were missing; `type(os)` was `dict` | builtin values had no dunder methods as values; modules were dicts | `_NyV_int`/`_NyV_float` and the mirror classes; `__call__`; `types.ModuleType` |
+| An instance field shadowed a property of the same name | fields were read first | data descriptors win, non-data descriptors lose (Python's order) |
+| `{Fraction(2), 2}` had two elements on the interpreter | hashed objects were keyed by class name plus hash | same-hash keys compared with `__eq__` |
+| `__str__` returning None printed the default repr; `__len__` returning -1 was accepted | protocol results were not checked | TypeError/ValueError with Python's messages |
+
+## Round 79 — binary data and serialization, tracing and profiling, text formats
+
+Full detail in `HANDOFF.md` §0r, §0r2, §0r3. New tests: `vm_audit91` (settrace/setprofile, pdb, profilers, 104), `vm_audit92` (the debugger's Why? slicer, 49, Nython-only), `vm_audit93` (zlib, archives, pickle, `__slots__`, `__class__` assignment, 176 checks), `vm_audit94` (text formats and utilities, 162), `vm_audit95` (decimal, 2050); all but 92 pass under python3 too (94: the 152 that are not Nython-only).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| No zlib, gzip, zipfile, tarfile, binascii, pickle, copyreg, array | — | native DEFLATE (`nyzlib.cpp`) and the modules over it, interoperable with CPython both ways; pickle byte-identical for builtin values |
+| `__slots__` was an ordinary class variable | no member descriptors | CPython's slots: member descriptors, dictless instances, its errors |
+| `obj.__class__ = Other` created a field | no class switch | CPython's layout checks, then the instance retagged (interpreter) / every value rewritten (VM) |
+| `P().__reduce_ex__(2)`, `__getstate__()` did not exist | `object` had no reduce protocol | CPython's `reduce_newobj` / `object_getstate` |
+| A program's `let list = []` broke `abc.ABC` once slots were processed | prelude chunks load lazily into the program's globals | the slots chunk calls builtins through unrebindable names |
+| No decimal, difflib, shlex, configparser, tomllib, html, xml, ipaddress, graphlib, contextvars, concurrent.futures, zoneinfo, mimetypes | — | CPython's pure-Python modules adapted; an expat-compatible XML parser written in Nython |
+| `mod.x = v` from outside was not seen by the module's own functions; a module's `global` rebinding was not seen by importers | a module ran in a scope copied into its namespace at the end | the namespace map is the module's scope (both engines) |
+| `"a b c".split(maxsplit=1)` split everything | str methods dropped keyword arguments (both engines) | CPython's keyword slots and messages (`nypy::str_kw_slot`) |
+| `"a" f"{x}"` was a syntax error; a comment indented differently from the code was a syntax error | the lexer joined only plain strings; comment-only lines took part in indentation | f-strings join; comment-only lines are ignored for blocks |
+| `_pydecimal`'s `a--n//a>>1` computed garbage (ln/log10/** wrong) | `--` after an operand was a postfix decrement | `x--y` is `x - (-y)`, `x++y` is `x + (+y)` |
+| `except _Stop:` caught everything | a leading-underscore name was read as Nython's catch-all binding | judged as a type |
+| for-loops over a class with only `__getitem__` raised "not iterable" (interpreter) | no sequence protocol in `evalFor` | `__getitem__` until IndexError |
+| VM: `{"d": date(1,2,3)} == {"d": date(1,2,3)}` was false | dict values compared by identity | compared with `==` |
+| An asyncio task saw the context of whoever ran last | no per-task context | each task starts in a copy of its creator's (PEP 567) |
+| Windows: `os.path.commonpath(["C:\\a\\b", "C:\\a"])` gave `\\C:\\a`, so tarfile's filters refused every member | the root separator was written before the drive | CPython's `posixpath`/`ntpath.commonpath` (drive and root first, case-insensitive on Windows, `..` kept, its ValueErrors) |
+| No `sys.settrace`/`setprofile`, pdb, bdb, cProfile, profile, pstats, timeit, trace, cmd, code | — | hooks on both engines at one byte test when unused; the modules over them |
+| Tracebacks and line events gave an `elif` test or an except clause the `if`'s/`try`'s line | those nodes carried the parent's token | their own token |
+| `async @staticmethod` failed; nested classes' `__qualname__` was the bare name | the desugared body called itself by a name not in scope; no class qualname | rewritten to an inner function; `Outer.Inner`, `f.<locals>.C` |
+| `eval("a if c else b")` was a SyntaxError (both engines) | the expression-program check did not accept a conditional | accepted |
+| `frame.f_locals["x"] = 5` changed nothing | f_locals was a snapshot | PEP 667 write-through proxy |
+| Windows: the debugger's per-file questions (`why_not`, file breakpoints) never matched | a recording's file names were kept JSON-escaped (`C:\\\\users`) | each name decoded once when first seen |
+
+
+## Round 80, part A — the correctness gaps rounds 78-79 found
+
+Full detail in `HANDOFF.md` §0s. New test: `vm_audit96` (116 checks), passes under python3 too (one Nython-only check).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Interpreter segfault: `__class_getitem__ = classmethod(types.GenericAlias)` then `A[int]` | a classmethod object whose `__func__` is a class was not unwrapped, and `classSubscript` read it as a function's AST node | descriptors are bound with `__get__(None, C)` and called |
+| Interpreter segfault: a generator's `__next__` held by a class and iterated | `callClassMethod` declined a member that was not a function; the older path read the bound member's heap object as a FunctionNode (a type confusion) | any callable a class holds is called as it is; only a function's pointer is read as an AST node |
+| Interpreter: `m.f = lambda: 1; m.f()` raised AttributeError (and `sys.getdefaultencoding()`) | `callMethod`'s module/namespace path ran only `def` functions | lambdas too |
+| `StrAttr.label()` (a str class attribute) gave none | no callable check on class attributes | TypeError "'str' object is not callable", both engines |
+| `P.__eq__`, `P.__init_subclass__`, `Base.__init__(self)` with no `__init__` in Base: AttributeError | a class naming no base had no `object` in the MRO the engines search | object's members are looked for after a lookup through the class missed (no cost to hits); `_NyObjectExtra` |
+| `KeyError.__module__ == "__main__"`, `repr(KeyError)` `<class '__main__.KeyError'>` | builtin exception classes were prelude classes | `"builtins"`, `<class 'KeyError'>` |
+| `ImportError("m", name="x")` raised TypeError; the runtime's NameError had no `.name` | no keyword fields | `name`/`path`/`obj` fields (3.10+), also read back from the runtime's messages |
+| VM: `iter([1]).__next__` AttributeError; `f_builtins["len"] is len` false | iterators had no `__next__` member; each bridge load made a new native | `__next__` bound; one object per bridged builtin |
+| `except self._error:` / `except errs[0]:` / `except (A,) + (B,):` were syntax errors; `except ERRS:` with a tuple name matched nothing | only names parsed; a name was matched as a class name | any expression (the parser lowers it onto `_ny_exc_match`); tuple-valued names matched element by element |
+| `{Decimal("0.5"), 0.5}` had two elements | an object's `__hash__` key was never the number's key | an object hashing like an int/float of equal value is that number's key |
+| `dataclass(slots=True)` only set `__slots__` | no rebuild | CPython's `_add_slots` |
+| No `__import__`, `sys.modules` was a snapshot dict, no importlib | — | the registry as a real dict that import asks first; `__import__`; `lib/importlib/` |
+| No pkgutil, runpy | — | `lib/pkgutil.ny`, `lib/runpy.ny` over importlib (CPython 3.11's API and messages) |
+| `from . import a` / `from .m import x` were syntax errors | no relative imports | the parser keeps the dots; both engines resolve them against `__package__` (CPython's `_resolve_name`) |
+| A program's `sys.excepthook` was never called | the engines printed the traceback themselves | the hook reports an uncaught exception; nothing more is printed |
+| VM: a module's `del sys` removed the program's `sys`; `exec("import math as m", ns)` bound `m` among the globals | `define_*_module` bound into the globals | bound in the importing scope |
+| Interpreter: `eval("name", {})` saw the program's globals; `exec("import math", ns)` put `PI`/`E` into `ns` | the given dict's scope had the program's as parent; math members copied into any scope | only that dict and the builtins; math's constants only into the program's scope |
+| No `sys.version_info`, `hash_info`, `float_info`, `flags`, `getsizeof`, `setrecursionlimit`, `excepthook`, `setswitchinterval`, `__debug__`, `-O` | — | `_ny_sys_extend`; one recursion limit both engines check; a settable GIL interval; `-O` drops asserts |
+| `locals()` dropped `__x__` variables | every dunder name was treated as the engine's | only the engines' own names and the parser's temporaries are left out (`nyrt::user_dunder_name`) |
+| `os.environ[k] = v` did not reach `os.getenv` or children; each `import os` had its own | a snapshot dict per import | `os._Environ` (putenv/unsetenv), one `os` module |
+| A program's `list = 5` broke lazily loaded prelude chunks (`A.mro()`...) | prelude code resolved names in the program's globals | prelude code has its own scope (interpreter) / does not see the main frame (VM); `_ny_b_*` removed |
+| `ThreadPoolExecutor` workers were daemons drained by atexit | no `threading._register_atexit` | callbacks run before non-daemon threads are joined (both engines) |
+| `str.maketrans` / `str.translate` missing | — | all three forms, CPython's messages |
+| `string.Template("${name}")` in Python code interpolated `name` | `${...}` made any quoted literal an f-string, and the interpreter re-interpolated at run time | `${...}` only in Nython source: not in raw strings, bytes, f-strings, nor any quoted string of a `.py` file, a `# nython: module` module or a `# nython: python` file; no run-time re-interpolation |
+
+## Round 80, part B — the OS layer's gaps, codecs, multiprocessing
+
+Full detail in `HANDOFF.md` §0s2. New test: `vm_audit97` (262 checks; passes under python3 too, and 240 under Wine with the POSIX-only checks skipped).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| No `os.fspath`, `scandir`, file descriptors, `getuid`, `chown`, `mkfifo`; no posixpath/ntpath/stat/pwd/grp/codecs/multiprocessing | — | the os chunk and `os_fd.cpp`; CPython's modules; codecs over one native table; multiprocessing (spawn) over pickle with a work-stealing Pool |
+| A function's local `import os` could make a later dict print and pickle as a module (interpreter) | the namespace was freed while its address stayed in `namespace_objs_` | one os module per program |
+| VM: `del L[1:3]` on `["A", "b", "c", "D"]` gave `['', 'D']` | an element kept in place was moved onto itself | not moved |
+| A container shared or cyclic lost its sharing crossing between the engines' bridge; functions held in a container became None after a bridged call | no memo in `to_vm`/`build`; `copy_back` rewrote unchanged opaque values | memoized; unchanged elements kept |
+| `str.encode`/`bytes.decode` knew a few codecs and handlers | per-engine tables | one table (`NyCodecs.hpp`) with every handler; the rest through `lib/codecs.ny` |
+| Windows: `os.stat(p).st_ino` was 0; `os.path.exists(os.devnull)` false | `_stat64` fields; character devices not seen | GetFileInformationByHandle; devices seen |
+| `os.path.splitext` returned a list | — | a tuple |
+
+## Round 80, part C — a specializing adaptive interpreter for the VM
+
+Full detail in `HANDOFF.md` §0s3. New test: `vm_audit98` (72 checks; passes under python3 and with `NY_QUICKEN=0`); benchmarks in `tools/bench/`.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The VM was 20-80x slower than python3 | every instruction did the general lookup; 216-byte `VMVal` copies; a frame walk per name lookup; a deque node per call; the C++ unwinder for every raise | quickening with inline caches and deoptimization, polymorphic caches, a type epoch, reused frames, cheaper copies, exceptions without a throw: 3.15x faster (geomean of 11 benchmarks) |
+| Merging parts A and C: the fast call path used the removed `kMaxFrames` | part A made the limit settable (`sys.setrecursionlimit`) | the fast path uses `nyrt::recursion_limit()` |
+| vm_audit95 failed on 32-bit Windows | it expected the 64-bit decimal limits | the check follows `sys.maxsize` (425000000 on 32-bit, as CPython) |
+| Merging parts A and C: with a program's `list = []`, abc.ABC's `__slots__ = ()` called the program's list on the VM | the LOAD_NAME_MOD/GLOBAL caches read the program's frame for prelude code, which part A made invisible to it | prelude code is not specialized onto the program's frame (`plain_function_frame`) |
+| Windows: `pkgutil.extend_path([], pkg) != pkg.__path__` | a package's `__path__` mixed separators (`\\tmp\\pk/relx`) and importlib's PathFinder joined with `/` | the native separator in both, as CPython |
+
+## Round 81 — live debugging and profiling in the IDE, semantic gaps, a faster interpreter
+
+Full detail in `HANDOFF.md` §0t3 (part C). New test: `vm_audit101` (the live debug server and the Profile reader, 125 checks, Nython-only).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The IDE could only replay a finished recording; no profiler view | — | `nython --debug-port N` runs the program under a DAP-style debug server (bdb), with step back and Why? over a ring buffer of recent statements; a PROFILE panel with a flame graph (cProfile's new calling context tree) |
+| `vm_audit66 --vm` "lock wait interrupted" failed on a loaded machine | SIGINT sent a fixed 0.6 s after start reached a child before its `try` | children signal readiness through a file; the parent waits for it |
+
+## Round 81, part A — the semantic gaps round 80 left
+
+Full detail in `HANDOFF.md` §0t. New test: `vm_audit99` (125 checks; passes on both engines and under python3).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `except E as e:` left `e` bound after the clause | the name was an ordinary binding | unbound when the clause ends however it ends (interpreter `evalTry`'s `UnbindAs`; VM `Compiler::visit_unbinding_clause`, CPython's `try/finally: e = None; del e`), the lowered `except <expression> as e` too |
+| `globals()["x"] = 1` did not make `x`; `del globals()["x"]` did nothing; `globals() is globals()` false | `globals()` was a snapshot dict | the prelude's `_NyGlobalsDict`, a live view of the module's namespace (one per module); `locals()`/`vars()` at module level, `vars(module)`, `f.__globals__` are it; `exec(src, globals())` runs in that scope |
+| `setattr(sys.modules["__main__"], "y", 2)` did not make a global; `vars(__main__)` did not list them | `__main__` was a separate object | `_NyMainModule` reads, writes and deletes the program's globals; its `__dict__` is the globals view |
+| `exec(src, g, OrderedDict(...))` / a dict subclass as exec's namespace lost what the code bound | the mapping was copied | read through `keys()`/`__getitem__`, bindings written back through `__setitem__` |
+| Modules had no `__spec__`/`__loader__`; `sys.meta_path` / `sys.path_hooks` were ignored by `import` | the engines' import never consulted them | lazy `__spec__`/`__loader__` (ModuleSpec, SourceFileLoader); `_ny_import_via_hooks` (CPython's `_find_spec`), None at once without a finder of the program's own |
+| `import builtins` gave `examples/builtins.ny` (a demo beside the script) | the script's directory came first | `builtins` is searched in the library directories only (BuiltinImporter first) |
+| `C.__setattr__ = f` after instances stored attributes: ignored | the attribute-hook caches were not cleared | cleared on any store/delete of those names on a class (VM: EpochCaches) |
+| VM: `for x in lst` copied the list (O(n)); an append in the loop was not reached | the loop iterated a snapshot | the list itself by index (`stack_list_iter`, FOR_ITER / FOR_ITER_LIST), `iter(list)` live (`list_iter`); the interpreter's list loop re-reads the length each step |
+| `class P: pass; P(1, 2)` was accepted | object's `__init__`/`__new__` ignored arguments | "P() takes no arguments", "object.__init__() takes exactly one argument (the instance to initialize)" (CPython's excess-args rules, `_ny_ctor_check`); `super().__init__(x)` reaching object raises too |
+| `repr(P())` was `<P instance>` | — | `<__main__.P object at 0x...>` (module, qualname, id); `to_string()` too |
+| Setting `frame.f_lineno` from a trace function did nothing; pdb's `jump` did nothing | — | jumps with CPython 3.12's rules and messages (interpreter: `frameJump`/`JumpSignal`/`resumeInto`; VM: `vm_frame_jump`/`vm_apply_jump` over the bytecode's blocks) |
+| `frame.f_code is f.__code__` was false | a new code object per read | one code object per function (`_ny_code_of`) |
+| No `sys.getrefcount`, `sys.stdlib_module_names`, `sys.displayhook`; `-OO` kept docstrings | — | the engines' counts; lib/'s names; the prompt calls a program's displayhook; `docstringOf` drops them at `-OO` |
+| Both engines stopped near 1100 frames whatever `sys.setrecursionlimit` said | ~7 KB of native stack per Nython frame on an 8 MB stack | a call near the end of the native stack goes on on an extension stack (NyCoro's segments): 3000 deep at limit 5000 works, threads too |
+| Interpreter SIGSEGV on `def __eq__(self, o): return self == o` | recursion through operators never passed `evalCall`'s depth check | `runFunctionBody` checks the frame depth: RecursionError |
+| `sys._getframe(1).f_globals[name] = v` did nothing; `f_globals is globals()` false | f_globals was a copy | the module's live globals() view |
+| A set changed in size during a loop: no error (the VM walked a copy) | — | CPython's RuntimeError "Set changed size during iteration" (both engines' loops) |
+| `repr(f)` was `<function f>` (`<function s__static__>` for a staticmethod on the interpreter) | — | `<function Qualname at 0x...>`, the address id() gives |
+| `__class__` in a method was a NameError | no implicit cell | the class defining the method (the one super() uses) |
+
+## Round 81, part B — a self-optimizing AST interpreter
+
+Full detail in `HANDOFF.md` §0t2. New test: `vm_audit100` (114 checks; passes on both engines, under python3 and with `NY_ASTSPEC=0`); benchmarks in `tools/bench/` (`--engine interp`).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The interpreter was 3-9x slower than the round-80 VM and 22-165x slower than python3 | every `Value` carried a `Token` (two strings, a vector) copied with it; kinds told apart by side-table and `std::map` lookups and `dynamic_cast`; names looked up by string in every scope; the generic operator dispatch for `1 + 1`; a vector, a map and the side tables per call; method and class-attribute reads walked the MRO each time; eval functions took `shared_ptr`s by value | Values without tokens and with inline limbs, kind flags, in-node caches (literals, operator codes, a name's depth and slot, a field's slot), plain calls on the C++ stack, polymorphic inline caches for method calls, stores and class attributes, a builtin value's methods straight from its table: 3.09x faster (geomean of 11 benchmarks) |
+| A `return` inside `try`/`finally` or `with` cost a C++ exception (raytrace: 2,381 throws) | those statements suspended the pending-flag control flow | they check the flag themselves and run `finally` / `__exit__` with it cleared |
+| `isinstance(x, T)` cost ~300 string comparisons first | it was the 300th name tried in `dispatch_tensor` | called directly from `callBuiltin` (`builtin_isinstance`) |
+
+## Round 81, follow-ups — what the round's agents found
+
+Full detail in `HANDOFF.md` §0t4. New test: `vm_audit102` (51 checks; passes on both engines, with `NY_ASTSPEC=0` and under python3).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Interpreter: `C.m = lambda self: 1; f = o.m; f()` - "missing 1 required positional argument: 'self'" | `makeBoundMethod` bound only def functions | lambdas bound too; a bound lambda's call puts its instance first (`bindLambdaParams`) |
+| Interpreter: after `del C.m`, `o.m()` still ran the def | `callMethod`'s class-body scans found the deleted def | the scans skip a member `del` removed (`memberDeleted`) |
+| `[1, 2].pop("x")`: None (interpreter), 2 (VM) | a non-int index fell through to older pops | CPython's TypeError; `__index__`/bool/int subclasses accepted |
+| Reading a local before it is bound: NameError | no static knowledge of a function's bindings at run time | NyScope flags reads of names the function binds (`VariableNode::local_read`); both engines raise UnboundLocalError there |
+| `next(iter(s))` after `s.add(x)`: no error | iter() over a set walked a copy | the set and its size kept; "Set changed size during iteration" (both engines) |
+| Windows: vm_audit99 "a package's __spec__" | the spec's search locations were rebuilt from `__file__` with `/` while `__path__` has native separators | the spec uses the module's `__path__` |
+
+## Round 82 — an offline programming agent, asyncio's missing half, the interpreter's remaining costs
+
+Full detail in `HANDOFF.md` §0u (part C), §0u2 (part B). New tests: `vm_audit105` (NyxAI, 118 checks, Nython-only; e2e `agent`), `vm_audit104` (asyncio, 113 checks; 108-110 under python3.11-3.13).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `lib/aiagent.ny` matched keywords and raised IndexError in several methods; the IDE's `@ask/@test/@doc/@review` were not wired | pre-round-73 code (empty lists indexed as dicts) | NyxAI: BM25F retrieval, program facts from the parser (`ny_facts`), a forward-chaining rule engine, 10 review rules with fixes as diffs, test generation with shrinking, docstrings, completion re-ranking; the IDE's AGENT view |
+| `text_defuse`: `from m import a as b` bound nothing | the parser joins name and alias with `\x05` | binds `b` |
+| asyncio had no loop API, transports/protocols, subprocesses, Unix sockets, signal handlers, TLS streams | round 77 did tasks and streams only | `lib/asyncio/` (a package): a persistent native loop, CPython's protocols/transports and streams, `create_subprocess_*` over the reactor (`os_proc_fds`), `add_signal_handler`, `ssl=`/`start_tls`, 3.12 cancellation, eager tasks, orphaned-task reports |
+| VM: `break`/`continue` out of an except clause left its exception bound; later exceptions got it as `__context__` (an accept loop leaked) | the hidden `__excN__` was not released on BREAK/CONTINUE | `release_loop_excs()` (`LoopCtx::exc_base`) |
+| Many tasks were quadratic (2000 tasks: 7 s interpreter, 2.7 s VM) | `mallinfo2` sampled at every safe point with work | sampled at most every 4 ms and ~5% of the time (`collect_due`, both collectors) |
+| A gather of asyncio Futures returned handle numbers | the coroutine an `__await__` returned was not kept alive | `item_of` keeps it |
+| VM: a natively raised OSError had no `errno`/`strerror` | `raise_in_vm` bypassed the typed path | through `raise_native_exception` |
+| `while not done: await sleep(0)` starved socket I/O | the reactor was polled only when no task was ready | polled without waiting every 32 steps |
+| TaskGroup: one failure raised bare; the body's error first | not CPython's 3.11 rule | always a (Base)ExceptionGroup, children's errors then the body's; a failed child aborts the group from the loop |
+| `asyncio.wait([coro])` accepted | 3.11 forbids it | TypeError "Passing coroutines is forbidden, use tasks explicitly." |
+| `CancelledError` from `task.cancel()` had args `("thread 'task-f' was cancelled",)` | the runtime's text was the message | an empty message for tasks; both engines make an empty-message runtime error `Type()` |
+| `run_in_executor(None, ...)`: a thread per call | a stop-gap executor | a ThreadPoolExecutor, as CPython |
+| `create_server(None, port)` listened on IPv4 only | a fixed 0.0.0.0 | every wildcard address getaddrinfo gives, unopenable families skipped |
+| No `sock_sendfile`/`sendfile`/`os.sendfile`, no `connect_read_pipe`/`connect_write_pipe` | not written | CPython's algorithms (kernel sendfile with fallback; unix_events pipe transports) |
+| `shutdown_asyncgens()` closed nothing; no `sys.set_asyncgen_hooks` | async generators were not tracked | hooks in the prelude's async generators (firstiter, finalizer from `__del__`), installed by the running loop |
+| `import gc` failed | no module | `lib/gc.ny` over the engines' collector |
+| `f.fileno()` was 1000 and up; `select([f])` reported it ready at once | the file object's handle number, not its descriptor | `file_fileno`: the OS descriptor |
+| A failed task nobody awaited was never reported | the runtime did not record whether a task's error was handed out; finished tasks stayed in asyncio's registry | `Task::err_seen` + `task_error_unseen`; `Task.__del__`/`Future.__del__` report through the exception handler; the registry drops a task when its body ends |
+| asyncio's Event/Lock/Semaphore/Queue kept their native objects forever | the runtime never freed sync objects | `sync_free(h)` (refused while anything waits), called from their `__del__` |
+
+| `import name` never found `name.py`; `-m name` neither | the search tried `.ny` files only | `.py` modules and `__init__.py` packages after every directory's `.ny` (`nyrt::module_exts`, both engines, `-m`) - a `.py` never shadows a library module |
+| `import "lib/x.ny"` worked only from the installation's directory | quoted names were looked for beside the importer, the working directory and its ancestors | also in each library directory and the installation's root (`nyrt::quoted_import_candidates`) |
+| `threading.get_ident()`/`current_thread()`/`threading.local` inside an asyncio task were the task's own | `thread_id()` is the task's record | `thread_os_id()`: the thread running the loop, as CPython |
+| `import _thread` failed | no module | `lib/_thread.ny` (start_new_thread, allocate_lock, interrupt_main, ...) |
+| `lock.acquire()` in one thread and `lock.release()` in another raised DeadlockError on the next acquire | `threading.Lock` was an owned mutex | a native Python lock (`pylock_create`: no owner, outside lock-order checking); CPython's errors (`release unlocked lock`, `cannot release un-acquired lock`, timeout checks) and reprs |
+| threading's Lock/Condition/Semaphore/Event kept their native objects forever | as asyncio's | `__del__` -> `sync_free` |
+
+## Round 82, part A — the interpreter's remaining costs
+
+Full detail in `HANDOFF.md` §0u3. New test: `vm_audit103` (43 checks; passes on both engines, with `NY_ASTSPEC=0` and under python3).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Interpreter: the exceptions benchmark 4.9G instructions, 65% of it in C++ unwinding | every Python exception was a C++ throw, and `__gxx_personality_v0` scans the call-site tables of the evaluator's very large frames | an exception travels by a pending flag (`FlowState::pending == kPendExc`) wherever the code it passes through checks the flag (statements of a function, the evaluators handed `pend`, the frames whose call site asked); a throw stays the fallback across native code: 4.89G -> 1.15G instructions (the timed work 4.37G -> 0.94G), 3x faster |
+| Startup: 399M instructions (interpreter), 769M (VM) | the parser copied the current token (two strings) on every look; the lexer copied a keyword definition per identifier and the token vector twice; the VM parsed the prelude twice | tokens by `const&` (`IParser`/`ILexer`/`Parser`/`Lexer`), tables walked by reference, one prelude AST per process: 159M / 181M (`-c pass`: 90 -> 54 ms, 170 -> 60 ms) |
+| `for i, x in enumerate(xs)` built and unpacked a tuple per step | generic unpacking of the row | targets bound from the iterator's parts (enumerate, zip); a machine int incremented in place |
+| Interpreter: `try: raise E` + `finally: return 1` raised E | round 81's fast `try` re-raised after a finally body that left by a flag | the finally's own return/break/continue replaces the exception, as in Python |
+| `for a, b in [(1, 2, 3)]`: a=1, b=2 (interpreter), IndexError / "not subscriptable" (VM); a string item bound one target | lax unpacking of for targets on both engines | CPython's ValueError/TypeError messages; strings, sets and objects iterated (VM: `UNPACK_SEQ` with `kUnpackStrict`) |
+| VM: `for i in range(3): try: ... finally: continue` ran once | the try's state left on the operand stack was read by `FOR_ITER` as its iterator | `Compiler::drop_fin_states` pops it before the jump |
+| Interpreter: `classDerivesFrom` walked `class_by_name` by string for every except clause tested | no memo | memoized per (class, wanted) while no class name is rebound |
+
+## Round 83 — CPython's standard library breadth, ctypes
+
+Full detail in `HANDOFF.md` §0v2 (part A: the language-tooling modules,
+`vm_audit108`, its own section below), §0v (part B: system and command-line modules,
+`vm_audit109`), §0v3 (part C: sqlite3, email, the mail protocols, data
+formats, `vm_audit110`) and §0v4 (ctypes, `vm_audit111`; 53 checks, passes on
+both engines and under python3).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| A program's own `sizeof(x)` returned `len(x)` (both engines) | the parser rewrote every call of the name `sizeof` to `len` | the call keeps its name; the builtin `sizeof` is an alias of `len` |
+| `type.__setattr__(C, n, v)`, `type.__call__(cls)`, `type.__new__(mcs, ...)` written explicitly, `type.mro(C)` ... raised AttributeError (both engines); on the VM `type.__setattr__` was silently a no-op | type's own members were never routed: only `super().__new__` worked, and `_ny_type_new`/`_ny_type_call` were registered but never written on the interpreter and absent on the VM | `nyrt::type_own_member` routes each to the prelude's `_ny_type_m_*` (interpreter: builtin-namespace read; VM: `get_attr`/`try_get_attr`/`missing_attr`/`vm_call_method` for the NATIVE `type` and CLASS `type`), over the two natives written on both |
+| `C * 3` with `__mul__` on C's metaclass: "unsupported operand type(s) for *: 'type' and 'int'" (both engines) | the operator protocol looked for dunders on instances only | arithmetic/bitwise operators on class operands try the metaclass's dunder, then the right operand's reflected one (interpreter `binaryOp` when a metaclass exists, VM `binop`) |
+| No `ctypes` | - | `lib/ctypes/` over `src/builtins/ffi.cpp` (libffi at run time, else Nython's built-in caller) |
+| ctypes: `strtod(b"3.25xyz", byref(end))` left `end` pointing at freed memory | a `bytes` argument was copied into a temporary C string freed after the call (CPython passes the bytes object's own buffer, which lives as long as the object) | C strings made from bytes are kept in a 512-entry cache keyed by their contents (`_cstr_cached`) |
+| ctypes: a `BigEndianStructure` subclass was laid out little-endian | its byte order was read from the class's own attributes only | read through the MRO |
+
+## Round 91
+
+### Round 91 (main session, part 4) — the language's open items (`HANDOFF.md` §0z19)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `def f[T](x)`, `class A[T]`, `type X = ...`, `*args: *Ts`: syntax error / `type X = int` bound X to `int` | PEP 695 and 646 syntax not parsed | parsed on both engines; parameters bound before the statement, `__type_params__` set, `Generic[...]` base, lazy `TypeAliasType`; `ast.parse` gives `type_params` / `TypeAlias` as CPython does (vm_audit136, vm_audit130: 24 skipped checks now run) |
+| `sys.monitoring` missing | PEP 669 not implemented | `lib/_sysmonitoring.ny` over the engines' tracing, loaded by `sys.__getattr__` (vm_audit137) |
+| `class C implements A, B`: `C() is B` false (interpreter) | the type test walked the first base only | every base, depth first (vm_audit138) |
+| `calendar.Month` / `calendar.Day` missing; `weekday()` gave an int | 3.12 additions | IntEnums, constants are members, `weekday` gives `Day` |
+| `os.environ` / `os_environ()` dropped names beginning with `__` (`env={"__X": ..}` of os_run too) | `nyos::make_map` stored raw keys; a raw `__x` key is an internal marker | keys through `nypy::key_of_str` / `key_payload` (vm_audit139) |
+| A closure reading a name its enclosing function binds later: "name 'x' is not defined" | the message of a plain NameError | CPython's "cannot access free variable ..." (`VariableNode::free_read`, `VMCode::free_reads`) |
+| `C.__mro__` / `__bases__` lacked interfaces on the interpreter | interface nodes are not ClassNodes | listed after the classes |
+| The IDE did not start on Windows (`import fcntl` in `lib/ide_pty.ny`); `import psutil` failed there (`socket.AF_UNIX`) | round 91's pty shell and psutil layer imported POSIX-only names at load | guarded imports, `getattr(socket, "AF_UNIX", -1)`; the e2e `scm`/`pty` and vm_audit134/135 skip on Windows |
+| Open: `block:` scope; `pass()` accepted; VM dynamic extensions | see HANDOFF §0z19 | - |
+
+### Round 91 (main session, part 3) — psutil and nysys (`HANDOFF.md` §0z18)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| No `psutil` | no module; nyx's `system_info`/`processes` fell back to /proc and `ps` | `lib/psutil.ny`: psutil 7.2's API over /proc, /sys and ioctl; `tools/psutil_diff.py` compares names and values with the real one |
+| `virtual_memory().used` disagreed with psutil 7 | used was computed from free/buffers/cached | `used = total - available` |
+| `/proc/PID/stat` fields (cpu_times, iowait, cpu_num, num_threads, tty_nr) read one place off | the field list was `[state, name] + rest[1:]`: field k is `st[k-2]` | indices fixed |
+| `is_running`/pid-reuse check used a cached create time | compared the cache with itself | compares the raw start time read now |
+| `net_if_stats` lacked "running"; `net_if_addrs` gave lo a broadcast | flags read from sysfs | SIOCGIFFLAGS/SIOCGIFBRDADDR through ioctl |
+| `pid_exists(0)` | 0 is not in /proc | `0 in pids()` as psutil |
+| An agent could not limit or watch resources | nothing between "kill" and "ps" | `lib/nysys.ny`: EWMA monitor + Schmitt alarms, PSI, PI-controlled SIGSTOP/SIGCONT governor, memory caps, snapshot/advice, protected pids; nyx tools `system_overview`, `process_info`, `disk_usage`, `net_connections`, `resource_watch`, `limit_process`, `cap_memory`, `set_priority` |
+| nyx: "what is using the cpu" asked the code index; "check the machine" syntax-checked a path | the generic "what is X" / "check X" rules ran before the machine rules | the resource rules come first |
+| Open: `os.environ` drops names starting with `__` | not found (see HANDOFF §0z18) | - |
+
+### Round 91 (main session, part 2) — nytorch after PyTorch (`HANDOFF.md` §0z17)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| 378 of 636 PyTorch public names missing (40.6% covered) | nytorch had a subset of tensor ops, layers, optimizers | `tools/nytorch_api_diff.py` found them; filled: 634 / 636 |
+| `x[1:3]`, `x[:, 0]`, `x[mask]`, `x[[0, 1], [2, 0]]` unsupported | `__getitem__` knew int and list only | PyTorch's indexing, and assignment through it |
+| `t[1:3]` called `Tensor.slice(dim, ...)` with the wrong arguments | the parser spells `t[a:b]` as `t.slice(a, b)` and a class with a `slice` method keeps it | the method is `slice_dim` |
+| `y.backward()` twice double-counted shared sub-graphs | intermediate gradients were never cleared | the sweep clears them (`retain_grad()` keeps one), leaves accumulate |
+| `(x * (x > 0)).backward()` raised | comparisons entered the graph | comparisons give bool tensors without a gradient |
+| `x.grad.zero_()`, `x.grad.norm()`, `x.grad.shape` failed | `.grad` was a raw list | `.grad` is a Tensor view on the list (`_g`) |
+| `torch.tensor([True, False])` used as an index list | no bool dtype | bool/int tags: masks are masks |
+| `F.binary_cross_entropy_with_logits(..., pos_weight=vector)` wrong | the kernel took a scalar and read a tensor as 1.0 | per-class weights composed from tensor ops |
+| `model.parameters()` / `state_dict()` in alphabetical order, keys `layers.0.weight` | fields were sorted for engine determinism | registration order (both engines agree now), `0.weight` |
+| BatchNorm state_dict lacked `num_batches_tracked` | not modelled | a buffer, counted in training |
+| `ReduceLROnPlateau` reduced too early; `ConstantLR`/`LinearLR` could not be chained or sequenced | thresholds, patience and recursive forms differed from PyTorch | PyTorch's formulas, `initial_lr`, `SequentialLR`/`ChainedScheduler` match its iterates |
+| `torch.zeros(2, 3)`, `torch.einsum(eq, a, b)`, `x.reshape(2, 3)`, `x.permute(1, 0)` rejected | only the list forms | PyTorch's calling forms |
+| `class MyDS(Dataset)` without `__init__` could not be built | the older Dataset took (X, Y) | optional |
+
+### Round 91 (main session) — nyx and the terminal's shell (`HANDOFF.md` §0z16)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| No way to tell the agent what to do to a project in words | the agent answered questions (@ask, @explain) but could not act | `lib/nyx`: a planner from directives to tool calls, a gate with modes and audit events, diffs, a parse guard, a journal with undo; an optional Claude backend over the same tools |
+| An agent's refused or failed write looked like success | a tool returned its summary text whatever the gate decided | `Session.refusals`: a step whose write was refused fails (plan mode excepted) and skips the rest |
+| `undo` refused a change set that wrote one file twice | the journal kept each write's before/after | entries merged per file: the text before the first change, after the last |
+| The terminal could not run an interactive program (REPL, top, vim, ssh) | commands ran as background jobs with line-buffered output | `shell`: a real shell on a pty drawn from the xterm emulator, raw keys, SIGWINCH |
+| Listing, searching or indexing a project returned 1.5 MB of looping paths | the walker followed symbolic links to directories (Wine prefix's `z:`) | links to directories are not descended into |
+| `who calls it` after `explain total and ...` was read as one clause | the "and" split only knew a few verbs | the verbs that start a clause include who/where/what/which/find/undo |
+
+## Round 90
+
+### Round 90 (main session) — responsive IDE, the whole language, Code::Blocks' features, the agent (`HANDOFF.md` §0z15)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| At 800 px the active editor tab was not visible; at 1024 px it sat under the Run/Debug buttons | the strip's scroll was only moved when a tab was opened | `_draw_tabs` scrolls the active tab into view when it, the strip width or the tab count changes |
+| The Language Workshop's three columns overlapped at 800 px; Reset All lay over the registry; the form was cut off in a short panel | fixed proportions and button offsets | 3 / 2 / 1 columns with a switch, wrapping buttons, a 290 dp minimum panel height for that tab |
+| `unless`, `until`, `let`, `const`, `typeof`, `nonlocal`, ... were uncoloured; `chan_create`, `gui_*`, exception classes were not completed | hand-written keyword/builtin lists (a third of the language) | `SyntaxHighlighter.load_language()` from `_ny_keywords()` / `_ny_builtins_dict()` |
+| .py files had no highlighting, no Run button, no completion | their language was "plaintext" | a `python` language mode with Python's words only |
+| A docstring's body was coloured as code | the highlighter sees one line at a time | `_ml_rows` per document state, `_line_layout_ml` |
+| Typing `None` then Enter inserted `NotImplemented` | the completion index excluded the exact word typed, so the next candidate was selected | an exact keyword/definition is offered first; Enter after a whole word types a new line |
+| An unclosed `(` was reported at the end of the file | Nython's parser stops at End | CPython's position and message ("'(' was never closed") with its repairs |
+| A macro replayed the test driver's state dumps | Ctrl+Shift+Alt+J was recorded | the developer dumps and bare modifiers are not recorded |
+
+New: call tips, occurrence highlights (reads / bindings), macros, line
+sorting / dedupe / trim, Export as HTML, Compare files / with Saved, Open
+Containing Folder (`ide_cb.ny`); the agent's chat with intent routing and
+pronouns, call hierarchy, Quick Fix with least-cost repairs, Explain Problem,
+hover summaries, `@calls` (`ide_agent.ny`).
+
+## Round 89
+
+### Round 89 (main session) — the IDE audited from its snapshots (`HANDOFF.md` §0z14)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The LANGUAGE WORKSHOP panel tab was empty | the panel was a round-70 widget never made visible (`draw` returned while `visible` was false; nothing called `show()`), laid out once from its 100x100 constructor rectangle, with its own colours and fonts and hit areas away from what it drew | `ide_workshop.ny` is the panel's model; the IDE draws it (`_draw_workshop`) with its theme, inputs ("ws0".."ws4") and hit map ("@ws.*"), keys in `_ws_key` |
+| `lang_define_prefix` rules and `lang_define_operator` symbols did nothing (`sq 7`: SyntaxError; `1 <+> 2`: none) | no parse rule for a dynamic prefix operator; symbols were scanned only for characters no built-in token starts with | `Parser::unary_` builds a prefix `DynBinopNode` (no left operand), `evalDynBinop` calls its handler; `Lexer::scan_dynop()` runs before the built-in tokens while `DynamicLangRegistry::symbolic_ops` > 0 |
+| `lang_eval` hid every error (none) | `catch (...) {}` | `lang_eval(code, true)` lets it reach the caller |
+| The editor and the Build reported `class` alone as "Expected Identifier, but found NewLine" one line late (`nython file.ny` says "invalid syntax" at its column) | `ny_check_syntax` named the text "stdin", the prelude's name, for which the parser skips CPython's diagnosis | named after the file (or "<editor>"); the Build passes the path |
+| Every "Expected X, but found Y" was located at the token after Y | `mustBe`/`consume` called `next()` for the location and again for the type, each advancing | they read `token()` |
+| `def f(:` reported "found Pass" on the next line | `paramList` took any token as a parameter name | checked as lambda parameters are: CPython's "invalid syntax" at the `:` |
+| The TODO panel listed prose ("# keeps a TODO list", "# TODO, FIXME and BUG are tags") - 143 items in this repository | a tag counted anywhere in a comment | only where the comment's text starts, not followed by a comma |
+| Extensions showed "nython: module (import it by name ..." as the description of hundreds of libraries, cut off at the side bar's edge; no packages; Import inserted a path import for modules imported by name | the description was the first comment line (the module marker); only lib/*.ny was listed; one import form | markers skipped, docstrings read, packages listed (292 entries), each entry's own import statement, `_elide` for labels |
+| The editor showed no mark where a problem is (only the Problems panel and the explorer did) | nothing drew problems in the editor | `_doc_marks` / `_draw_marks`: a wavy underline at the problem's column, red or amber, the message as its tip |
+| Windows: `import antigravity` (webbrowser.open) raised AttributeError: module 'os' has no attribute 'startfile' | Nython's os had no `startfile` | CPython's `os.startfile` on Windows: ShellExecuteW looked up at run time (os_fd.cpp), audit events, OSError with the file name |
+| Windows: the record-and-replay debugger never stopped at a breakpoint (F5 paused at line 1) | since round 88 a recording names the main file absolute with backslashes, as CPython's `__file__`; the IDE keys breakpoints by its own spelling | `DebugSession.alias_paths` gives recorded names the IDE's spelling (`_dbg_canon_path`: one separator, no case, Windows names only) |
+| The active panel tab was drawn under the panel's Maximize/Close buttons in a narrow window | the active tab beyond the visible ones takes the last slot, but can be wider than the tab it replaces | slots go to the "..." menu until it fits |
+| `tools/cross_windows.sh`: Wine aborted at startup ("free(): invalid pointer") | Wine 9.0 frees TMPDIR's storage when it is set | wineboot and `build-win/nywin` run Wine without TMPDIR |
+| `make cli` printed 20,150 warnings | `-Weffc++` (19,654) plus 18 real warnings repeated in every unit including the headers | the 18 fixed at the source; `-Weffc++` off by default as in nython.cbp, `make EFFC=1` for an audit |
+
+## Round 88
+
+### Round 88 (main session) — the merge (`HANDOFF.md` §0z13)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| (merge) an uncaught SyntaxError lost CPython's File/text/caret block after merging parts O and P | part P moved the uncaught-exception printer into its "positions" chunk while part O edited the startup copy | part O's two edits (the block from the "syntax" chunk, the message alone after it) carried into src/NyPreludePositions.cpp |
+| (merge) Python-language library files edited by parts N and P held Nython's `var`, which CPython's grammar (part O) rejects | the branches were written in parallel | tools/py_drop_var.py --write rerun after each merge (502 declarations) |
+
+### Round 88, part N — dict keys are objects, stateful differential testing of mappings (`HANDOFF.md` §0z10)
+
+New test: `vm_audit129` (170 checks; both engines, all of them under python3.11/3.12/3.13). New tool mode: `tools/difftest.py --stateful` (state-machine differential testing of dicts, sets and views over a key universe of ==/hash equivalence classes, shrinking operations then keys).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `{True: 'a', 2.0: 'b'}` printed `{1: 'a', 2: 'b'}`; `dict.fromkeys([1.0, 2])`, `{(True, 1): 2}`, an int/str/float/tuple/bytes/frozenset subclass's instance as a key came back rebuilt; `json.dumps({True: 1})` gave `{"1": 1}`; pickle wrote ints for bools (both engines) | keys are stored as their canonical text and every read-out rebuilt them from it | the map keeps the first key object of an entry where the text loses it (`OrderedMap::okeys_`, null otherwise: str/int keys cost nothing); `dictSet`/`dict_put`, `keyOut`/`vm_key_out` at every read-out site; the collectors and the VM bridge see them; json's fast path declines such a dict |
+| VM: a frozenset key read back as None | `vm_key_value` had no frozenset case | decoded |
+| `{1} & {True}` gave `{1}` (CPython `{True}`); `{1: 2}.keys() & {True}` gave `{True}` (CPython `{1}`) (both engines) | the left set's / other's elements always | CPython's set_intersection (the smaller set's, the right one's when as big) and `_PyDictView_Intersect` |
+| `s |= t`, `s &= t`, `s -= t`, `s ^= t`, `d |= e` made a new object and rebound the name: an alias or a caller's set/dict did not change (both engines) | the binary operation's result was stored | in place (CPython's set_ior & co., dict_ior; `d |= pairs` too) |
+| `for x in d: d.pop(x); d[k] = 0` ran on (CPython: "dictionary keys changed during iteration") | only the size was checked | the entries still expected are counted (four iterators); an iterated map keeps its tombstones so an added entry comes after the cursor |
+| pickle of a float subclass's instance (any object past the str/dict tests) raised NameError `_NyInstanceDict` | the pickler named a lazily loaded prelude class | compared by name |
+| Interpreter: a program's `class E` was missing from `globals()` / `vars(__main__)`, so pickle could not find it | names of Nython builtins (E is e) were hidden whatever they held | hidden only while they hold the builtin's value |
+| VM: `{}[I(0)]` said `KeyError: <I instance>`; `{}[H()]` `<H instance>` | the plain repr of an instance in exception texts | a builtin subclass's value / the class's `__repr__` |
+| `class L(list)`: `L(2)` gave `[0, 1]` in a `.py` file (tuple/dict/set/frozenset subclasses too) | the mirrors are Nython code, which iterates an int | `_ny_caller_py()`: CPython's TypeError for a Python-language caller |
+| `.py`: `1 + S("1")` and `S("1") + 1` gave "11"; `1 + L()`, `L() < 1`, `S('a') < 1`, `abs(S('s'))`, `ord(L())` named the payload's type | the mirrors computed on the payloads; builtins were handed the payload | CPython's NotImplemented / TypeErrors naming the subclass |
+| `"s" % [1]`, `"s" % range(2)`: "not all arguments converted" (CPython: "s") | only a dict was a mapping | CPython's PyMapping_Check (any `__getitem__`, no tuple or str) |
+| `max(C1(1), C1(2))` of an int subclass with `__getitem__`: a TypeError naming 'list'; `list(C1(1))` iterated the int | min/max read their first argument as an iterable even with several; the payload was iterated | several arguments are compared; such an instance is iterated by `__getitem__` |
+| `x is x` False for a NaN (both engines) | identity of an immediate float compared with == | two NaNs are one value |
+| collections: `Counter({1: 'w'})` raised; `Counter` repr/most_common with non-number counts; Counter pickled with NEWOBJ; `OrderedDict.fromkeys` missing; OrderedDict/defaultdict/UserDict had no `|`/`|=`; `c |= d` of Counters not in place; `d.update(Counter(...))` read it as pairs (both engines) | Nython's own wrappers | CPython's behaviours (`__reduce__`, `fromkeys`, `__or__`/`__ror__`/`__ior__`, in-place multiset operators; dict.update takes any object with `keys()`) |
+| set/frozenset subclasses copied and pickled empty (`FS()`) | no `__reduce__` on the mirrors | CPython's set_reduce (and pickle uses it for them) |
+| VM: `a |= D(...)` in a function (a dict subclass on the right) made a new dict | the right operand's reflected `__ror__` (the mirror's) was asked first | a plain dict's / set's in-place operation first, as CPython |
+| VM: `d.setdefault(B(b'a'), v)` of a dict subclass stored plain bytes | the builtin-method argument unwrap stripped the key | `dict.setdefault` stores its arguments as given |
+| VM: pickle of `{H(): 0}` wrote `None` as the key (base too) | the builtin bridge handed over a key text naming a VM object | such keys cross with their object |
+| Interpreter: `max(a, b)` of objects called `__lt__` | the ordering helper asked `<` first | CPython's min_max: `item > best` (`__gt__`, reflected `__lt__`) |
+| `.py`: a list subclass's `+=` / `extend(2)`, a set subclass's `update(3)` iterated the int; `I(1) < frozenset()` named 'int' | the mirrors' Nython code | `_ny_py_iterable` in those methods; the int/float mirrors decline non-numbers |
+| collections: OrderedDict iterated a copy (no "OrderedDict mutated during iteration"), its views were dict_keys, it and defaultdict pickled with NEWOBJ; `reversed(Counter())` walked `c[0]`, `c[1]`...; `Counter | OrderedDict` used the other's values; `del c[missing]` raised | Nython's wrappers | CPython's odict iterator rules, odict_keys/values/items, `__reduce__`s, `__reversed__`, Counter's operators declining non-Counters, its `__delitem__` |
+| `{1: []}.items() ^ {1: []}.items()` raised "unhashable type: 'list'" (CPython: `set()`; both engines) | the views were made sets before the symmetric difference | CPython's dictitems_xor: a pair whose key the other dict maps to an equal value cancels without being hashed |
+| (cost) VM deltablue +2% instructions after the key objects: a map's copy/move/clear/destructor stopped being inlined (a call frame's locals are maps), and `L()` of a list subclass called `_ny_py_iterable` | `unique_ptr`'s inline delete path; a prelude call per construction | the key-object table made/copied/freed out of line (`okeys_copy`/`okeys_free`/`kill_slot_keyed`, and the keyed stores `dictSetKeyed`/`dict_put_keyed`); the mirrors test `isinstance(x, (int, float))` first, and `L()`/`S()` skip it (a sentinel default) |
+| `isinstance(Counter(), dict)` / `issubclass(OrderedDict, dict)` False; `dict.keys(od)`, `dict.__getitem__(c, k)`, `json.dumps(Counter())` refused them; ChainMap's `keys()`/`items()`/`values()` were lists | lib/collections' three dict types wrapped a dict in `self.data` | real dict subclasses over the round-77 mirrors: Counter and ChainMap CPython 3.12's code (ChainMap a MutableMapping: KeysView/ItemsView/ValuesView), OrderedDict and defaultdict as the C types (odict iterator state in a hidden field, `move_to_end` keeping the key object through the new `_ny_dict_key`, reprs by class name, `__reduce__`, `|`) |
+| (cost) a dict subclass's `d[k]`, `d[k] = v`, `k in d` ran the mirror's Python dunder and a `_ny_payload` call each (on the interpreter a builtin found through the whole dispatch chain) | no native path for dict subclasses | done on the payload natively by both engines while the class keeps dict's dunders, `__missing__` called on a miss; `_ny_payload` first in `callBuiltin`; the mirror's get/keys/values/items without getattr |
+| Interpreter: `super().m()` in a method fetched from its class and called with the instance (`getattr(C, 'm')(obj)`, `types.MethodType(C.m, obj)()`, the dict mirror's `__missing__` call) gave None (base too) | zero-argument super() used the caller's `owner_stack_` entry | the class whose body defines the running method, in self's MRO (`runningMethodClass`) |
+| `copy.deepcopy` of a builtin subclass's instance with its own reduce (a dict subclass) gave a plain dict | deepcopy's `isinstance(x, dict)` branch came first | its reduce, as copy() did |
+| `list(Counter({'a': None}).elements())` / `itertools.repeat(x, None)` repeated forever (CPython: TypeError) | lib/itertools' repeat took times=None as no count | a count given is a count: CPython's "'NoneType' object cannot be interpreted as an integer" |
+
+### Round 88, part O — Python's syntax errors as CPython 3.12 raises them, and a least-cost repair engine (`HANDOFF.md` §0z11)
+
+New test: `vm_audit130` (1417 checks on both engines and under Wine; 1404 under python3.12). New tools: `tools/gen_pyfront.py` (CPython's generated parser made C++), `tools/gen_pyfront_bigrams.py`, `tools/syntax_repair_eval.py`, `tools/vm_audit130_spec.py`, `tools/py_drop_var.py`.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Python-language source CPython rejects ran (`print "x"`, `x = yield = 1`, `def f(x, x)`, `return` at module level, `nonlocal` at module level ...), or was rejected with Nython's message, position and class (`SyntaxError: Expected ParenClose, but found Identifier`; IndentationError/TabError never raised) | Nython's parser is lenient and reads both languages; nothing checked Python's grammar | CPython 3.12's front end ported to C++ (tokenizer, the PEG parser pegen generates with its invalid_* rules, symtable.c, future.c, compile.c's checks) checks Python-language source first, on both engines; the error's class, msg, filename, lineno, offset, end_lineno, end_offset, text and args are CPython's, and so is its printed form |
+| `ast.parse` raised Nython's errors and accepted what CPython's parser rejects | the ast mode of Nython's parser was the only check | CPython's parser (PyCF_ONLY_AST: no symbol table) first; ast mode leaves starred-expression and `except*` flow errors to the compiler, as CPython's ast.parse does |
+| `codeop.compile_command` / `code.InteractiveConsole` told incomplete input by a lexical scan: `lambda x:` and `if 1:\n  x\n y` were "incomplete", `x = 1 +` had another offset; after `from __future__ import ...` every "single" source failed ("multiple statements") | Nython's own heuristics; remembered features were prepended to the source | CPython 3.12's `_maybe_compile` over the real PyCF_ALLOW_INCOMPLETE_INPUT / PyCF_DONT_IMPLY_DEDENT; features become compile() flags |
+| `compile("1 <> 2", ..., flags=CO_FUTURE_BARRY_AS_BDFL)`: "Unexpected token: >" | Nython's lexer has no `<>` | read as `!=` in Python-language source compiled with the flag |
+| 129 Python-language library files used Nython's `var x = ...` (6,879 declarations), which CPython rejects | written before the files were Python-language | `tools/py_drop_var.py --write`: the plain assignment (the binding rule makes it the same) |
+| Nython-language errors that are errors in Python too had Nython's wording | - | CPython's message, class and positions where CPython's first pass got at least as far as Nython's parser (`nypyfront::common_error`) |
+| (new) | - | the least-cost repair engine (Diekmann & Tratt 2020's CPCT+ over a PEG parser, bigram-ranked): `SyntaxError.ny_repairs`, `nython --explain-syntax`, nylsp quick fixes, the IDE's Problems view for .py files; 59.6% of one-token mutants of CPython's Lib restored by the first-ranked repair, 69.8% by one of those reported |
+| Windows (MinGW-w64): src/NyPyParser.cpp did not compile - "ambiguous overload for 'operator=='" (`PegAny` and `long long`) | `NULL` is a `long long` constant there (long is 32 bits); `PegAny` had `int`/`long` overloads | one template for every integer type (an exact match); `PyLong_FromVoidPtr` keeps 64 bits; `-Warray-bounds` off for the asdl struct hack; `tools/cross_windows.sh` rebuilds the front end when src/pyfront changes |
+| Windows: an entry under `PYTHONPYCACHEPREFIX` was `PREFIX/C_/...` | the drive's colon replaced | the drive dropped, as CPython's cache_from_source |
+| `compile(b"\xef\xbb\xbfx = 1\n...")` (bytes with a UTF-8 BOM): "invalid non-printable character U+FEFF" (both engines) | the bytes were read as text | the BOM is the encoding's mark, as CPython's tokenizer reads bytes (a str keeps it) |
+
+### Round 88, part P — fine-grained error locations (PEP 657), code positions (PEP 626), absolute `__file__`, operand values in tracebacks (`HANDOFF.md` §0z12)
+
+New test: `vm_audit131` (generated by `tools/vm_audit131_spec.py` from python3.12; 451 checks on both engines, the 432 CPython-shaped ones under python3.12).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Tracebacks had no marker line (`~~~~~~^~~`) under the failing expression (both engines) | no column information anywhere: the nodes and the VM's instructions knew lines only | spans in the nodes (padding; the parser's spanned functions and loops), CPython 3.12's co_linetable per VM code object, the interpreter's failing node noted by an unwinding-only guard; CPython's C printer's rules in the engines' report, traceback.py's in lib/traceback.ny |
+| `f.__code__.co_positions()`: AttributeError; `co_lines()`, `co_linetable` missing; `traceback.extract_stack()[-1].colno` None; `dis.Instruction.positions` / `inspect.getframeinfo().positions` lines only | as above | every code object both engines make (functions, lambdas, generators, generator expressions, class bodies, modules, compile() results) has them; `f_lasti` / `tb_lasti` are instruction offsets of the table |
+| `-X no_debug_ranges` / `PYTHONNODEBUGRANGES` ignored; `sys._xoptions` lacked most `-X` options | not implemented | no spans, columns None, no marker lines; every `-X` option in `sys._xoptions` |
+| `__file__` of the main script and of modules relative (`tb.py`); `sys.path[0]` the directory as given | the path as given was kept | absolute as CPython's `_Py_abspath` (Windows: GetFullPathName's, "\\"); `sys.path[0]` the script's real directory |
+| An uncaught error raised in a prelude function (open(), sorted's key ...) ended with "  at stdin:1132" | the footer named the last statement run, which was the prelude's | the traceback's innermost frame outside the installation's library (the interpreter; the VM prints no footer) |
+| An exception in a class body or a generator expression had no frame of its own in the interpreter's traceback | they ran in their caller's frame record | frames named as CPython's (the class's name, `<genexpr>`) |
+| A method that is not there (`s.nosuch()`) was located at the call, `x, y = 5` at the statement, `o.n -= "x"` and stores at the right side (both engines) | the span of the enclosing node | CPython's instruction spans: the attribute load `s.nosuch`, the target tuple, the target |
+| unittest's failure texts had no frames ("Traceback (most recent call last):" then the exception line) | a version of its own | CPython's `_exc_info_to_string`: TracebackException over the traceback with the runner's and the assert methods' levels skipped |
+| Every token copied its source's file name: one allocation per copy for a name over 15 bytes (every absolute path - library modules' too) | `Location::filename` was a std::string | interned (`FileName`, a pointer into a process-wide table): `-c pass` -9%, parsing -23%, `import asyncio, email.message, decimal` -13% |
+| (new) | - | `-X ny_tb_values` / `NY_TB_VALUES=1` / `TracebackException(show_values=True)`: the failing operation's operands under the marker line, captured as it failed (nothing evaluated again), a variable named with the line that last assigned it |
+
+## Round 87
+
+### Round 87 (main session) — the merge, errno on Windows (`HANDOFF.md` §0z9)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Windows: `e.errno == errno.EADDRINUSE` False for a socket error (10048 vs 100); `errno.ESHUTDOWN` missing, `import asyncore` failed | the errno table took MinGW's `<errno.h>` values for the socket names | as CPython's errnomodule.c: the socket names take their WSAE* codes, a name the CRT lacks falls back to its WSAE* code |
+| vm_audit127 failed 15 checks under Wine | paths with "/" after a Windows directory, the POSIX-only pipes demo, spwd/ossaudiodev absent there, Linux errno numbers | the test strips both separators, runs the pipes demo on POSIX only, checks those modules absent on Windows, compares by errno names |
+
+### Round 87, part K — the semantic gaps round 86 found, and a differential tester (`HANDOFF.md` §0z6)
+
+New test: `vm_audit126` (63 checks; both engines, all of them under python3.11/3.12). New tool: `tools/difftest.py` (differential testing against CPython with generated programs and delta debugging).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `input()` read the process's stdin, and wrote its prompt to the real stdout, with `sys.stdin`/`sys.stdout` replaced (both engines) | the console path only | CPython's off-terminal path through the objects (the prelude's `_ny_input`); "input(): lost sys.stdin" |
+| `f.__defaults__ = (...)` / `f.__kwdefaults__ = {...}` changed no later call (both engines) | the values were only remembered | every binder asks `paramHasDefault` (interpreter) / `fn_defaults_of` (VM); CPython's checks; "missing 2 required keyword-only arguments" |
+| `C.__bases__ = (...)` changed nothing (both engines) | not implemented | CPython's type_set_bases checks and messages (`lib/_nybases.ny`, a layout model giving CPython's answer for 507 assignments), the MRO and every cache rebuilt; `C.__base__`; "cannot set 'x' attribute of immutable type 'int'" |
+| `tempfile.mkstemp()` returned a Nython file handle | a version of its own | CPython's `_mkstemp_inner`: an OS descriptor (O_EXCL, 0o600), bytes components give a bytes path |
+| `socket.sendmsg(bufs, anc, flags, address)` ignored the address; `recvmsg` gave no sender | it went through `_ny_os_call`, which has no address | `_net_sendmsg` / `_net_recvmsg` in net.cpp |
+| `f(*None)`, `[*None]`, `f(**1)`, `{**1}`, `f(**{1: 2})`, `f(a=1, **{"a": 2})`: Nython's messages or none; an int after `*` iterated in Python-language source | no CPython checks | CPython's messages in its order ("Value after * must be an iterable", "argument after ** must be a mapping", "keywords must be strings", "got multiple values for keyword argument"); the starred displays' helpers are natives with `_py` forms |
+| In a `.py` file `{"f": g}.f()`, `del d.k`, `delattr(d, "k")` worked | part J made reads and stores strict only | AttributeError |
+| In a `.py` file `super = 1`, `def f(super=3)`, `lambda super: ...` were syntax errors | `super` a keyword everywhere | a name unless `(` follows; a `super(...)` that sees a binding of the name calls it; the builtin called by its name works |
+| Messages said "'pkg.mod.Obj' object is not callable"; a nested class's repr was `<class '__main__.Inner'>` wherever it was defined | the module-qualified class key; no module recorded for nested classes | the class's `__name__` in messages (a library class keeps "module.Class", as the C type it stands for: 'decimal.Decimal'); reprs from `__module__` + `__qualname__` |
+| A server's TLS handshake outlived `asyncio.run()` and ran the connection callback on a closed loop | an internal task, invisible to `_cancel_all_tasks` | a task of the loop (cancelled, the socket closed) |
+| vm_audit104 under Wine: a false DeadlockError in about one run in two | a task posted to a loop from another thread left the loop thread marked `blocked_forever` until it woke | `new_task_locked` / `async_loop_stop` clear the mark as `make_ready` does |
+| `None >> 1`, `1.5 << 1`, `(1,) << {}` gave 0; on the VM `[1] \| 1`, `"a" ^ "b"`, `x ^= "s"` too, and `[1, 2] - [1]` was a set difference | fallbacks that returned 0; list set operations from before sets were a type (VM only) | CPython's TypeError on both engines |
+| `x //= "a"`: "unsupported operand type(s) for //:" | the binary operator's message | "for //=:" ("**=", "@=" with the operands' types) |
+| `1 // 'ab'`, `x // [2]`, `x // {}` read as a `//` comment: the rest of the line vanished | the lexer's comment heuristic took a quote/bracket/brace after `//` for comment text | they make it an operator; in Python-language source `//` is always floor division |
+| `1.5[1:2]`, `None[0:1]`: "'float' object has no attribute 'slice'" | a slice is the parser's `x.slice(a, b)` | "'float' object is not subscriptable" / "type 'C' is not subscriptable" |
+| `dict([1])`: "'int' object is not iterable"; `dict([[1, 2, 3]])` without the element's index | messages | CPython's ("cannot convert dictionary update sequence element #0 to a sequence", "... element #1 has length 3; 2 is required") |
+| `(1,).index(9)`: "9 is not in list"; `getattr(o, 5)`: "getattr(): attribute name ..."; VM `[].append()`: "exactly 1 argument"; `isinstance(1, 2)` / `issubclass(1, int)` were False | messages; no argument checks | CPython's messages and TypeErrors |
+| `g.send(5)` while `g` delegated by `yield from` to a list/str/map: the value was dropped and the iterator stepped | the plain-iterator branch ignored the sent value | "'list_iterator' object has no attribute 'send'" |
+| `[a for a, *b in [5]]` gave `[0]`; in a `.py` file `[a for a, *b in 5]` iterated the int | the prelude's `list(item)` and `for item in it` in Nython code | "cannot unpack non-iterable int object" / "'int' object is not iterable" |
+| `(lambda: (lambda: 1))().__qualname__` was "<lambda>" | the parser pushed no scope for a lambda's body | "<lambda>.<locals>.<lambda>" |
+| `x = {1}; x *= 2` gave `[1, 1]` (interpreter, `{1} * 2` too) / a set holding 1 twice (VM); VM `x += {"b": 2}` added the keys; `divmod(obj, 1)` used `//` and `%` | a set taken for a sequence; divmod fell back to the two operators | CPython's TypeErrors |
+| `obj.__name__` of an instance gave its class's name (interpreter) | the tag-derived special attribute served instances too | AttributeError, as CPython and the VM |
+
+### Part L — the standard-library modules still missing (`HANDOFF.md` §0z7)
+
+New test: `vm_audit127` (159 checks on both engines; its 143 shared ones under python3.11 - generated from its values by `tools/vm_audit127_spec.py`).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `import doctest` (and `__future__`, sre_parse, sre_compile, sre_constants, pipes, imp, xdrlib, nntplib, asyncore, asynchat, smtpd, pyexpat, pydoc_data, crypt, spwd, nis, ossaudiodev, lib2to3, turtledemo) failed | not written | CPython's modules (3.12's doctest and re internals, 3.11's for the ones later removed), the C ones written for Nython: `src/builtins/nycrypt.cpp` (crypt(3) through libcrypt at run time or Nython's own SHA-512/SHA-256/MD5-crypt, spwd, nis over libnsl), lib/_sre.ny, lib/ossaudiodev.ny over fcntl.ioctl |
+| `exec(compile("1 + 2", "<s>", "single"))` printed nothing (both engines) | a "single" code object was compiled as "exec" | it stays "single"; exec rewrites its top-level expression statements (compound statements included) into `_ny_single_display(e)`, which calls `sys.displayhook` (`include/NySingleMode.hpp`) |
+| `re._parser` / `import re._compiler` failed | re was one file | lib/re/ is a package; CPython's parser/compiler/constants/casefix loaded on first use (PEP 562 `__getattr__`) |
+| `xml.parsers.expat.errors` / `.model` were classes, `import xml.parsers.expat.errors` failed, no `pyexpat` | the parser was written as xml.parsers.expat itself | the parser is lib/pyexpat.ny with module objects `pyexpat.errors` / `pyexpat.model`; xml.parsers.expat is CPython's file over it |
+| `help('assert')`, `help('topics')` said there were no topics | no pydoc_data | `tools/gen_pydoc_topics.py` writes lib/pydoc_data from the host python3; pydoc's Helper is CPython 3.12's |
+| `mod.__doc__` raised AttributeError, `__doc__` was a NameError in a program (both engines) | modules never got the docstring | an imported module's namespace and the program's globals get it, or None (`module_docstring`; none under -OO) |
+| `sys.modules["__main__"].__doc__` was None | `_NyMainModule` set it | a property reading the program's `__doc__` |
+| `Klass.Inner.__module__` was "__main__" in an imported module (both engines) | only top-level classes were named `module.Class` | nested classes too (`qualify_module_classes`) |
+| `property().__module__`, `range(3).__module__` were "builtins" (both engines) | prelude classes stand for the builtin types | no `__module__` on their instances, as CPython (staticmethod/classmethod keep theirs) |
+| VM: `globals()` of a program listed `_NyB_dict` & co | a lazily loaded mirror chunk ran in the program's globals | its names join the base names globals() leaves out |
+| VM: `this = self.next; ...; return this` in a `.py` method returned self | `this` is Nython's self in a method | an ordinary name in Python-language source (lexer) |
+| `"{0.month}".format(date)` raised AttributeError (interpreter) | a format field's `.attr` read instance fields only | getattr's lookup (class attributes, properties) |
+| `inspect.getmodule(f) is mod` was never true | getmodule built a new module from the globals | `sys.modules[f.__module__]` when it is a module |
+| `nython -m doctest -o NOSUCH f.py` raised TypeError | argparse's suggestion compared `fuzzy_score`'s None with a number | None skipped: argparse's error, exit status 2 |
+
+New (Nython's): doctest's `+HYPOTHESIS` directive - property checking of an example over generated inputs (`# invariant:`, `# given:`, `# assume:`), counterexamples shrunk on the choice sequence as Hypothesis does and reported in doctest's failure format.
+
+### Round 87, part M — Windows' own modules, venv, nypip (`HANDOFF.md` §0z8)
+
+New test: `vm_audit128` (91 checks; both engines, 56 under python3.11-3.13, 120 under Wine (both engines)).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| No `msvcrt`, `winreg`, `winsound` or `_winapi` | - | `lib/*.ny` over `src/builtins/nywin.cpp` (Windows only), CPython's API, errors and audit events |
+| No virtual environments: no `venv`, `site` never read a pyvenv.cfg, nothing installed was importable | - | `lib/venv/`, `src/NySite.cpp` at startup (pyvenv.cfg beside / above the unresolved launcher path; site-packages after the standard library on the search path; `site` run only for .pth files / sitecustomize / usercustomize), `sysconfig`'s `posix_venv` / `nt_venv` |
+| No way to install a package | - | `lib/nypip/` (`nython -m pip` / `nypip`, `lib/pip/`), `lib/ensurepip/`; a PubGrub resolver with pub's explanations; `nython.lock` for several platforms and `sync` |
+| No `importlib.metadata` | - | CPython 3.12's package; the engines' path finder answers `find_distributions` |
+| `nython -m pkg` with `from . import x` in pkg/`__main__`: "attempted relative import with no known parent package" (both engines) | the main module had no `__package__` | `nyrt::main_package()`: the package for `pkg/__main__` and `pkg.mod`, as runpy |
+| VM: `Version("1.0+abc") > Version("1.0")` False; tuples holding an object whose `__lt__` is true of an equal one ordered wrong, by the operators and by sorted() / min() / max() | lists/tuples compared by asking `<` both ways of every item pair (`cmp_val`); `sort_order` skipped only items identical as values, not equal by `__eq__` | CPython's rule (`seq_order`): the first items unequal by `==` decide, compared with the operator itself; `sort_order` and `cmp_val` skip objects equal by `__eq__` |
+| VM: `g.m.__func__(other, x)` raised AttributeError ('method' object has no attribute '__func__'); `self.lookup.cache_clear()` (importlib.metadata) likewise | `vm_call_method` did not look a bound method's members up | it asks `lookup_attr` (as a read does) and calls what it finds |
+| Interpreter: `getattr(C, "__subclasses__")`, `C.mro` as a value raised AttributeError (calling them worked) | the read path skipped object's classmethods that only the call path's `findClassMember` routes | read through `findClassMember` and bound to the class |
+| PEP 508 markers / Requires-Python evaluated against Python 0.2.1 | `platform.python_version()` is Nython's own version | nypip's marker environment takes the language level from `sys.version_info` |
+
+## Round 86, part J — Python-language source behaves as CPython where Nython is lenient (`HANDOFF.md` §0z4)
+
+Full detail in `HANDOFF.md` §0z. New test: `vm_audit124` (both engines; its shared part under python3).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| In a `.py` file `1 is int` / `"a" is str` were True, `"a" + 1` was "a1", `for x in 5` counted, `{"a": 1}.a` was 1, `sum(["a", "b"])` was "0ab", `[3, 1].sort()` gave the list, `true = 3` / `def f(elseif=1)` were syntax errors or the literal | Nython's conveniences applied to Python-language source | `Node::py_src` (NyScope marks Python-rule scopes; `VMCode::py` on the VM) read on each lenient path: CPython's results and messages there, Nython's unchanged in `.ny` code; the lexer leaves the literal spellings and `elseif` names |
+| `sorted([1, "a"])` sorted, `max("a", 1)` was "a", `[1, "a"].sort()` worked (both engines, every file) | sorted/min/max/list.sort fell back to type name, then text, for values Python cannot order | CPython's TypeError (`sortLess` / `sort_less`; min/max as CPython's `item < best` / `item > best`) |
+| `[1, 2]["0"]` was 1 (interpreter) | a list keeps its items under "0", "1" ...: the dict lookup found them | list/tuple indices other than ints are a TypeError |
+| `"a" * "b"` said "unsupported operand type(s) for *"; `[1] + 1` too; `"abc"[1.0]` said "... or slices, not float" on the VM; `a, b = 2` said "'int' object is not subscriptable" | generic messages | CPython's ("can't multiply sequence by non-int of type 'str'", "can only concatenate list (not "int") to list", "string indices must be integers, not 'float'", "cannot unpack non-iterable int object") |
+| `list(5)` raised on the interpreter and gave [0..4] on the VM; `iter(5)` the other way round | each engine's own rule | an int is iterable wherever Nython code iterates (both engines), never in Python-language source; `in` and unpacking stay TypeErrors |
+| `sorted(os.scandir(d), key=f)` ignored `key` (interpreter) | the iteration's `__next__` called a builtin (len), which took the call's keyword arguments | `iterableBuiltin` iterates under `KwScope(this, nullptr)` |
+| `lib/gui.ny`'s table sort compared "" (a missing cell) with numbers | relied on the lenient ordering | a `[rank, number, text]` key |
+| 65 Python-language library files spelled `none`/`true`/`false` | written as Nython | rewritten to `None`/`True`/`False` (4,709 tokens, token-aware) |
+
+New: `nython --python-compat-report FILE...` lists the Nython-language constructs whose meaning differs from Python's (concat, int-iter, is-type, dict-attr, literal, sort-value, binding).
+
+## Round 85 — CPython's API measured and filled, Python's binding rule, what native code catches
+
+Full detail in `HANDOFF.md` §0y (part E), §0y2 (part F) and §0y3 (main session). New tests: `vm_audit118` (155), `vm_audit119` (85), `vm_audit120` (19); `tools/api_diff.py --check tools/api_baseline.json` in the sweep.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| 1695 of CPython's 9676 public names missing from Nython's modules (os 170/378, socket 79/432, signal 45/69, select 9/32 ...) | never measured | `tools/api_diff.py` (python3.11/3.12 against both engines, a baseline the sweep checks); posix/nt modules, the rest of posixmodule.c (`src/builtins/os_posix.cpp`, prelude chunk "posix"), time's clocks, signal's masks/waits/`set_wakeup_fd`, socket's ancillary data/fd passing/constants, select.epoll, sys's int digit limit and `unraisablehook`, gc.get_objects/referents/referrers, ssl.RAND_*, hashlib.scrypt (RFC 7914), locale's gettext: 94.1% (part E) |
+| `subprocess.run(["true"])` took 24.9 ms with 300k objects alive | fork() copies the page tables of a large parent | posix_spawnp where the semantics allow (1.6 ms; `NY_SPAWN_FORK=1` for the old path) |
+| `os.pipe()` returned a list; every `namedtuple` class was named `_NT` | native "tuples" were lists; the class name was not set | tuples; the given name |
+| `int("1" * 5000)` / `str(10 ** 5000)` worked | no digit limit | CPython 3.11's limit (4300, `sys.set_int_max_str_digits`, `-X int_max_str_digits`, `PYTHONINTMAXSTRDIGITS`) |
+| A function in a `.py` file assigning a name the module binds changed the module's variable; `email.utils.parseaddr('"a b"@example.com')` raised "'bool' object is not callable" | Nython's binding rule (a plain assignment rebinds the nearest binding) applied to Python source; `quote = False` in `getdelimited` replaced the module's `quote()` | Python's rule for Python-language source (`.py`, `# nython: python`, code compiled from them, ast trees): a name a function binds is its local, UnboundLocalError; 435 ported library modules marked Python-language (part F) |
+| The interpreter kept every exception native code caught and carried on from (a for loop's StopIteration, hasattr's AttributeError, next()'s default ...) alive until 256 more were raised | only a completed except clause forgot its exception (round 84) | `excSwallowed`/`forgetRaised` at each such site |
+| A generator closed while paused in an except clause kept that clause's exception alive | the GeneratorExit raised there held it for its `__context__` (`pending_ctx_`) until the next exception was caught | forgetting a flow clears it |
+| The StopIteration a generator raises, and an instance thrown into a generator, were never freed (interpreter) | stored in `exc_instance_map_` by address, outside the ring | `rememberRaised` |
+| `weakref.ref(gen)`: "cannot create weak reference to 'generator' object" (both engines); `{gen: 1}`: "unhashable type: 'generator'" (interpreter) | not handled | a weak cell kind for generators (VM), GenObject as a target (interpreter); identity keys for generators and lazy iterators |
+| `b"a-b".partition(mv)[1]` was a bytes copy | the native result rebuilt every part | the separator object itself (bytes); bytearray copies for bytearray |
+| tkinter's `_ny_drive` delivered no input under Wine (vm_audit114) | the Windows CRT never read lines appended to a file that was empty when the stream met EOF | the reader seeks back to its offset after EOF (real-SDL harness and the stub) |
+| vm_audit112 failed on Windows | it called `os.writev` (POSIX-only) and expected `<i` for c_int | Windows branches: os.write; `<l` where c_int is c_long (CPython's ctypes) |
+
+## Round 86 — audit events, a language server, HTTP/2
+
+Full detail in `HANDOFF.md` §0z (part G), §0z2 (part H), §0z3 (part I), §0z5 (main session). New tests: `vm_audit121` (109; 89-91 under python3.11-3.13), `vm_audit122` (169, Nython-only), `vm_audit123` (242; 233 under python3), `vm_audit125` (14; 11 under python3).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| An audit hook saw exec/compile/import/open/input and a few library modules' events, not the ~190 CPython raises (os.*, socket.*, subprocess.Popen, builtins.id, object.__setattr__ of code attributes, sys._getframe, pickle.find_class ...) | never raised | `tools/gen_audit_events.py` -> `tools/audit_events.json` (CPython's docs, its Lib/ and probes of python3.11-3.13); the events raised with CPython's names and arguments on both engines and in lib/; engine audit points test `nyrt::audit_on()` first and stay quiet for prelude callers; hook-only helpers are the lazily loaded "audit" chunk (part G) |
+| `types.FunctionType(code, globals)` failed | not implemented | `_ny_function_new`, CPython 3.12's argument checks and messages |
+| `shutil.chown` raised NotImplementedError; `os.makedirs` made no `os.mkdir` events | stubs | CPython's implementations |
+| No way to restrict what a program may do | - | `lib/nyaudit.ny`: allow/deny/log policies over event globs and argument patterns (after Miller 2006's object capabilities), `nython --audit-policy FILE`, `--audit-log FILE`, `nython -m nyaudit derive LOG` |
+| Only Nython's own IDE could use the parser's analyses | no language server | `nython -m nylsp`: LSP 3.17 over the real parser (`src/builtins/nylsp.cpp`) - diagnostics, completion, hover, signature help, definition/references, scope-correct rename by each file's binding rule, symbols, folding, formatting, semantic tokens, code actions, inlay hints; error recovery by indentation islands (part H) |
+| No HTTP/2, no HPACK, no WebSocket compression | not written (CPython has none) | `lib/hpack.ny` (RFC 7541, Appendix C byte for byte), `lib/h2/` (RFC 9113, sans-I/O after the h2 package, asyncio client/server with ALPN, RFC 9218 priorities), `http.client`/`urllib` with `http2=`, `lib/permessage_deflate.ny` (RFC 7692) in lib/websocket.ny, `lib/websocket_asyncio.ny` (part I) |
+| A thread using memoryview while another thread loaded its prelude chunk got "object of type 'memoryview' has no len()" (about half the http.client runs) | a lazily loaded chunk was marked loaded before its definitions ran, and the GIL could change hands meanwhile | a thread arriving during a load waits for it with the GIL released (`mirrors_loading_`, both engines) |
+| `await websocket_asyncio.connect(...)` deadlocked | an `__await__` returning an unstarted coroutine's own `__await__()` was driven by hand, which cannot wait on another task of the loop | awaited as that coroutine (`_ny_await_iter`) |
+| `f"{x}"` printed `none` and ran a file named `x` in the working directory; `f"{lib}"` beside a `lib/` directory hung; on Windows `f"{...}"` hung (vm_audit122 never finished under Wine) | the parser lexed a field's text through `SourceCode(string)`, which takes a *file name* and reads the string as a file when it names one (Win32 makes `...` the current directory); a stream that failed to open never reached eof | every text caller uses `SourceCode::from_text` (f-string fields, the prelude and mirror chunks on both engines, lang_eval, the editor's text services); the constructor takes regular files only; the reader stops on a failed stream (main session) |
+| Windows: `os.read(0, n)` gave "\n" for "\r\n" and `os.write(1, b)` wrote "\r\r\n" for "\r\n"; nylsp could not read its client's headers | the CRT's text mode on the standard descriptors (CPython sets them binary at startup) | `RawStdFd`: fds 0-2 binary for a raw read or write (main session) |
+| Windows: nylsp never answered | `select()` on stdin (sockets only there) | a reader thread and a queue (main session) |
+| Windows: `subprocess.run(..., capture_output=True).stdout` had "\n" where the child wrote "\r\n" | the process layer translated every capture's line ends (round 77, for os_exec and the IDE) | `os_spawn`/`os_run(raw_output=True)` from subprocess and asyncio; text mode translates in lib/subprocess.ny (main session) |
+| Windows: vm_audit122 never finished; vm_audit121's child stopped halfway | the `f"{...}"` hang above, nylsp's stdin, the test's `file://Z:\\...` URIs; `os.kill(pid, 0)` is TerminateProcess there | fixed above; the tests write file URIs as clients do and skip the calls Windows does not have (main session) |
+| Windows: a nyaudit rule `deny open path=/etc/*` never matched, and a policy derived from a log denied the program's own files | the argument was made absolute (`Z:\\etc\\x`) and the pattern not; a drive-letter pattern was not a path pattern | both case-folded and absolute (`os.path.normcase`); drive-letter and UNC patterns are paths (main session) |
+| Windows: vm_audit105's `@fix` check failed | it wrote the fixture in text mode ("\r\n" there) and read it back raw (`read_file`) | read back in text mode (main session) |
+| vm_audit121's installed-policy check made `/etc/nyaudit_121_never` on the host when the rule did not match (under Wine) | the check opened a file in /etc for writing | a directory of the test's own (main session) |
+
+## Round 84, part 0 — the semantic gaps rounds 82-83 found
+
+Full detail in `HANDOFF.md` §0w. New test: `vm_audit116` (34 checks; both engines and python3).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `sys.nosuch` said "'dict' object has no attribute" (both engines) | a module is a namespace map and the message named the map's type | "module 'sys' has no attribute 'nosuch'" (`attributeErrorText` / `attr_error_text`) |
+| Interpreter: `{}.append(x)` turned the dict into `[, x]` | `callMethod`'s generic list/set method block took any container | a plain dict raises AttributeError for the list and set methods |
+| `e.__str__()`, `ValueError.__init__`, `getattr(e, "__repr__")` raised AttributeError (both engines) | the engines supply BaseException's methods only when calling them through a class | the prelude's `_NyExcExtra` over `_ny_exc_init/_ny_exc_str/_ny_exc_repr`, read where the class lookup fails |
+| `p.__module__`, `p.__weakref__` raised AttributeError (both engines) | read only on classes | an instance's class's `__module__`; `__weakref__` None |
+| `len.__doc__`, `int.__doc__`, `str.upper.__doc__` raised; `ValueError.__doc__`, `range.__doc__` were None | no docstrings for builtins | CPython's, from `lib/_nydocs.ny` (generated) |
+| `range.__module__`, `property.__module__` were `__main__` | prelude classes were taken for the program's | `builtins` (`nyrt::is_python_builtin_class`) |
+| Interpreter: `math.__name__` raised AttributeError | the math namespace had no `__name__` | set |
+| `sys.exc_info()` in a finally run by an exception was (None, None, None); an exception raised there had no `__context__` (both engines) | only except clauses registered the exception being handled | the finally body registers it too (interpreter `run_finally_exc`, VM `FIN_EXC_OF` + `fin_held`) |
+| `[a for a, b in [(1, 2, 3)]]` gave `[1]`; `[(1,)]` bound b to None (both engines) | comprehension targets were unpacked laxly | `forUnpackParts` / strict `UNPACK_SEQ`: CPython's ValueError |
+| `[b for a, *b in xs]` was a SyntaxError (both engines) | comprehension targets had no starred form | `Parser::starTargetSpec` + the prelude's `_ny_star_iter` |
+| No `sys.audit` / `sys.addaudithook` | - | PEP 578 hooks; exec/compile/import/open/builtins.input events |
+| VM: a comprehension's targets (`__cN_x`) stayed bound - the last item alive, class attributes in a class body | kept for lambdas made in the element | deleted unless the comprehension made a function or class |
+| `print(True)` printed `true` in a `.py` program | one spelling for every program | Python's spelling for Python source (`nypy::python_spelling`) |
+## Round 84, part A — memoryview and the buffer protocol, bytes % args
+
+Full detail in `HANDOFF.md` §0x. New test: `vm_audit112` (135 checks; both engines; python3.12, 132 under 3.11 which has no PEP 688).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `memoryview` did not exist (both engines); libraries worked around it with copies | - | CPython's memoryobject.c in Nython over native memory (`_mv_*` natives, `src/builtins/nybuffer.cpp`): casts, N-dim shapes and strides, every native format, slicing and slice assignment, ==/hash, release/`with`, CPython's messages; loaded on first use (the prelude chunk `"buffer"`) |
+| No buffer protocol: array, mmap, ctypes, shared memory, PickleBuffer and a program's classes could not be viewed | - | `__buffer__` / `__release_buffer__` (PEP 688); bytes/bytearray export natively |
+| An exported bytearray could be resized under its views | no export count | `BufferError: Existing exports of data: object cannot be re-sized` (both engines; array, mmap, BytesIO.getbuffer, SharedMemory alike); same-size writes go in place |
+| struct/zlib/hashlib/io/sockets/os ... refused a memoryview or array | bytes-like meant bytes/bytearray | every bytes-like argument takes a buffer; `readinto`/`recv_into` write into the buffer's memory |
+| `b"%d" % 5` raised TypeError (both engines) | no PEP 461 | `bytes % args` / `bytearray % args` with CPython's conversions and errors |
+| array.array stored Nython values | - | native C values in a bytearray (its buffer) |
+
+## Round 84, part B — the Unicode database, Unicode-correct str, the CJK codecs
+
+Full detail in `HANDOFF.md` §0x2. New test: `vm_audit113` (389 checks, 380 shared with python3.11; generated by `tools/vm_audit113_spec.py`); `tools/check_cjk_codecs.py` compares every CJK codec with python3 (10,232 digests, 0 differ).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `unicodedata` had names only | no character database | the whole module over Unicode 14.0.0 tables generated from python3's (`NyUniData`): every property, decimal/digit/numeric, normalize/is_normalized, `ucd_3_2_0`, aliases and named sequences |
+| `"ß".upper()`, `"ﬁ".upper()`, final sigma, `casefold`, titlecase letters wrong (both engines) | simple one-to-one case maps | full case mapping with SpecialCasing (`NyStr.hpp`) |
+| `isdecimal`/`isdigit`/`isnumeric` all behaved as isdigit; `isidentifier`, `split`/`strip` whitespace, `splitlines` boundaries ASCII-only | - | CPython's definitions |
+| `int("١٢٣")`, `float("１.５")` raised | ASCII digits only | Unicode digits and spaces (`nypy::uni_to_ascii`) |
+| Non-ASCII identifiers were not normalized | - | PEP 3131: NFKC; a Python-mode file gets CPython's "invalid character" SyntaxError |
+| No CJK codecs (big5, gbk, gb18030, shift_jis, euc_jp, iso2022_*, euc_kr ... 24 in all) | - | CPython's cjkcodecs/multibytecodec ported (`nycjk.cpp`), byte-identical, every error handler, incremental and stream use |
+| No utf-7; idna's nameprep only lower-cased | - | native utf-7; RFC 3491 nameprep; mbcs/oem/code_page_* on Windows |
+| Fuzzy search missed "résumé" for "resume" | exact code points | accent/case/width-insensitive keys (NFKD without marks, case-folded) |
+
+## Round 84, part C — tkinter, ttk and turtle over Nython's own GUI backend
+
+Full detail in `HANDOFF.md` §0x3. New test: `vm_audit114` (215 checks; both engines).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `import tkinter` / `turtle` failed | no Tcl/Tk | Tk written in Nython over the `gui_*` natives (`lib/_tkinter/`), CPython's tkinter package and turtle.py over it |
+| `abs(v)` of a tuple subclass with `__abs__` (turtle's Vec2D) raised TypeError (both engines) | the builtin got the payload, not the object | a builtin subclass's own `__abs__`/`__round__` is called |
+| Interpreter: a caught exception kept every frame it passed through alive (a PhotoImage outlived its last reference) | the 256-entry exception ring held it after its clause | forgotten when the clause ends or `with` suppresses it (`forgetRaised`) |
+
+## Round 84, part D — curses without ncurses, and a VT/xterm emulator
+
+Full detail in `HANDOFF.md` §0x4. New test: `vm_audit115` (611 checks; both engines; 585 under python3.11 with ncurses 6.4).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `import curses` failed | no ncurses binding | `src/builtins/nycurses.cpp`: terminfo, tparm, ncurses' screen model and update algorithm (hashmap/hardscroll/mvcur), input and mouse, SIGWINCH; `lib/_curses.ny`, `_curses_panel`, `lib/curses/` |
+| Interpreter: after `import curses.has_key`, `curses.has_key` was the function, not the submodule | `Object::set` never overwrites an existing name | the submodule is bound, as CPython (the VM already did) |
+
+## Round 84 — C-implemented functions as builtins, PEP 562, PEP 701, the gaps the round's agents found
+
+Full detail in `HANDOFF.md` §0w2. New test: `vm_audit117` (33 checks; both engines; python3.12, 32 under 3.11).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `class C: now = time.time` then `C().now()` passed the instance (operator.add, heapq.heappush ... alike); `type(time.time)` was staticmethod | CPython's C functions are Nython functions here, and functions bind | the functions CPython implements in C are made builtins when their module has run (`NyBuiltinFns.hpp`, `_ny_seal_cmodule`) |
+| `math.sqrt.__name__` was `math_sqrt`, `__module__` builtins; `sys.getrefcount` was `_ny_getrefcount` | natives named by their builtin tag | `nyrt::builtin_public`: the module's names, `__self__` the module |
+| A module's `__getattr__` / `__dir__` were never called (both engines) | no PEP 562 | read misses, method calls, from-imports and `__all__` ask it; `dir(m)` uses `__dir__` |
+| `int(obj)` with only `__index__` / `__trunc__` raised TypeError; `float(2**1100)` was inf | - | CPython's fallbacks; OverflowError "int too large to convert to float" |
+| "cannot import name 'x' from 'm'" had no location | - | " (file)" / " (unknown location)", as CPython |
+| A program run from inside another checkout imported that checkout's library modules (both engines) | the importer's ancestors (and their lib/) were searched before the installation's lib/ | the installation's lib/ first |
+| Interpreter: an unbound name read as `undefined` when any method or nested function had that name (a pdb check broke after an unrelated merge) | `knownName` counted every function value's name | only top-level functions and classes; hints never suggest the name itself |
+| `f"{", ".join(xs)}"`, `f"{d["k"]}"` were SyntaxErrors (both engines) | the lexer ended an f-string at its first matching quote | PEP 701: fields copied as written (nested strings, nested f-strings, comments, multi-line fields) |
+| `sys.modules` had no "builtins"; VM `math.floor` printed `<native>` | the prelude's `_ny_builtins_module` did not exist; an unnamed wrapper | added; the wrapper carries the native's tag |
+
+## Round 84 — ctypes structures by value everywhere, and the Windows gaps round 83 left
+
+Full detail in `HANDOFF.md` §0w1. `vm_audit111` has 55 checks (both engines; python3; under Wine 64-bit without libffi).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Without libffi, a C function taking or returning a structure by value raised "structures by value and long double need libffi" (every platform), and so did a callback taking one | the built-in caller knew scalars only | each ABI's rule: SysV eightbyte classes (registers, stack words, two-register or hidden-pointer results), AAPCS64 composites and x8 results, Win64 1/2/4/8-byte integers and references, i686 stack words and EDX:EAX results |
+| Windows without libffi: every `CFUNCTYPE` / `WINFUNCTYPE` callback raised "callbacks need libffi on this platform" | the trampoline pools existed for SysV x86-64 and AArch64 only, whose separate register files let one shape read any signature | Win64 trampolines per float mask of the first four arguments (which register file each argument is in); i686 cdecl pools and stdcall trampolines per argument word count (the callee pops them) |
+| Windows: `nython app.pyz` ended in RecursionError | zipimporter's hook imported `os.path` lazily, which asked the hook again for the same entry | `_ny_path_hooks_spec` caches "no finder" while the hooks run (removed if one raises) |
+| `lzma.decompress(garbage)` said "Corrupt input data" without liblzma | the native .lzma decoder took any header | liblzma's checks: "Input format not supported by decoder" |
+| Windows: `faulthandler._sigsegv()` returned and the process exited 0 | the CRT's SIGSEGV handler returns | raised again until the previous handler ends the process, as CPython |
+| Windows: mmap errors read "[WinError N] ... failed" | no message text | `FormatMessage`'s text |
+| Windows: `hasattr(socket, "AF_UNIX")` was True (None), and libraries took the Unix branch | the constant was always defined | defined only where the platform has it; readers use `getattr` |
+
+## Round 83, part A — Python's language-tooling modules over Nython's own parser and VM
+
+Full detail in `HANDOFF.md` §0v2. New test: `vm_audit108` (generated by `tools/gen_vm_audit108.py` from CPython 3.12's values; passes on both engines, with `NY_ASTSPEC=0` / `NY_QUICKEN=0`, under python3.12 and python3.11).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `import ast` / `tokenize` / `dis` / `symtable` / `marshal` / `pydoc` ... failed | no modules | lib/: ast (the real parser's tree through `_ny_ast`), token, tokenize, symtable, dis, opcode, marshal, pickletools, pydoc, pyclbr, tabnanny, py_compile, compileall, modulefinder, this, antigravity |
+| A docstring or a multi-line string statement reported its last line (tracebacks, line events, `--trace`) | `Lexer::make_token` kept a token spanning lines at the position where it ends | string literals are located where they start; every token records its end (`Token::end_row/end_col`) |
+| Interpreter: a bound method stored in a class (`repr = _repr_instance.repr` in a class body) was bound again to the instance it was read through | `makeBoundMethod` / `invokeMember` treated a bound method as a plain function of the class | a bound method stays bound to its own instance |
+| `x is object` (or `list`, `str` ...) when `object` is a parameter or local: always true | `is` with a bare builtin type word is Nython's type test, whatever the name held | a type word naming something other than the builtin is that value: identity (both engines; `COMPARE_IS_TYPE` arg 2 on the VM) |
+| `float.fromhex('0.8')` was 0.8 (both engines) | `strtod` reads hex only after `0x` | CPython's grammar (`nypy::float_fromhex`): optional sign and `0x`, `p` exponent, inf/nan, CPython's errors |
+| Interpreter: `repr()` of a module made by `inspect.getmodule` replaced the program's global `f` with that module's `__file__` | `_NyModuleType.__repr__` (prelude) assigned `f` without `var`, and a prelude function's plain assignment rebinds a program global of that name | `var f` |
+| `compile(5, ...)`: "... bytes or code object" | eval/exec's message | compile's own: "... bytes or AST object" |
+| `importlib.machinery.PathFinder.find_spec(name, path)` found no `.py` module and read `''` as the root | `.ny` candidates only; `''` joined as a prefix | `.ny` in every entry, then `.py`, then namespace packages; `''` is the current directory |

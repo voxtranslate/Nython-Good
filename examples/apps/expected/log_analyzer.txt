@@ -1,0 +1,15 @@
+lines: 3000 unparsed: 0
+status: [('200', 2137), ('301', 150), ('304', 270), ('403', 106), ('404', 241), ('500', 96)]
+top paths: [('/index.html', 319), ('/admin', 314), ('/login', 312)]
+top ips: [('10.0.3.153', 3), ('10.1.5.107', 3), ('10.2.0.4', 3)]
+distinct ips: 2749
+hours 0-5: [125, 125, 125, 125, 125, 125] total: 3000
+mean latency: 449.016 ms
+slow requests: 14 worst: [(900, '/static/app.css', '10.1.15.166'), (900, '/search', '10.3.3.202')]
+5xx rate: 0.0320
+report rows: 10
+path,hits,bytes,avg_bytes
+/index.html,319,8240532,25832.4
+csv round trip: 10 /index.html 3000
+500s via file scan: 96 size: 301447
+OK
